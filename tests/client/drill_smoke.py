@@ -3,10 +3,12 @@ course and played without a person or a desktop: keys on a virtual
 display.
 
     python -u tests/client/drill_smoke.py DRILL [--tries N] [--keys K,K]
-        [--hold K,K] [--come D] [--paced]
+        [--hold K,K] [--come D] [--part N] [--paced]
 
 The drill is found in its part of the course and opened. On first open the
-tutorial: every lesson the file has, then the first part's card. Then N
+tutorial: every lesson the file has, then the card of the part it opens on
+(the first; `--part N`: another, as for a player who had passed the ones
+before it). Then N
 tries are let go by with nothing pressed (or with `--keys` tapped now and
 then: X11 key names, "x" is A, "z" B, "c" jump, "s" L/R; `--hold`: keys
 held through each try, "Down" with "z" tapped is a shine; `--come D`: the
@@ -209,6 +211,9 @@ def main():
                     help="walk to within this many units of the opponent "
                          "before the keys of --hold and --keys, each try")
     ap.add_argument("--seed", type=int, default=5)
+    ap.add_argument("--part", type=int, default=0,
+                    help="the part the drill opens on (from 0: as a "
+                         "player who had passed the ones before it)")
     ap.add_argument("--shots", help="a directory for pictures of the "
                                     "tutorial's cards (not the repository)")
     ap.add_argument("--frames", default="1,2",
@@ -245,6 +250,9 @@ def main():
                           out=tempfile.mkdtemp(prefix="melee-ui-"))
         c.settings["coach"] = 0
         c.settings["delay"] = 0
+        if args.part:
+            c.progress.drill(args.drill)["part"] = args.part
+            c.progress.save()
         w.delay(0)
         w.pace(args.paced)
         frames(6)
@@ -310,10 +318,11 @@ def main():
         frames(6)
 
         subs = [x.get("sub", "") for x in p.cards]
-        check("first open: its %d lessons, then the first part's card" %
-              lessons,
+        check("first open: its %d lessons, then the card of the part it "
+              "opens on" % lessons,
               sum(s.startswith("LESSON") for s in subs) == lessons and
-              any(s.startswith("PART 1 OF") for s in subs),
+              any(s.startswith("PART %d OF" % (args.part + 1))
+                  for s in subs),
               "; ".join(s.replace("\n", " ") for s in subs))
         # a card's pictures are of the scenario its words are about: a
         # lesson's own, a part card's the one the drill is on (the

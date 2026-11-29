@@ -307,6 +307,32 @@ fails says where the example is rigid; those drills are as they were.
   example round and its "follow the DI" went the wrong way (`fox-kill-confirm` 16 of 32
   so, 32 of 32 as it is).
 
+An opponent that decides as a person does (2026-11-28, the owner, of the chain grab's
+last part: "the CPU should be mixing up its DI randomly on every throw on part 3! We
+shouldn't have scenarios for this really (just diff chars) as it should realistic like a
+human which is making random decisions like no DI, slight DI out/in, mid DI, hard DI,
+etc."). `fox-uthrow-chaingrab`'s "Any DI" has two scenarios, Fox and Falco. The
+opponent's script draws its stick at every throw with a `mix` of seven (none; slight,
+mid or hard; away from Fox or behind him: the game's 0.35, 0.65 and 1), and its damage is
+drawn for every try from 10% up to 40% (Fox) and 45% (Falco). The drill keeps its
+opponent (`"keep": "opponent"`): D-pad left and right turn to the other. What it
+promises, that a regrab exists whatever is drawn, was measured in the game:
+`python tools/melee_drills/chain_grab.py` plays every DI at every damage from 10% to 55%
+with every way of following it (Z where Fox stands; the stick tilted toward it for 1 to 4
+frames, a turn when it falls behind him, then Z; a dash of 2 to 6 frames, X or Y and Z)
+on every frame, and writes `data/actor/chain_grab.json` (`--table` prints it). Every DI
+leaves a regrab three frames wide or more up to 43% on Fox and 45% on Falco; no DI is the
+narrowest (it comes down where Fox stands: Z alone, 4 or 5 frames wide at 10%, 3 from
+30%), slight and
+mid DI behind him want the stick tapped back first (4 to 7 frames), hard DI the dash
+and jump-cancelled grab (3 to 8). `tests/engine/chain_grab.py` plays the part against
+the opponent a person meets with a stand-in that reads the stick it holds and plays the
+measured regrab: 40 tries each, every one a regrab, all seven DIs drawn. The part's
+example is one case (hard DI away at the range's top): its frames are in its card's
+captions, and its verdict, fix and coach's note name none, since a try's are other
+ones. `check_play.py` on this part fails by design: one list of inputs cannot answer a
+DI it has not seen.
+
 ## Where things are
 
 | | |
@@ -535,7 +561,9 @@ its proof, never written into one drill's file.
   neutral frames are skipped too, so frame 1 is the hang's second), `player` (`{"x"}` on the ground, `"above": Y` on
   what is below (x, Y): a platform, `"air": true` with `"y"`: falling with the double jump,
   `"ledge": "left"` hanging; `"facing"`, `"percent"`; `"held": true`: in the opponent's
-  grab from the start, below), `opponent`, `camera`, `trace`,
+  grab from the start, below), `opponent` (its `"percent"` a number or, 2026-11-28,
+  `[LO, HI]`: drawn for each try as the player's is, a demonstration playing its top),
+  `camera`, `trace`,
   `numbers`. A part names its scenario by index (`"scenario"`).
 
   `"numbers"`: the scenario's own numbers and words, named in the drill's expressions

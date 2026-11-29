@@ -8,13 +8,14 @@
  "goal": "Regrab Fox and Falco out of the up throw before they can act",
  "why": "Fox and Falco fall fast: thrown up at low damage they are back at Fox's height while still in hitstun, and a grab timed to meet them cannot be escaped. Each regrab is another throw and more damage, until an up air finishes it.",
  "switch": "success",
+ "keep": "opponent",
  "reset": {
   "after": "quiet",
   "seconds": 1
  },
  "tutorial": {
   "what": "Grab with Z, press up to throw, step under where the opponent falls and press Z again as it comes down.",
-  "expect": "A try begins with each up throw and is judged when Fox has it grabbed again, or when it has acted: it jumps away on the first frame it can. One throw and one regrab is a try; the opponents come at 10%, 30% and 50%, as a chain would have them.",
+  "expect": "A try begins with each up throw and is judged when Fox has it grabbed again, or when it has acted: it jumps away on the first frame it can. One throw and one regrab is a try; the opponents come at the damage a chain would have them at. The opponent stays until D-pad left or right turns to the other; after a success its damage or its DI changes. In the last part it draws its DI at every throw, as a person would.",
   "example": [
    {
     "press": "Z",
@@ -1547,6 +1548,546 @@
     "ZF": 38,
     "OVER": 50
    }
+  },
+  {
+   "name": "Fox",
+   "stage": "final-destination",
+   "player": {
+    "x": -20
+   },
+   "opponent": {
+    "character": "fox",
+    "x": -11,
+    "facing": "player",
+    "percent": [
+     10,
+     40
+    ],
+    "loop": true,
+    "script": [
+     {
+      "do": "hold",
+      "pad": "stand",
+      "until": {
+       "me": {
+        "state": "grabbed"
+       }
+      }
+     },
+     {
+      "mix": [
+       {
+        "weight": 1,
+        "steps": [
+         {
+          "do": "hold",
+          "stick": [
+           0,
+           0
+          ],
+          "until": {
+           "me": {
+            "state": "damage"
+           }
+          }
+         }
+        ]
+       },
+       {
+        "weight": 1,
+        "steps": [
+         {
+          "do": "hold",
+          "stick": [
+           -0.2205,
+           0
+          ],
+          "until": {
+           "me": {
+            "state": "damage"
+           }
+          }
+         }
+        ]
+       },
+       {
+        "weight": 1,
+        "steps": [
+         {
+          "do": "hold",
+          "stick": [
+           0.2205,
+           0
+          ],
+          "until": {
+           "me": {
+            "state": "damage"
+           }
+          }
+         }
+        ]
+       },
+       {
+        "weight": 1,
+        "steps": [
+         {
+          "do": "hold",
+          "stick": [
+           -0.4094,
+           0
+          ],
+          "until": {
+           "me": {
+            "state": "damage"
+           }
+          }
+         }
+        ]
+       },
+       {
+        "weight": 1,
+        "steps": [
+         {
+          "do": "hold",
+          "stick": [
+           0.4094,
+           0
+          ],
+          "until": {
+           "me": {
+            "state": "damage"
+           }
+          }
+         }
+        ]
+       },
+       {
+        "weight": 1,
+        "steps": [
+         {
+          "do": "hold",
+          "stick": [
+           -1.0,
+           0
+          ],
+          "until": {
+           "me": {
+            "state": "damage"
+           }
+          }
+         }
+        ]
+       },
+       {
+        "weight": 1,
+        "steps": [
+         {
+          "do": "hold",
+          "stick": [
+           1.0,
+           0
+          ],
+          "until": {
+           "me": {
+            "state": "damage"
+           }
+          }
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "do": "hold",
+      "pad": "stand",
+      "until": {
+       "any": [
+        {
+         "not": {
+          "me": "stunned"
+         }
+        },
+        {
+         "me": {
+          "state": "grabbed"
+         }
+        }
+       ]
+      }
+     },
+     {
+      "if": {
+       "me": {
+        "state": "grabbed"
+       }
+      },
+      "then": [
+       {
+        "do": "hold",
+        "pad": "stand",
+        "for": 1
+       }
+      ],
+      "else": [
+       {
+        "do": "jump",
+        "stick": [
+         -1,
+         0
+        ]
+       }
+      ]
+     }
+    ],
+    "example": {
+     "script": [
+      {
+       "do": "hold",
+       "pad": "stand",
+       "until": {
+        "me": {
+         "state": "grabbed"
+        }
+       }
+      },
+      {
+       "do": "hold",
+       "stick": [
+        -1.0,
+        0
+       ],
+       "until": {
+        "me": {
+         "state": "damage"
+        }
+       }
+      },
+      {
+       "do": "hold",
+       "pad": "stand",
+       "until": {
+        "any": [
+         {
+          "not": {
+           "me": "stunned"
+          }
+         },
+         {
+          "me": {
+           "state": "grabbed"
+          }
+         }
+        ]
+       }
+      },
+      {
+       "if": {
+        "me": {
+         "state": "grabbed"
+        }
+       },
+       "then": [
+        {
+         "do": "hold",
+         "pad": "stand",
+         "for": 1
+        }
+       ],
+       "else": [
+        {
+         "do": "jump",
+         "stick": [
+          -1,
+          0
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   },
+   "camera": "normal",
+   "numbers": {
+    "opp": "Fox",
+    "di": "any DI",
+    "PCT": 40,
+    "SIDE": 1,
+    "FREE": 30,
+    "RUNF": 2,
+    "JX": 37,
+    "ZF": 38,
+    "OVER": 48
+   }
+  },
+  {
+   "name": "Falco",
+   "stage": "final-destination",
+   "player": {
+    "x": -20
+   },
+   "opponent": {
+    "character": "falco",
+    "x": -11,
+    "facing": "player",
+    "percent": [
+     10,
+     45
+    ],
+    "loop": true,
+    "script": [
+     {
+      "do": "hold",
+      "pad": "stand",
+      "until": {
+       "me": {
+        "state": "grabbed"
+       }
+      }
+     },
+     {
+      "mix": [
+       {
+        "weight": 1,
+        "steps": [
+         {
+          "do": "hold",
+          "stick": [
+           0,
+           0
+          ],
+          "until": {
+           "me": {
+            "state": "damage"
+           }
+          }
+         }
+        ]
+       },
+       {
+        "weight": 1,
+        "steps": [
+         {
+          "do": "hold",
+          "stick": [
+           -0.2205,
+           0
+          ],
+          "until": {
+           "me": {
+            "state": "damage"
+           }
+          }
+         }
+        ]
+       },
+       {
+        "weight": 1,
+        "steps": [
+         {
+          "do": "hold",
+          "stick": [
+           0.2205,
+           0
+          ],
+          "until": {
+           "me": {
+            "state": "damage"
+           }
+          }
+         }
+        ]
+       },
+       {
+        "weight": 1,
+        "steps": [
+         {
+          "do": "hold",
+          "stick": [
+           -0.4094,
+           0
+          ],
+          "until": {
+           "me": {
+            "state": "damage"
+           }
+          }
+         }
+        ]
+       },
+       {
+        "weight": 1,
+        "steps": [
+         {
+          "do": "hold",
+          "stick": [
+           0.4094,
+           0
+          ],
+          "until": {
+           "me": {
+            "state": "damage"
+           }
+          }
+         }
+        ]
+       },
+       {
+        "weight": 1,
+        "steps": [
+         {
+          "do": "hold",
+          "stick": [
+           -1.0,
+           0
+          ],
+          "until": {
+           "me": {
+            "state": "damage"
+           }
+          }
+         }
+        ]
+       },
+       {
+        "weight": 1,
+        "steps": [
+         {
+          "do": "hold",
+          "stick": [
+           1.0,
+           0
+          ],
+          "until": {
+           "me": {
+            "state": "damage"
+           }
+          }
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "do": "hold",
+      "pad": "stand",
+      "until": {
+       "any": [
+        {
+         "not": {
+          "me": "stunned"
+         }
+        },
+        {
+         "me": {
+          "state": "grabbed"
+         }
+        }
+       ]
+      }
+     },
+     {
+      "if": {
+       "me": {
+        "state": "grabbed"
+       }
+      },
+      "then": [
+       {
+        "do": "hold",
+        "pad": "stand",
+        "for": 1
+       }
+      ],
+      "else": [
+       {
+        "do": "jump",
+        "stick": [
+         -1,
+         0
+        ]
+       }
+      ]
+     }
+    ],
+    "example": {
+     "script": [
+      {
+       "do": "hold",
+       "pad": "stand",
+       "until": {
+        "me": {
+         "state": "grabbed"
+        }
+       }
+      },
+      {
+       "do": "hold",
+       "stick": [
+        -1.0,
+        0
+       ],
+       "until": {
+        "me": {
+         "state": "damage"
+        }
+       }
+      },
+      {
+       "do": "hold",
+       "pad": "stand",
+       "until": {
+        "any": [
+         {
+          "not": {
+           "me": "stunned"
+          }
+         },
+         {
+          "me": {
+           "state": "grabbed"
+          }
+         }
+        ]
+       }
+      },
+      {
+       "if": {
+        "me": {
+         "state": "grabbed"
+        }
+       },
+       "then": [
+        {
+         "do": "hold",
+         "pad": "stand",
+         "for": 1
+        }
+       ],
+       "else": [
+        {
+         "do": "jump",
+         "stick": [
+          -1,
+          0
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   },
+   "camera": "normal",
+   "numbers": {
+    "opp": "Falco",
+    "di": "any DI",
+    "PCT": 45,
+    "SIDE": 1,
+    "FREE": 32,
+    "RUNF": 2,
+    "JX": 39,
+    "ZF": 40,
+    "OVER": 49
+   }
   }
  ],
  "attempt": {
@@ -1588,6 +2129,14 @@
    "words": "{opp} got away before the grab",
    "headline": "Dropped",
    "fix": "{opp} can act on frame {OVER} of the throw; the grab takes 7 frames. Be under where it falls and press Z on frame {ZF}: out of a dash, X or Y first and Z on the next frame."
+  },
+  "regrab any": {
+   "measure": "regrab",
+   "equals": true,
+   "expect": "A regrab before it can act",
+   "words": "{opp} got away before the grab",
+   "headline": "Dropped",
+   "fix": "Watch which way it flies out of the throw. Straight up or a little to a side: Z where Fox stands, as it comes down in front of him; behind him, tap the stick back first to turn. Far to a side: dash under it, X or Y and Z on the next frame."
   }
  },
  "verdict": {
@@ -1596,7 +2145,7 @@
  "parts": [
   {
    "name": "Regrab",
-   "teach": "{opp} at {PCT}% does not DI: it comes straight back down. Throw it up and press Z on frame {ZF}.",
+   "teach": "{opp} at {PCT}% does not DI: it comes straight back down. Throw it up and press Z on frame {ZF}. D-pad left and right: the other opponent.",
    "example": [
     {
      "press": "Z",
@@ -1715,7 +2264,7 @@
   },
   {
    "name": "Follow the DI",
-   "teach": "{opp} holds the stick to one side through the throw. Dash under where it falls, then X or Y and Z: the jump-cancelled grab.",
+   "teach": "{opp} holds the stick to one side through the throw. Dash under where it falls, then X or Y and Z: the jump-cancelled grab. D-pad left and right: the other opponent.",
    "example": [
     {
      "press": "Z",
@@ -1844,7 +2393,7 @@
   },
   {
    "name": "Any DI",
-   "teach": "Any DI, at 10%, 30% or 50%: watch where it flies out of the throw and be there with the grab. D-pad left and right: another scenario.",
+   "teach": "{opp} draws its DI at every throw, as a person would: none, slight, mid or hard, away from Fox or behind him, at 10% to {PCT}%. Watch where it flies. Straight up or a little to a side: Z where Fox stands, the stick tapped back first if it comes down behind him. Far to a side: dash under it, X or Y and Z. D-pad left and right: the other opponent.",
    "example": [
     {
      "press": "Z",
@@ -1937,25 +2486,24 @@
     }
    ],
    "checks": [
-    "regrab"
+    "regrab any"
    ],
    "streak": 5,
    "scenario": [
-    0,
-    7,
-    1,
-    2,
-    3,
-    4,
-    5,
-    6,
-    8,
-    9,
-    10,
-    11,
-    12,
-    13
-   ]
+    14,
+    15
+   ],
+   "success": "Regrab on frame {at}.",
+   "coach": {
+    "rows": [
+     {
+      "label": "Grab (Z)",
+      "button": "Z",
+      "perfect": []
+     }
+    ],
+    "note": "Its DI and its damage are drawn for every throw. The example is hard DI away at {PCT}%: its frames are not this try's."
+   }
   }
  ],
  "mistakes": [
