@@ -333,6 +333,25 @@ captions, and its verdict, fix and coach's note name none, since a try's are oth
 ones. `check_play.py` on this part fails by design: one list of inputs cannot answer a
 DI it has not seen.
 
+`fox-grab-bait` (2026-11-28; the owner: "bait a grab and either evade it or spot dodge it
+perfectly (kinda like power shield training but against grabs!)") is whiff punish's
+stance with one answer of the opponent's, its dash grab, and two of the player's. What
+is its own: the spot dodge is judged by where and when, not only by the outcome. "In the
+spot dodge as its grab comes out" is `{"frames_while": {"in": "spot_dodge"}, "from":
+{"frame": "GA"}}` (GA: the first frame its grab is out, the try's frame 1 being the
+grab's), and "where its grab reaches" is `{"happened": {"frame": "GA", "close":
+"REACH"}}`: an event on a frame that counts only with the two within a distance. REACH
+is measured per opponent (the gap up to which its dash grab catches a Fox who stands
+still): a spot dodge of a grab that would have missed is "Out of reach: there was nothing
+to dodge". The step out is held to the opposite: not intangible on that frame
+(`{"frames_while": "invulnerable", ...}` at most 0). Each opponent's distance was swept
+with seeded runs of three things at once, the two examples and the mistake of walking on
+in, since they pull apart: far enough for the dash back to clear the grab, near enough
+that a Fox who walks on is in its reach for the dodge to be one, and that the walk is
+caught. Captain Falcon plays his footsies 40 units past his distance, not 24: his dash,
+let go of, slides 36 units, and ended in one his footsies left him next to a Fox who had
+walked on in.
+
 ## Where things are
 
 | | |

@@ -1,0 +1,1742 @@
+{
+ "id": "fox-grab-bait",
+ "name": "Grab bait",
+ "part": "neutral",
+ "characters": [
+  "fox"
+ ],
+ "goal": "Bait a grab and make it miss: step out of its reach, or spot dodge through it",
+ "why": "A grab beats a shield, so an opponent that sees Fox come close or put his shield up runs in and grabs. A grab cannot be cancelled: missed, it leaves the opponent stuck for half a second. Stepping into its range and out again, or spot dodging as it reaches, turns its answer to a shield into Fox's opening.",
+ "switch": "success",
+ "reset": {
+  "after": "quiet",
+  "seconds": 1
+ },
+ "tutorial": {
+  "what": "Step into its range, or shield there: it runs in and grabs. Dash back out of its reach as it comes, or spot dodge where Fox stands: shield and down together.",
+  "expect": "The opponent moves about and holds its ground when Fox comes near. It grabs when it sees him step into its range or shield there, a quarter of a second after he does. A try begins with its grab and is judged when it has Fox, or when the grab has missed and it can act again.",
+  "example": [
+   {
+    "stick": [
+     0.5,
+     0
+    ],
+    "frame": 20,
+    "hold": 400
+   },
+   {
+    "stick": [
+     -1,
+     0
+    ],
+    "frame": 1,
+    "hold": 10,
+    "from": "start"
+   },
+   {
+    "stick": [
+     0,
+     0
+    ],
+    "frame": 11,
+    "hold": 200,
+    "from": "start"
+   }
+  ],
+  "marks": {
+   "1": "Frame 1: its grab starts. Dash back out",
+   "GA": "Frame {GA}: its grab is out, on air"
+  },
+  "lessons": [
+   {
+    "title": "It wants the grab",
+    "text": [
+     "{opp} holds its ground until it sees Fox step into its range, then runs in and grabs. A shield does not stop a grab, and neither does standing there.",
+     "Its dash grab is out on frames {GA} to {GB} and lasts {TOTAL} frames whether it catches anything or not."
+    ],
+    "show": {
+     "example": {
+      "inputs": [
+       {
+        "stick": [
+         0.75,
+         0
+        ],
+        "frame": 20,
+        "hold": 400
+       }
+      ],
+      "marks": {
+       "1": "Frame 1: its grab starts",
+       "GA": "Frame {GA}: the grab is out. It has Fox"
+      },
+      "cues": [
+       {
+        "frames": [
+         1,
+         "GA-1"
+        ],
+        "words": "It runs in for the grab",
+        "kind": "info"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "title": "Out of its reach",
+    "text": [
+     "It grabs where it saw Fox a quarter of a second before. Dash back out as it starts, and it grabs air.",
+     "Then it cannot act until frame {TOTAL+1}: the opening the bait was for."
+    ],
+    "show": {
+     "example": {
+      "inputs": [
+       {
+        "stick": [
+         0.5,
+         0
+        ],
+        "frame": 20,
+        "hold": 400
+       },
+       {
+        "stick": [
+         -1,
+         0
+        ],
+        "frame": 1,
+        "hold": 10,
+        "from": "start"
+       },
+       {
+        "stick": [
+         0,
+         0
+        ],
+        "frame": 11,
+        "hold": 200,
+        "from": "start"
+       }
+      ],
+      "marks": {
+       "1": "Frame 1: its grab starts. Dash back out",
+       "GA": "Frame {GA}: its grab is out, on air"
+      },
+      "cues": [
+       {
+        "frames": [
+         1,
+         "GA-1"
+        ],
+        "words": "Dash back out",
+        "kind": "go"
+       },
+       {
+        "frames": [
+         "GA",
+         "GB"
+        ],
+        "words": "Out of its reach: it misses",
+        "kind": "info"
+       }
+      ]
+     }
+    },
+    "checks": [
+     "not grabbed",
+     "by moving"
+    ]
+   },
+   {
+    "title": "Through it",
+    "text": [
+     "Shield and down together is the spot dodge. Fox is intangible on frames 2 to 15 of it: a grab that comes out then passes through him.",
+     "{opp}'s grab is out on frames {GA} to {GB}. Begin the dodge between frames {max(1, GB-14)} and {GA-1} of it: too soon and Fox is solid again when it arrives, too late and it has him first."
+    ],
+    "show": {
+     "example": {
+      "inputs": [
+       {
+        "stick": [
+         0.5,
+         0
+        ],
+        "frame": 20,
+        "hold": 400
+       },
+       {
+        "trigger": "R",
+        "frame": "SD",
+        "hold": 4,
+        "from": "start"
+       },
+       {
+        "stick": [
+         0,
+         -1
+        ],
+        "frame": "SD",
+        "hold": 4,
+        "from": "start"
+       },
+       {
+        "stick": [
+         0,
+         0
+        ],
+        "frame": "SD+4",
+        "hold": 200,
+        "from": "start"
+       }
+      ],
+      "marks": {
+       "1": "Frame 1: its grab starts. Stay in its reach",
+       "SD": "Frame {SD}: shield and down together: the spot dodge",
+       "GA": "Frame {GA}: its grab passes through Fox"
+      },
+      "cues": [
+       {
+        "frames": [
+         "max(1, GB-14)",
+         "GA-1"
+        ],
+        "words": "Spot dodge now",
+        "kind": "go"
+       },
+       {
+        "frames": [
+         "GA",
+         "GB"
+        ],
+        "words": "Its grab is out",
+        "kind": "info"
+       }
+      ]
+     }
+    },
+    "checks": [
+     "not grabbed",
+     "spot dodge",
+     "in reach"
+    ]
+   }
+  ]
+ },
+ "scenarios": [
+  {
+   "name": "Fox",
+   "stage": "final-destination",
+   "player": {
+    "x": -30
+   },
+   "opponent": {
+    "character": "fox",
+    "x": 52,
+    "facing": "player",
+    "react": 15,
+    "script": [
+     {
+      "do": "footsies",
+      "range": [
+       76,
+       88
+      ],
+      "finish": true,
+      "until": {
+       "distance": [
+        0,
+        76
+       ]
+      }
+     },
+     {
+      "do": "hold",
+      "pad": "stand",
+      "for": 30,
+      "until": {
+       "me": {
+        "state": "wait"
+       }
+      }
+     },
+     {
+      "do": "hold",
+      "stick": [
+       0.49,
+       0
+      ],
+      "for": 14,
+      "until": {
+       "me": "facing"
+      }
+     },
+     {
+      "do": "hold",
+      "pad": "stand",
+      "for": 600,
+      "until": {
+       "any": [
+        {
+         "any": [
+          {
+           "all": [
+            "approach",
+            {
+             "distance": [
+              0,
+              52
+             ]
+            }
+           ]
+          },
+          {
+           "all": [
+            "shielding",
+            {
+             "distance": [
+              0,
+              52
+             ]
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "distance": [
+          84,
+          999
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "if": {
+       "distance": [
+        0,
+        60
+       ]
+      },
+      "then": [
+       {
+        "do": "move",
+        "name": "dash_grab"
+       }
+      ]
+     }
+    ],
+    "loop": true
+   },
+   "camera": "normal",
+   "numbers": {
+    "opp": "Fox",
+    "GA": 12,
+    "GB": 13,
+    "REACH": 17,
+    "SD": 8,
+    "TOTAL": 40
+   }
+  },
+  {
+   "name": "Marth",
+   "stage": "final-destination",
+   "player": {
+    "x": -30
+   },
+   "opponent": {
+    "character": "marth",
+    "x": 52,
+    "facing": "player",
+    "react": 15,
+    "script": [
+     {
+      "do": "footsies",
+      "range": [
+       76,
+       88
+      ],
+      "finish": true,
+      "until": {
+       "distance": [
+        0,
+        76
+       ]
+      }
+     },
+     {
+      "do": "hold",
+      "pad": "stand",
+      "for": 30,
+      "until": {
+       "me": {
+        "state": "wait"
+       }
+      }
+     },
+     {
+      "do": "hold",
+      "stick": [
+       0.49,
+       0
+      ],
+      "for": 14,
+      "until": {
+       "me": "facing"
+      }
+     },
+     {
+      "do": "hold",
+      "pad": "stand",
+      "for": 600,
+      "until": {
+       "any": [
+        {
+         "any": [
+          {
+           "all": [
+            "approach",
+            {
+             "distance": [
+              0,
+              52
+             ]
+            }
+           ]
+          },
+          {
+           "all": [
+            "shielding",
+            {
+             "distance": [
+              0,
+              52
+             ]
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "distance": [
+          84,
+          999
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "if": {
+       "distance": [
+        0,
+        60
+       ]
+      },
+      "then": [
+       {
+        "do": "move",
+        "name": "dash_grab"
+       }
+      ]
+     }
+    ],
+    "loop": true
+   },
+   "camera": "normal",
+   "numbers": {
+    "opp": "Marth",
+    "GA": 10,
+    "GB": 11,
+    "REACH": 26,
+    "SD": 6,
+    "TOTAL": 40
+   }
+  },
+  {
+   "name": "Jigglypuff",
+   "stage": "final-destination",
+   "player": {
+    "x": -30
+   },
+   "opponent": {
+    "character": "jigglypuff",
+    "x": 40,
+    "facing": "player",
+    "react": 15,
+    "script": [
+     {
+      "do": "footsies",
+      "range": [
+       64,
+       76
+      ],
+      "finish": true,
+      "until": {
+       "distance": [
+        0,
+        64
+       ]
+      }
+     },
+     {
+      "do": "hold",
+      "pad": "stand",
+      "for": 30,
+      "until": {
+       "me": {
+        "state": "wait"
+       }
+      }
+     },
+     {
+      "do": "hold",
+      "stick": [
+       0.49,
+       0
+      ],
+      "for": 14,
+      "until": {
+       "me": "facing"
+      }
+     },
+     {
+      "do": "hold",
+      "pad": "stand",
+      "for": 600,
+      "until": {
+       "any": [
+        {
+         "any": [
+          {
+           "all": [
+            "approach",
+            {
+             "distance": [
+              0,
+              40
+             ]
+            }
+           ]
+          },
+          {
+           "all": [
+            "shielding",
+            {
+             "distance": [
+              0,
+              40
+             ]
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "distance": [
+          72,
+          999
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "if": {
+       "distance": [
+        0,
+        48
+       ]
+      },
+      "then": [
+       {
+        "do": "move",
+        "name": "dash_grab"
+       }
+      ]
+     }
+    ],
+    "loop": true
+   },
+   "camera": "normal",
+   "numbers": {
+    "opp": "Jigglypuff",
+    "GA": 11,
+    "GB": 12,
+    "REACH": 19,
+    "SD": 7,
+    "TOTAL": 40
+   }
+  },
+  {
+   "name": "Falco",
+   "stage": "final-destination",
+   "player": {
+    "x": -30
+   },
+   "opponent": {
+    "character": "falco",
+    "x": 46,
+    "facing": "player",
+    "react": 15,
+    "script": [
+     {
+      "do": "footsies",
+      "range": [
+       70,
+       82
+      ],
+      "finish": true,
+      "until": {
+       "distance": [
+        0,
+        70
+       ]
+      }
+     },
+     {
+      "do": "hold",
+      "pad": "stand",
+      "for": 30,
+      "until": {
+       "me": {
+        "state": "wait"
+       }
+      }
+     },
+     {
+      "do": "hold",
+      "stick": [
+       0.49,
+       0
+      ],
+      "for": 14,
+      "until": {
+       "me": "facing"
+      }
+     },
+     {
+      "do": "hold",
+      "pad": "stand",
+      "for": 600,
+      "until": {
+       "any": [
+        {
+         "any": [
+          {
+           "all": [
+            "approach",
+            {
+             "distance": [
+              0,
+              46
+             ]
+            }
+           ]
+          },
+          {
+           "all": [
+            "shielding",
+            {
+             "distance": [
+              0,
+              46
+             ]
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "distance": [
+          78,
+          999
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "if": {
+       "distance": [
+        0,
+        54
+       ]
+      },
+      "then": [
+       {
+        "do": "move",
+        "name": "dash_grab"
+       }
+      ]
+     }
+    ],
+    "loop": true
+   },
+   "camera": "normal",
+   "numbers": {
+    "opp": "Falco",
+    "GA": 12,
+    "GB": 13,
+    "REACH": 16,
+    "SD": 8,
+    "TOTAL": 40
+   }
+  },
+  {
+   "name": "Sheik",
+   "stage": "final-destination",
+   "player": {
+    "x": -30
+   },
+   "opponent": {
+    "character": "sheik",
+    "x": 46,
+    "facing": "player",
+    "react": 15,
+    "script": [
+     {
+      "do": "footsies",
+      "range": [
+       70,
+       82
+      ],
+      "finish": true,
+      "until": {
+       "distance": [
+        0,
+        70
+       ]
+      }
+     },
+     {
+      "do": "hold",
+      "pad": "stand",
+      "for": 30,
+      "until": {
+       "me": {
+        "state": "wait"
+       }
+      }
+     },
+     {
+      "do": "hold",
+      "stick": [
+       0.49,
+       0
+      ],
+      "for": 14,
+      "until": {
+       "me": "facing"
+      }
+     },
+     {
+      "do": "hold",
+      "pad": "stand",
+      "for": 600,
+      "until": {
+       "any": [
+        {
+         "any": [
+          {
+           "all": [
+            "approach",
+            {
+             "distance": [
+              0,
+              46
+             ]
+            }
+           ]
+          },
+          {
+           "all": [
+            "shielding",
+            {
+             "distance": [
+              0,
+              46
+             ]
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "distance": [
+          78,
+          999
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "if": {
+       "distance": [
+        0,
+        54
+       ]
+      },
+      "then": [
+       {
+        "do": "move",
+        "name": "dash_grab"
+       }
+      ]
+     }
+    ],
+    "loop": true
+   },
+   "camera": "normal",
+   "numbers": {
+    "opp": "Sheik",
+    "GA": 8,
+    "GB": 9,
+    "REACH": 19.5,
+    "SD": 4,
+    "TOTAL": 40
+   }
+  },
+  {
+   "name": "Captain Falcon",
+   "stage": "final-destination",
+   "player": {
+    "x": -30
+   },
+   "opponent": {
+    "character": "captain-falcon",
+    "x": 62,
+    "facing": "player",
+    "react": 15,
+    "script": [
+     {
+      "do": "footsies",
+      "range": [
+       86,
+       98
+      ],
+      "finish": true,
+      "until": {
+       "distance": [
+        0,
+        86
+       ]
+      }
+     },
+     {
+      "do": "hold",
+      "pad": "stand",
+      "for": 30,
+      "until": {
+       "me": {
+        "state": "wait"
+       }
+      }
+     },
+     {
+      "do": "hold",
+      "stick": [
+       0.49,
+       0
+      ],
+      "for": 14,
+      "until": {
+       "me": "facing"
+      }
+     },
+     {
+      "do": "hold",
+      "pad": "stand",
+      "for": 600,
+      "until": {
+       "any": [
+        {
+         "any": [
+          {
+           "all": [
+            "approach",
+            {
+             "distance": [
+              0,
+              46
+             ]
+            }
+           ]
+          },
+          {
+           "all": [
+            "shielding",
+            {
+             "distance": [
+              0,
+              46
+             ]
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "distance": [
+          94,
+          999
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "if": {
+       "distance": [
+        0,
+        54
+       ]
+      },
+      "then": [
+       {
+        "do": "move",
+        "name": "dash_grab"
+       }
+      ]
+     }
+    ],
+    "loop": true
+   },
+   "camera": "normal",
+   "numbers": {
+    "opp": "Captain Falcon",
+    "GA": 11,
+    "GB": 12,
+    "REACH": 17.5,
+    "SD": 7,
+    "TOTAL": 40
+   }
+  },
+  {
+   "name": "Peach",
+   "stage": "final-destination",
+   "player": {
+    "x": -30
+   },
+   "opponent": {
+    "character": "peach",
+    "x": 40,
+    "facing": "player",
+    "react": 15,
+    "script": [
+     {
+      "do": "footsies",
+      "range": [
+       64,
+       76
+      ],
+      "finish": true,
+      "until": {
+       "distance": [
+        0,
+        64
+       ]
+      }
+     },
+     {
+      "do": "hold",
+      "pad": "stand",
+      "for": 30,
+      "until": {
+       "me": {
+        "state": "wait"
+       }
+      }
+     },
+     {
+      "do": "hold",
+      "stick": [
+       0.49,
+       0
+      ],
+      "for": 14,
+      "until": {
+       "me": "facing"
+      }
+     },
+     {
+      "do": "hold",
+      "pad": "stand",
+      "for": 600,
+      "until": {
+       "any": [
+        {
+         "any": [
+          {
+           "all": [
+            "approach",
+            {
+             "distance": [
+              0,
+              40
+             ]
+            }
+           ]
+          },
+          {
+           "all": [
+            "shielding",
+            {
+             "distance": [
+              0,
+              40
+             ]
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "distance": [
+          72,
+          999
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "if": {
+       "distance": [
+        0,
+        48
+       ]
+      },
+      "then": [
+       {
+        "do": "move",
+        "name": "dash_grab"
+       }
+      ]
+     }
+    ],
+    "loop": true
+   },
+   "camera": "normal",
+   "numbers": {
+    "opp": "Peach",
+    "GA": 7,
+    "GB": 8,
+    "REACH": 18,
+    "SD": 3,
+    "TOTAL": 40
+   }
+  },
+  {
+   "name": "Ice Climbers",
+   "stage": "final-destination",
+   "player": {
+    "x": -30
+   },
+   "opponent": {
+    "character": "ice-climbers",
+    "x": 40,
+    "facing": "player",
+    "react": 15,
+    "script": [
+     {
+      "do": "footsies",
+      "range": [
+       64,
+       76
+      ],
+      "finish": true,
+      "until": {
+       "distance": [
+        0,
+        64
+       ]
+      }
+     },
+     {
+      "do": "hold",
+      "pad": "stand",
+      "for": 30,
+      "until": {
+       "me": {
+        "state": "wait"
+       }
+      }
+     },
+     {
+      "do": "hold",
+      "stick": [
+       0.49,
+       0
+      ],
+      "for": 14,
+      "until": {
+       "me": "facing"
+      }
+     },
+     {
+      "do": "hold",
+      "pad": "stand",
+      "for": 600,
+      "until": {
+       "any": [
+        {
+         "any": [
+          {
+           "all": [
+            "approach",
+            {
+             "distance": [
+              0,
+              40
+             ]
+            }
+           ]
+          },
+          {
+           "all": [
+            "shielding",
+            {
+             "distance": [
+              0,
+              40
+             ]
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "distance": [
+          72,
+          999
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "if": {
+       "distance": [
+        0,
+        48
+       ]
+      },
+      "then": [
+       {
+        "do": "move",
+        "name": "dash_grab"
+       }
+      ]
+     }
+    ],
+    "loop": true
+   },
+   "camera": "normal",
+   "numbers": {
+    "opp": "Ice Climbers",
+    "GA": 7,
+    "GB": 8,
+    "REACH": 17.5,
+    "SD": 3,
+    "TOTAL": 40
+   }
+  },
+  {
+   "name": "Pikachu",
+   "stage": "final-destination",
+   "player": {
+    "x": -30
+   },
+   "opponent": {
+    "character": "pikachu",
+    "x": 32,
+    "facing": "player",
+    "react": 15,
+    "script": [
+     {
+      "do": "footsies",
+      "range": [
+       56,
+       68
+      ],
+      "finish": true,
+      "until": {
+       "distance": [
+        0,
+        56
+       ]
+      }
+     },
+     {
+      "do": "hold",
+      "pad": "stand",
+      "for": 30,
+      "until": {
+       "me": {
+        "state": "wait"
+       }
+      }
+     },
+     {
+      "do": "hold",
+      "stick": [
+       0.49,
+       0
+      ],
+      "for": 14,
+      "until": {
+       "me": "facing"
+      }
+     },
+     {
+      "do": "hold",
+      "pad": "stand",
+      "for": 600,
+      "until": {
+       "any": [
+        {
+         "any": [
+          {
+           "all": [
+            "approach",
+            {
+             "distance": [
+              0,
+              32
+             ]
+            }
+           ]
+          },
+          {
+           "all": [
+            "shielding",
+            {
+             "distance": [
+              0,
+              32
+             ]
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "distance": [
+          64,
+          999
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "if": {
+       "distance": [
+        0,
+        40
+       ]
+      },
+      "then": [
+       {
+        "do": "move",
+        "name": "dash_grab"
+       }
+      ]
+     }
+    ],
+    "loop": true
+   },
+   "camera": "normal",
+   "numbers": {
+    "opp": "Pikachu",
+    "GA": 11,
+    "GB": 12,
+    "REACH": 13.5,
+    "SD": 7,
+    "TOTAL": 40
+   }
+  }
+ ],
+ "attempt": {
+  "start": "their_attack",
+  "judge": [
+   {
+    "enters": "grabbed"
+   },
+   "hit",
+   "connects",
+   {
+    "enters": "holding"
+   },
+   "they_recover"
+  ],
+  "limit": 120,
+  "timeout": "judge",
+  "within": 600,
+  "missed": "Not counted: it did not grab. Step into its range, or shield there."
+ },
+ "measures": {
+  "grabbed": {
+   "happened": {
+    "enters": "grabbed"
+   }
+  },
+  "reached": {
+   "happened": {
+    "frame": "GA",
+    "close": "REACH"
+   }
+  },
+  "dodging": {
+   "frames_while": {
+    "in": "spot_dodge"
+   },
+   "from": {
+    "frame": "GA"
+   }
+  },
+  "safe": {
+   "frames_while": "invulnerable",
+   "from": {
+    "frame": "GA"
+   }
+  },
+  "dodge": {
+   "frame_of": {
+    "enters": "spot_dodge"
+   }
+  }
+ },
+ "checks": {
+  "not grabbed": {
+   "measure": "grabbed",
+   "equals": false,
+   "expect": "Its grab misses",
+   "words": "{opp} grabbed Fox",
+   "headline": "Grabbed",
+   "fix": "It grabs where it saw Fox a quarter of a second before. Dash back out as it runs in, or spot dodge so that its grab, out on frames {GA} to {GB}, meets Fox intangible: begin the dodge between frames {max(1, GB-14)} and {GA-1}."
+  },
+  "by moving": {
+   "measure": "safe",
+   "at_most": 0,
+   "expect": "Out of its reach, on Fox's feet",
+   "words": "Fox dodged the grab instead of stepping out of it",
+   "headline": "Dodged",
+   "fix": "In this part make it miss with movement: dash back out of its reach as it runs in."
+  },
+  "in reach": {
+   "measure": "reached",
+   "equals": true,
+   "expect": "Where its grab reaches",
+   "words": "its grab did not reach Fox: there was nothing to dodge",
+   "headline": "Out of reach",
+   "fix": "Stay where its grab reaches and let it pass through Fox: the spot dodge, in place."
+  },
+  "spot dodge": {
+   "measure": "dodging",
+   "at_least": 1,
+   "expect": "In the spot dodge as its grab comes out",
+   "words": "Fox was not in a spot dodge when its grab came out",
+   "headline": "No spot dodge",
+   "fix": "Shield and down together: the spot dodge. Begin it between frames {max(1, GB-14)} and {GA-1} of its grab."
+  }
+ },
+ "verdict": {
+  "success": "Its grab missed."
+ },
+ "parts": [
+  {
+   "name": "Step out",
+   "teach": "{opp} grabs when it sees Fox come into its range. Walk or dash in, and dash back out as it runs at him: it grabs air.",
+   "example": [
+    {
+     "stick": [
+      0.5,
+      0
+     ],
+     "frame": 20,
+     "hold": 400
+    },
+    {
+     "stick": [
+      -1,
+      0
+     ],
+     "frame": 1,
+     "hold": 10,
+     "from": "start"
+    },
+    {
+     "stick": [
+      0,
+      0
+     ],
+     "frame": 11,
+     "hold": 200,
+     "from": "start"
+    }
+   ],
+   "marks": {
+    "1": "Frame 1: its grab starts. Dash back out",
+    "GA": "Frame {GA}: its grab is out, on air"
+   },
+   "cues": [
+    {
+     "frames": [
+      1,
+      "GA-1"
+     ],
+     "words": "Dash back out",
+     "kind": "go"
+    },
+    {
+     "frames": [
+      "GA",
+      "GB"
+     ],
+     "words": "Out of its reach: it misses",
+     "kind": "info"
+    }
+   ],
+   "checks": [
+    "not grabbed",
+    "by moving"
+   ],
+   "success": "Out of its reach: its grab missed.",
+   "streak": 3,
+   "scenario": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8
+   ],
+   "coach": {
+    "rows": [
+     {
+      "label": "Control stick",
+      "stick": "side",
+      "perfect": []
+     }
+    ],
+    "note": "Frame 1 is the first frame of its grab. Dash back out of its reach on it."
+   }
+  },
+  {
+   "name": "Spot dodge",
+   "teach": "Stay where its grab reaches, and press shield and down together as it runs in: the spot dodge. Its grab, out on frames {GA} to {GB}, passes through Fox.",
+   "example": [
+    {
+     "stick": [
+      0.5,
+      0
+     ],
+     "frame": 20,
+     "hold": 400
+    },
+    {
+     "trigger": "R",
+     "frame": "SD",
+     "hold": 4,
+     "from": "start"
+    },
+    {
+     "stick": [
+      0,
+      -1
+     ],
+     "frame": "SD",
+     "hold": 4,
+     "from": "start"
+    },
+    {
+     "stick": [
+      0,
+      0
+     ],
+     "frame": "SD+4",
+     "hold": 200,
+     "from": "start"
+    }
+   ],
+   "marks": {
+    "1": "Frame 1: its grab starts. Stay in its reach",
+    "SD": "Frame {SD}: shield and down together: the spot dodge",
+    "GA": "Frame {GA}: its grab passes through Fox"
+   },
+   "cues": [
+    {
+     "frames": [
+      "max(1, GB-14)",
+      "GA-1"
+     ],
+     "words": "Spot dodge now",
+     "kind": "go"
+    },
+    {
+     "frames": [
+      "GA",
+      "GB"
+     ],
+     "words": "Its grab is out",
+     "kind": "info"
+    }
+   ],
+   "checks": [
+    "not grabbed",
+    "spot dodge",
+    "in reach"
+   ],
+   "success": "Spot dodged: its grab passed through Fox.",
+   "streak": 3,
+   "scenario": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8
+   ],
+   "coach": {
+    "rows": [
+     {
+      "label": "Spot dodge",
+      "state": "spot_dodge",
+      "perfect": [
+       "GA-3"
+      ],
+      "window": [
+       "max(1, GB-14)",
+       "GA-1"
+      ]
+     }
+    ],
+    "note": "Frame 1 is the first frame of its grab, which is out on frames {GA} to {GB}. Fox's spot dodge is intangible on its frames 2 to 15."
+   }
+  },
+  {
+   "name": "Either",
+   "teach": "Bait its grab and make it miss, either way: out of its reach or through it. D-pad left and right: another opponent.",
+   "example": [
+    {
+     "stick": [
+      0.5,
+      0
+     ],
+     "frame": 20,
+     "hold": 400
+    },
+    {
+     "stick": [
+      -1,
+      0
+     ],
+     "frame": 1,
+     "hold": 10,
+     "from": "start"
+    },
+    {
+     "stick": [
+      0,
+      0
+     ],
+     "frame": 11,
+     "hold": 200,
+     "from": "start"
+    }
+   ],
+   "marks": {
+    "1": "Frame 1: its grab starts. Dash back out",
+    "GA": "Frame {GA}: its grab is out, on air"
+   },
+   "cues": [
+    {
+     "frames": [
+      1,
+      "GA-1"
+     ],
+     "words": "Dash back out",
+     "kind": "go"
+    },
+    {
+     "frames": [
+      "GA",
+      "GB"
+     ],
+     "words": "Out of its reach: it misses",
+     "kind": "info"
+    }
+   ],
+   "checks": [
+    "not grabbed"
+   ],
+   "streak": 5,
+   "scenario": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8
+   ]
+  }
+ ],
+ "mistakes": [
+  {
+   "name": "walking on into it",
+   "inputs": [
+    {
+     "stick": [
+      0.75,
+      0
+     ],
+     "frame": 20,
+     "hold": 400
+    }
+   ],
+   "fails": "not grabbed"
+  },
+  {
+   "name": "the spot dodge as its grab is out",
+   "inputs": [
+    {
+     "stick": [
+      0.5,
+      0
+     ],
+     "frame": 20,
+     "hold": 400
+    },
+    {
+     "trigger": "R",
+     "frame": "GA",
+     "hold": 4,
+     "from": "start"
+    },
+    {
+     "stick": [
+      0,
+      -1
+     ],
+     "frame": "GA",
+     "hold": 4,
+     "from": "start"
+    },
+    {
+     "stick": [
+      0,
+      0
+     ],
+     "frame": "GA+4",
+     "hold": 200,
+     "from": "start"
+    }
+   ],
+   "fails": "not grabbed"
+  },
+  {
+   "name": "a spot dodge where it was to be stepped out of",
+   "inputs": [
+    {
+     "stick": [
+      0.5,
+      0
+     ],
+     "frame": 20,
+     "hold": 400
+    },
+    {
+     "trigger": "R",
+     "frame": "SD",
+     "hold": 4,
+     "from": "start"
+    },
+    {
+     "stick": [
+      0,
+      -1
+     ],
+     "frame": "SD",
+     "hold": 4,
+     "from": "start"
+    },
+    {
+     "stick": [
+      0,
+      0
+     ],
+     "frame": "SD+4",
+     "hold": 200,
+     "from": "start"
+    }
+   ],
+   "fails": "by moving"
+  },
+  {
+   "name": "stepping out where it was to be dodged",
+   "inputs": [
+    {
+     "stick": [
+      0.5,
+      0
+     ],
+     "frame": 20,
+     "hold": 400
+    },
+    {
+     "stick": [
+      -1,
+      0
+     ],
+     "frame": 1,
+     "hold": 10,
+     "from": "start"
+    },
+    {
+     "stick": [
+      0,
+      0
+     ],
+     "frame": 11,
+     "hold": 200,
+     "from": "start"
+    }
+   ],
+   "fails": "in reach"
+  }
+ ],
+ "coach": {
+  "rows": [
+   {
+    "label": "Control stick",
+    "stick": "side",
+    "perfect": []
+   },
+   {
+    "label": "Spot dodge",
+    "state": "spot_dodge",
+    "perfect": [
+     "GA-3"
+    ],
+    "window": [
+     "max(1, GB-14)",
+     "GA-1"
+    ]
+   }
+  ],
+  "note": "Frame 1 is the first frame of its grab, out on frames {GA} to {GB}. Out of its reach by then, or intangible: frames 2 to 15 of the spot dodge."
+ }
+}
