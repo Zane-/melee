@@ -7,14 +7,15 @@
  ],
  "goal": "Land the up air after an up throw before the opponent can act, whatever its DI",
  "why": "Fox's up throw leaves a floaty opponent above him in hitstun for about three quarters of a second. He can act well before that: a jump and the up air reach it first, and at high damage the up air takes the stock. The opponent's DI moves where it flies, so Fox has to follow it.",
- "switch": "every",
+ "switch": "success",
+ "keep": "opponent",
  "reset": {
   "after": "quiet",
   "seconds": 1
  },
  "tutorial": {
   "what": "Grab with Z, press up to throw, and as soon as Fox can act jump after the opponent and press the C-stick up.",
-  "expect": "A try begins with the up throw and is judged when the up air hits or when the opponent has acted: it double jumps away on the first frame its hitstun is over.",
+  "expect": "A try begins with the up throw and is judged when the up air hits or when the opponent has acted: it double jumps away on the first frame its hitstun is over. The opponent stays until D-pad left or right turns to another; where it has more than one DI, its DI changes after each success.",
   "example": [
    {
     "press": "Z",
@@ -1199,7 +1200,7 @@
  "parts": [
   {
    "name": "Straight up",
-   "teach": "{opp} does not DI: it flies straight up. Throw, jump on frame {FREE}, and the up air.",
+   "teach": "{opp} does not DI: it flies straight up. Throw, jump on frame {FREE}, and the up air. D-pad left and right: another opponent.",
    "example": [
     {
      "press": "Z",
@@ -1343,7 +1344,7 @@
   },
   {
    "name": "Follow the DI",
-   "teach": "{opp} holds the stick to one side through the throw and flies that way. Dash after it, then jump, the stick toward it, and the up air.",
+   "teach": "{opp} holds the stick to one side through the throw and flies that way. Dash after it, then jump, the stick toward it, and the up air. After a success it holds the other way. D-pad left and right: another opponent.",
    "example": [
     {
      "press": "Z",
@@ -1490,7 +1491,7 @@
   },
   {
    "name": "Any DI",
-   "teach": "Straight up, away or behind Fox: watch where it flies out of the throw and follow. Another opponent or DI every try.",
+   "teach": "Straight up, away or behind Fox: watch where it flies out of the throw and follow. Another DI after each success. D-pad left and right: another opponent.",
    "example": [
     {
      "press": "Z",

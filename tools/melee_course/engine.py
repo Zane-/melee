@@ -298,6 +298,10 @@ class Drill:
     help = ()                     # up to three lines
     reference = None              # [Ref, ...]
     flow = False                  # a verdict does not reset the situation
+    # "opponent": a deck with several scenarios an opponent turns among
+    # those of the opponent played now by itself; D-pad left and right
+    # turn to another opponent (Session._group, change_scenario)
+    keep = None
     live_marks = False            # the reference uses this attempt's marks
     # the reset after a judged try, its own default: {"after": RESET_*,
     # "seconds": N} (None: after damage stops, 3 seconds)
@@ -696,6 +700,8 @@ class Session:
         self.swappable = ()       # opponents the match has loaded (swap)
         self.parked = None        # the port of an opponent kept asleep
         self.scenario = -1
+        self.kept = None          # the opponent played last (Drill.keep)
+        self.last_data = None     # and its scenario (Entry.data)
         self.last_success = False
         self.attempts = 0
         self.demo_pass = 0
@@ -824,19 +830,33 @@ class Session:
         cpu = self.d.deck[i].cpu if self.d.deck else self.d.cpu
         return cpu == self.cpu_char or cpu in self.swappable
 
+    def _group(self):
+        """The scenarios the deck turns among by itself: all of it, or, in
+        a drill that keeps its opponent (Drill.keep "opponent": the owner,
+        2026-11-28, of the up throw up air, "it should switch scenarios on
+        the same character after success instead of needing the player to
+        manually do it"), those of the opponent played last. Another part's
+        deck keeps the opponent too, where it has it."""
+        every = list(range(len(self.d.deck)))
+        if self.d.keep != "opponent" or self.kept is None:
+            return every
+        return [i for i in every if self.d.deck[i].cpu == self.kept] or \
+            every
+
     def _next(self, previous):
         """The deck's rotation (tm_rot_Next): a shuffled bag of the
         scenarios the match can play, no repeat across a reshuffle."""
-        count = len(self.d.deck)
+        group = self._group()
         # (a bag is one deck's: another part's deck, with fewer scenarios
         # or other ones, starts its own; an index left in the bag from a
-        # longer deck was out of range in the next)
-        key = tuple(getattr(e, "data", i) for i, e in enumerate(self.d.deck))
+        # longer deck was out of range in the next. And one opponent's, in
+        # a drill that keeps its opponent)
+        key = (tuple(getattr(e, "data", i)
+                     for i, e in enumerate(self.d.deck)), tuple(group))
         if getattr(self, "bag_key", None) != key:
             self.bag, self.bag_pos, self.bag_key = [], 0, key
         if self.bag_pos >= len(self.bag):
-            self.bag = [i for i in range(count) if self.usable(i)] or \
-                list(range(count))
+            self.bag = [i for i in group if self.usable(i)] or list(group)
             self.rng.shuffle(self.bag)
             self.bag_pos = 0
         if self.bag[self.bag_pos] == previous and len(self.bag) > 1:
@@ -850,11 +870,25 @@ class Session:
     def _pick(self):
         if not self.d.deck:
             return 0
+        deck = self.d.deck
+        # (another part's list since the last try: the place the scenario
+        # had in the old one is another scenario here, or past its end)
+        key = tuple(getattr(e, "data", i) for i, e in enumerate(deck))
+        moved = getattr(self, "pick_key", key) != key
+        self.pick_key = key
         fixed = self.common[OPT_SCENARIO]
         if fixed > 0:
-            return fixed - 1
+            return min(fixed, len(deck)) - 1
         if self.scenario < 0:
             return self._next(-1)
+        if moved:
+            # the scenario played last where this list has it, else one
+            # drawn (of the opponent kept, in a drill that keeps it)
+            same = [i for i, e in enumerate(deck)
+                    if e.data is not None and e.data == self.last_data]
+            self.scenario = same[0] if same else self._next(-1)
+            if not same:
+                return self.scenario
         sw = self.common[OPT_SWITCH]
         if sw == SWITCH_ON_SUCCESS:
             return self._next(self.scenario) if self.last_success \
@@ -874,8 +908,26 @@ class Session:
         return [e.name for e in self.d.deck] if self.d.deck else [self.d.name]
 
     def change_scenario(self, step):
-        """D-pad left or right: another scenario, kept from then on."""
+        """D-pad left or right: another scenario, kept from then on. In a
+        drill that keeps its opponent: another opponent (its first
+        scenario of the deck), and the deck goes on turning by itself
+        among that one's."""
         if not self.d.deck:
+            return
+        deck = self.d.deck
+        who = []
+        for e in deck:
+            if e.cpu not in who:
+                who.append(e.cpu)
+        if self.d.keep == "opponent" and len(who) > 1 and \
+                self.common[OPT_SCENARIO] == 0 and \
+                0 <= self.scenario < len(deck):
+            cpu = who[(who.index(deck[self.scenario].cpu) + step) % len(who)]
+            self.scenario = next(i for i, e in enumerate(deck)
+                                 if e.cpu == cpu)
+            self.kept = cpu
+            self.last_success = False
+            self.flowing = False
             return
         self.scenario = (self.scenario + step) % len(self.d.deck)
         if self.common[OPT_SCENARIO] > 0:
@@ -1060,6 +1112,8 @@ class Session:
         self.scenario = idx
         c.scenario = idx
         c.entry = d.deck[idx] if d.deck else None
+        self.kept = c.entry.cpu if c.entry else None
+        self.last_data = c.entry.data if c.entry else None
         self._load(c.entry.cpu if c.entry else d.cpu)
         # what the last attempt left behind gone (TM-CE's savestate load)
         self.n.clean()

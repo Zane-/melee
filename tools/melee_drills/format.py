@@ -223,7 +223,13 @@ TOP = {
     "checks": dict, "verdict": dict, "parts": list, "coach": dict,
 }
 OPTIONAL = {"characters": (str, list), "mistakes": list, "switch": str,
-            "shield": str, "reset": dict}
+            "shield": str, "reset": dict, "keep": str}
+# a drill's "keep": "opponent": what its parts' lists turn to by
+# themselves ("switch") is another scenario of the opponent played now, and
+# D-pad left and right turn to another opponent: a deck with several
+# scenarios an opponent (its DI, its damage), where the opponent is the
+# player's to choose
+KEEPS = ("opponent",)
 # a drill's "reset": its own default for the reset after a judged try (the
 # player's choice in Settings and the pause menu overrides it): "after"
 # "quiet" (once neither fighter has taken damage for "seconds"), "judged"
@@ -634,6 +640,9 @@ def _problems(spec):
     if "switch" in spec:
         need(spec["switch"] in SWITCHES, "drill.switch",
              "one of %s" % ", ".join(SWITCHES))
+    if "keep" in spec:
+        need(spec["keep"] in KEEPS, "drill.keep",
+             "one of %s" % ", ".join(KEEPS))
     if isinstance(spec.get("reset"), dict):
         r = spec["reset"]
         need(set(r) <= {"after", "seconds"} and
@@ -909,7 +918,15 @@ def _problems(spec):
                 need(op["facing"] in ("player", "away"), w,
                      "opponent.facing: player or away")
             if "percent" in op:
-                num(op["percent"], w + ".opponent.percent")
+                if isinstance(op["percent"], list):
+                    # [LO, HI]: drawn for each try, as the player's (a
+                    # demonstration plays its top)
+                    need(len(op["percent"]) == 2, w, "opponent.percent: a "
+                         "number or [LO, HI]")
+                    for v in op["percent"]:
+                        num(v, w + ".opponent.percent")
+                else:
+                    num(op["percent"], w + ".opponent.percent")
             if "inputs" in op:
                 inputs(op["inputs"], w + ".opponent.inputs")
                 need(not any(isinstance(i, dict) and "from" in i

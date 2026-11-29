@@ -258,6 +258,12 @@ class JsonDrill(Drill):
         return {"success": SWITCH_ON_SUCCESS, "every": SWITCH_EVERY}.get(
             self.spec.get("switch"), SWITCH_MANUAL)
 
+    @property
+    def keep(self):
+        """"opponent": the part's list turns by itself among the scenarios
+        of the opponent played now (the drill's "keep")."""
+        return self.spec.get("keep")
+
     def _part_scenarios(self):
         """The part's scenarios: [index] (its "scenario"), or the list the
         player turns through with the D-pad's left and right."""
@@ -452,6 +458,15 @@ class JsonDrill(Drill):
         elif isinstance(op, dict):
             x = float(op["x"])
             toward = -1 if x > px else 1
+            their = op.get("percent", 0)
+            if isinstance(their, list):
+                # a range: drawn for the try, as the player's damage is (a
+                # chain grab met anywhere in the chain); a demonstration
+                # plays its top
+                lo, hi = sorted(int(round(float(F.value(v, nums))))
+                                for v in their)
+                their = hi if c.is_demo else c.rng.randint(lo, hi)
+                op = dict(op, percent=their)
             c.place_cpu(x, -toward if op.get("facing") == "away" else
                         toward, float(F.value(op.get("percent", 0), nums)))
             if "knockdown" in op and c.s.cpu_port is not None:

@@ -508,6 +508,15 @@ its proof, never written into one drill's file.
   drill's `"switch"`: `"manual"` (the default), `"success"` (the next after a success:
   every drill of ledge work plays both sides of the stage, the owner: "so players don't
   overtrain one side! It should have options to swap ledges on success too"), `"every"`;
+  a drill's `"keep": "opponent"` (2026-11-28, the owner, of the up throw up air: "it
+  should switch scenarios on the same character after success instead of needing the
+  player to manually do it"): what the list turns to by itself is another scenario of the
+  opponent played now (its other DI), and D-pad left and right turn to another opponent
+  (its first scenario of the part) without leaving the list "by hand"; a part with one
+  scenario an opponent stays on it until the D-pad; another part's list keeps the
+  opponent (`fox-uthrow-uair`; `tests/engine/deck.py` plays it). A scenario kept across a
+  change of part is that scenario in the new part's list, else one drawn: its old place
+  in the list was another scenario there, or past its end;
   a part's list may be a deck of opponents, each scenario its own (`fox-shine-oos`: eleven
   characters, each its own script), each swapped in as the list turns to it; every
   opponent of a drill's scenarios is loaded with its match (`JsonDrill.opponents`, up to
