@@ -7,14 +7,15 @@
  ],
  "goal": "Take the stock from a grab: up throw into an up air that lands before the opponent can act",
  "why": "A grab at high damage is a stock if the up air after the up throw is a true combo: the opponent cannot act before it lands, and its second hit sends them off the top. Each opponent here is at the lowest damage where that kills on Final Destination.",
- "switch": "every",
+ "switch": "success",
+ "keep": "opponent",
  "reset": {
   "after": "quiet",
   "seconds": 1
  },
  "tutorial": {
   "what": "Grab with Z, press up to throw, jump after the opponent as soon as Fox can act, and press the C-stick up: both hits of the up air.",
-  "expect": "A try begins with the up throw and is judged when the stock is gone, or when the opponent has got away: it double jumps on the first frame its hitstun is over, unless the up air has it.",
+  "expect": "A try begins with the up throw and is judged when the stock is gone, or when the opponent has got away: it double jumps on the first frame its hitstun is over, unless the up air has it. The opponent stays until D-pad left or right turns to another; where it has more than one DI, its DI changes after each success.",
   "example": [
    {
     "press": "Z",
@@ -1945,7 +1946,7 @@
  "parts": [
   {
    "name": "Straight up",
-   "teach": "{opp} at {PCT}% does not DI. Throw, jump on frame {FREE}, and the up air: both hits.",
+   "teach": "{opp} at {PCT}% does not DI. Throw, jump on frame {FREE}, and the up air: both hits. D-pad left and right: another opponent.",
    "example": [
     {
      "press": "Z",
@@ -2092,7 +2093,7 @@
   },
   {
    "name": "Follow the DI",
-   "teach": "{opp} holds the stick to one side through the throw. Dash after it, jump, the stick toward it, and the up air.",
+   "teach": "{opp} holds the stick to one side through the throw. Dash after it, jump, the stick toward it, and the up air. After a success it holds the other way. D-pad left and right: another opponent.",
    "example": [
     {
      "press": "Z",
@@ -2239,7 +2240,7 @@
   },
   {
    "name": "Any DI",
-   "teach": "Straight up, away or behind Fox: watch where it flies and take the stock. Another opponent or DI every try.",
+   "teach": "Straight up, away or behind Fox: watch where it flies and take the stock. After a success its DI changes, where it has more than one. D-pad left and right: another opponent.",
    "example": [
     {
      "press": "Z",

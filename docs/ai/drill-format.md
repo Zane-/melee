@@ -559,7 +559,8 @@ its proof, never written into one drill's file.
   opponent played now (its other DI), and D-pad left and right turn to another opponent
   (its first scenario of the part) without leaving the list "by hand"; a part with one
   scenario an opponent stays on it until the D-pad; another part's list keeps the
-  opponent (`fox-uthrow-uair`; `tests/engine/deck.py` plays it). A scenario kept across a
+  opponent (`fox-uthrow-uair`, and `fox-kill-confirm` from 2026-11-29: "yes, make kill
+  confirm keep its opponent too"; `tests/engine/deck.py` plays both). A scenario kept across a
   change of part is that scenario in the new part's list, else one drawn: its old place
   in the list was another scenario there, or past its end;
   a part's list may be a deck of opponents, each scenario its own (`fox-shine-oos`: eleven

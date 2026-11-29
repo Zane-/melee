@@ -3,12 +3,13 @@ engine.py: Session._pick, _next, change_scenario), on the headless game.
 
     python -u tests/engine/deck.py
 
-A drill that keeps its opponent (`"keep": "opponent"`, fox-uthrow-uair:
+A drill that keeps its opponent (`"keep": "opponent"`: fox-uthrow-uair,
 the owner, 2026-11-28, "it should switch scenarios on the same character
-after success instead of needing the player to manually do it"), played
-as a person would: each scenario's demonstration is recorded pad by pad,
-and a counted try is given those pads again (a success), or only the
-throw's (a miss).
+after success instead of needing the player to manually do it"; and
+fox-kill-confirm, 2026-11-29), played as a person would: each scenario's
+demonstration is recorded pad by pad, and a counted try is given those
+pads again (a success), or only the throw's (a miss). The same checks on
+both drills, the scenarios' names read from each drill's file:
 
 - after a success the next try is another scenario of the same opponent;
   over a few successes every one the part has of it, and never another
@@ -21,8 +22,8 @@ throw's (a miss).
 - another part (chosen from the tutorial's cards, with a miss before it:
   the place the scenario had in the old list is another scenario in the
   new one, or past its end) keeps the opponent;
-- a drill that does not keep its opponent (fox-kill-confirm) turns among
-  all of its part's, as before.
+- a drill that does not keep its opponent (fox-wavedash-back-punish,
+  every try) turns among all of its part's, as before.
 """
 import copy
 import os
@@ -92,9 +93,17 @@ def recordings(game, spec, part):
     return out, bad
 
 
-def keeps(game):
-    spec = F.load("fox-uthrow-uair")
-    check("the drill keeps its opponent and turns after a success",
+def named(spec, part, cpu):
+    """The names of `cpu`'s scenarios in the part's list, in its order."""
+    return [spec["scenarios"][i]["name"]
+            for i in spec["parts"][part]["scenario"]
+            if spec["scenarios"][i]["opponent"]["character"] == cpu]
+
+
+def keeps(game, did):
+    spec = F.load(did)
+    print("   %s" % did, flush=True)
+    check("%s keeps its opponent and turns after a success" % did,
           spec.get("keep") == "opponent" and spec.get("switch") == "success")
     # (recorded before the session below is made: another session on the
     # same game swaps its opponents under it)
@@ -104,7 +113,7 @@ def keeps(game):
     drill = JsonDrill(copy.deepcopy(spec))
     s = engine.Session(drill, game, character="fox", live=False, seed=7,
                        dpad=False)
-    drill.set_part(2)                   # Any DI: 13 scenarios, 5 opponents
+    drill.set_part(2)                   # Any DI: Marth's three and others
     names = [e.name for e in drill.deck]
     r, first = play(s, recs)
     check("a counted try played with the recording is a success",
@@ -122,7 +131,7 @@ def keeps(game):
           s.common[engine.OPT_SWITCH] == engine.SWITCH_ON_SUCCESS,
           " > ".join(seen))
     r, e = play(s, recs)
-    marth = [n for n in names if n.startswith("Marth")]
+    marth = named(spec, 2, "marth")
     check("the try after it is that opponent's first scenario of the part",
           e.name == marth[0] and r.get("success") is True, e.name)
     got = [e.name]
@@ -130,7 +139,8 @@ def keeps(game):
         r, e = play(s, recs)
         got.append(e.name)
     check("after each success another scenario of the same opponent: all "
-          "of its three, never the same twice running, no other opponent",
+          "of its %d, never the same twice running, no other opponent" %
+          len(marth),
           set(got) == set(marth) and
           all(a != b for a, b in zip(got, got[1:])), " > ".join(got))
     r, e = play(s, recs, upto=THROW_ONLY)
@@ -155,48 +165,52 @@ def keeps(game):
     drill.set_part(1)                   # Follow the DI: two an opponent
     r, e = play(s, recs)
     first = e.name
+    two = named(spec, 1, "marth")
     check("another part's list, chosen after a miss, keeps the opponent",
-          e.cpu == "marth" and r.get("success") is True and
-          first in ("Marth, DI away", "Marth, DI behind Fox"), first)
+          e.cpu == "marth" and r.get("success") is True and first in two,
+          first)
     r, e = play(s, recs)
     check("and turns between its two there",
-          {first, e.name} == {"Marth, DI away", "Marth, DI behind Fox"},
+          len(two) == 2 and {first, e.name} == set(two),
           "%s > %s" % (first, e.name))
     drill.set_part(0)                   # Straight up: one an opponent
     got = []
     for _ in range(2):
         r, e = play(s, recs)
         got.append((e.name, r.get("success")))
+    one = named(spec, 0, "marth")
     check("a part with one scenario an opponent stays on it",
-          got == [("Marth, no DI", True)] * 2, str(got))
+          len(one) == 1 and got == [(one[0], True)] * 2, str(got))
     s.change_scenario(1)
     r, e = play(s, recs)
     check("until D-pad right: the next opponent", e.cpu == "sheik" and
           r.get("success") is True, e.name)
     check("three successes in a row: the part is done, on to the next",
-          r.get("part_passed") and r.get("next_part") == "Follow the DI",
+          spec["parts"][0]["streak"] == 3 and r.get("part_passed") and
+          r.get("next_part") == spec["parts"][1]["name"],
           "%s, %s" % (r.get("part_passed"), r.get("next_part")))
     r, e = play(s, recs)
     check("and the next part begins with the opponent kept",
-          e.name in ("Sheik, DI away", "Sheik, DI behind Fox") and
-          r.get("success") is True, e.name)
+          e.name in named(spec, 1, "sheik") and r.get("success") is True,
+          e.name)
 
 
-def turns(game):
-    spec = F.load("fox-kill-confirm")
+def turns(game, did="fox-wavedash-back-punish", part=0):
+    spec = F.load(did)
     drill = JsonDrill(copy.deepcopy(spec))
     s = engine.Session(drill, game, character="fox", live=False, seed=7,
                        dpad=False)
-    drill.set_part(2)
+    drill.set_part(part)
     who = []
     for _ in range(8):
-        # (nothing pressed: not counted, and the list turns all the same
-        # in a drill that turns every try)
+        # (nothing pressed: hit, or not counted; a drill that turns every
+        # try turns either way)
         s.run(each_frame=None, demo=False)
         who.append(s.kept)
     check("a drill that does not keep its opponent turns among all of its "
-          "part's (fox-kill-confirm, every try)",
-          spec.get("keep") is None and len(set(who)) >= 3, " ".join(who))
+          "part's (%s, every try)" % did,
+          spec.get("keep") is None and spec.get("switch") == "every" and
+          len(set(who)) >= 3, " ".join(who))
     s.change_scenario(1)
     check("and its D-pad leaves the list by hand, as before",
           s.common[engine.OPT_SWITCH] == engine.SWITCH_MANUAL)
@@ -205,7 +219,8 @@ def turns(game):
 def main():
     from native import Native
     with Native() as game:
-        keeps(game)
+        for did in ("fox-uthrow-uair", "fox-kill-confirm"):
+            keeps(game, did)
         turns(game)
     return done()
 
