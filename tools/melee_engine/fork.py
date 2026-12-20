@@ -87,6 +87,8 @@ class Fork:
             creationflags=subprocess.CREATE_NEW_PROCESS_GROUP)
         die_with_parent_win32(self.p.pid)
         self.pid = self.p.pid
+        # what a fork of this fork is started as (a copy of a copy)
+        self.exe, self.disc = n.exe, n.disc
         self._w = None
         self._r = self.p.stdout.fileno()
         self._chunks = queue.Queue()

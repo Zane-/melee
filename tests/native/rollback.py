@@ -73,8 +73,9 @@ def main():
         how = n._cmd("rb how").split()[-1]
         want = "soft-dirty" if os.environ.get("MELEE_RB") == "softdirty" \
             else how
+        # (Windows: "watch", write-watched regions: docs/ai/windows.md)
         check("by the watched regions alone, or by soft-dirty marks",
-              how in ("ranged", "soft-dirty") and how == want, how)
+              how in ("ranged", "soft-dirty", "watch") and how == want, how)
         views = []
         saved = {}             # boundary index -> snapshot slot
         for i, frame in enumerate(script):

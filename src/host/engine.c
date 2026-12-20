@@ -651,9 +651,9 @@ static const char* engine_fork_state(void)
     ForkHeader* head;
     int slot = (int) (fork_counter % FORKS_MAX);
 
-    if (fork_child) {
-        return "a forked game does not fork";
-    }
+    /* A forked game forks too, as on Linux (tests/native/rollback.py: a
+       copy of a copy). Its own rollback, if running, is its process's own
+       (the copy is another process: it makes its own mirror). */
     if (fork_states[slot].blob != NULL) {
         host_win32_blob_free(fork_states[slot].blob);
         fork_states[slot].blob = NULL;
