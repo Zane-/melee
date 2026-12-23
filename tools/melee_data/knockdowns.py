@@ -35,11 +35,14 @@ MOVES = [
 ]
 FIELD = ["fox", "falco", "marth", "sheik", "jigglypuff", "captain-falcon",
          "peach", "ice-climbers", "pikachu", "yoshi", "samus", "luigi",
-         "dr-mario", "ganondorf", "donkey-kong"]
+         "dr-mario", "ganondorf", "donkey-kong", "young-link", "link",
+         "mario", "roy", "mewtwo", "ness", "zelda", "kirby",
+         "mr-game-and-watch", "bowser", "pichu"]
 KEY = """Fox's openers: the percent the opponent needs to be at, before the hit, for
 each move to start a punish. Clean, fresh hits on a standing opponent, no DI.
 Crouching lets them take most of these at much higher percents.
-Shine knocks down Fox, Falco, Jigglypuff and Pikachu; the rest stay standing.
+Shine knocks down Fox, Falco, Jigglypuff, Pikachu, Young Link, Roy, Mewtwo,
+Kirby, Mr. Game & Watch and Pichu; the rest stay standing.
 
 
 """

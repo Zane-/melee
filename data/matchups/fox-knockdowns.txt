@@ -1,7 +1,8 @@
 Fox's openers: the percent the opponent needs to be at, before the hit, for
 each move to start a punish. Clean, fresh hits on a standing opponent, no DI.
 Crouching lets them take most of these at much higher percents.
-Shine knocks down Fox, Falco, Jigglypuff and Pikachu; the rest stay standing.
+Shine knocks down Fox, Falco, Jigglypuff, Pikachu, Young Link, Roy, Mewtwo,
+Kirby, Mr. Game & Watch and Pichu; the rest stay standing.
 
 
 Fox vs Fox
@@ -303,3 +304,218 @@ Fox vs Donkey Kong
 78%   Late neutral air / Late back air
   |
 82%   Forward air
+
+
+Fox vs Young Link
+
+0%    Drill / Shine / Grab / Up smash
+  |
+2%    Up air
+  |
+13%   Up tilt
+  |
+19%   Down tilt
+  |
+34%   Back air
+  |
+38%   Neutral air
+  |
+66%   Late neutral air / Late back air
+  |
+70%   Forward air
+
+
+Fox vs Link
+
+0%    Drill / Shine / Grab
+  |
+2%    Up smash
+  |
+4%    Up air
+  |
+16%   Up tilt
+  |
+22%   Down tilt
+  |
+39%   Back air
+  |
+43%   Neutral air
+  |
+74%   Late neutral air / Late back air
+  |
+78%   Forward air
+
+
+Fox vs Mario
+
+0%    Drill / Shine / Grab
+  |
+2%    Up smash
+  |
+3%    Up air
+  |
+15%   Up tilt
+  |
+21%   Down tilt
+  |
+38%   Back air
+  |
+42%   Neutral air
+  |
+72%   Late neutral air / Late back air
+  |
+76%   Forward air
+
+
+Fox vs Roy
+
+0%    Drill / Shine / Grab / Up smash
+  |
+2%    Up air
+  |
+13%   Up tilt
+  |
+19%   Down tilt
+  |
+34%   Back air
+  |
+38%   Neutral air
+  |
+66%   Late neutral air / Late back air
+  |
+70%   Forward air
+
+
+Fox vs Mewtwo
+
+0%    Drill / Shine / Grab / Up smash
+  |
+2%    Up air
+  |
+13%   Up tilt
+  |
+19%   Down tilt
+  |
+34%   Back air
+  |
+38%   Neutral air
+  |
+66%   Late neutral air / Late back air
+  |
+70%   Forward air
+
+
+Fox vs Ness
+
+0%    Drill / Shine / Grab
+  |
+1%    Up smash
+  |
+3%    Up air
+  |
+15%   Up tilt
+  |
+21%   Down tilt
+  |
+36%   Back air
+  |
+40%   Neutral air
+  |
+70%   Late neutral air / Late back air
+  |
+74%   Forward air
+
+
+Fox vs Zelda
+
+0%    Drill / Shine / Grab
+  |
+1%    Up smash
+  |
+2%    Up air
+  |
+14%   Up tilt
+  |
+20%   Down tilt
+  |
+35%   Back air
+  |
+39%   Neutral air
+  |
+68%   Late neutral air / Late back air
+  |
+72%   Forward air
+
+
+Fox vs Kirby
+
+0%    Drill / Shine / Grab / Up smash
+  |
+1%    Up air
+  |
+11%   Up tilt
+  |
+17%   Down tilt
+  |
+30%   Back air
+  |
+34%   Neutral air
+  |
+60%   Late neutral air / Late back air
+  |
+64%   Forward air
+
+
+Fox vs Mr. Game & Watch
+
+0%    Drill / Shine / Grab / Up smash / Up air
+  |
+10%   Up tilt
+  |
+15%   Down tilt
+  |
+27%   Back air
+  |
+31%   Neutral air
+  |
+56%   Late neutral air / Late back air
+  |
+60%   Forward air
+
+
+Fox vs Bowser
+
+0%    Drill / Shine / Grab
+  |
+3%    Up smash
+  |
+5%    Up air
+  |
+18%   Up tilt
+  |
+24%   Down tilt
+  |
+42%   Back air
+  |
+46%   Neutral air
+  |
+79%   Late neutral air / Late back air
+  |
+83%   Forward air
+
+
+Fox vs Pichu
+
+0%    Drill / Shine / Grab / Up smash / Up air
+  |
+9%    Up tilt
+  |
+14%   Down tilt
+  |
+26%   Back air
+  |
+30%   Neutral air
+  |
+54%   Late neutral air / Late back air
+  |
+57%   Forward air
