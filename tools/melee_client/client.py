@@ -2998,6 +2998,8 @@ class Client:
             self.banner -= 1
             if self.banner == 0:
                 self.w.ui("class banner on 0")
+        if frame == 0:
+            self.show_call()
         self.show_status()
         self.show_rays()
         if self.person is not None:
@@ -3038,6 +3040,17 @@ class Client:
         if html != self.rays_html:
             self.rays_html = html
             self.put("rays", html)
+
+    def show_call(self):
+        """What a try asks for, said over the game as it starts, in a part
+        that asks for another thing each try (a tech drill's "on call")."""
+        s = self.session
+        if not isinstance(s, course_engine.Session) or s.demo_pass:
+            return
+        called = getattr(s.d, "called", None)
+        words = called(s.c) if called is not None else ""
+        if words:
+            self.banner_say("Now", words)
 
     def show_status(self):
         """The line on what the drill asks now (its scenario, the level of
@@ -3603,13 +3616,28 @@ class Client:
         result, track = self.tutorial_record(drill, session, inputs)
         if result is None:
             return None, []
-        seq = self.coach_seq(result, track, coach.AFTER)
-        start = (result.get("timeline") or {}).get("start")
+        # (a try longer than a timeline has room for: its timeline is its
+        # last frames, but a card's frames count from the try's first, as
+        # its captions do)
+        tl = result.get("timeline") or {}
+        cut = tl.get("first", 1) - 1
+        whole = result
+        if cut > 0 and tl.get("start") is not None:
+            whole = dict(result, timeline=dict(
+                {k: v for k, v in tl.items() if k != "labels"},
+                start=tl["start"] - cut, frames=tl["frames"] + cut, first=1,
+                rows=[dict(r, you=[y + cut for y in r["you"]])
+                      for r in tl["rows"]]))
+        seq = self.coach_seq(whole, track, coach.AFTER)
+        start = (whole.get("timeline") or {}).get("start")
         if start is not None:       # a moment standing, then frame 1
             seq = [e for e in seq if e["i"] - start + 1 > -self.TUT_LEAD]
         for e in seq:
             f = e["i"] - start + 1 if start is not None else None
             e["fn"] = f
+            if cut > 0 and e.get("f") is not None:
+                # (the timeline's column of it, if it has one)
+                e["f"] = e["f"] - cut if e["f"] > cut else None
             if f is None or f < 1:
                 e["caption"] = "Before frame 1"
                 e["label"] = ""

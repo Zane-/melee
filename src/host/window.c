@@ -1316,7 +1316,14 @@ void host_window_frame(void)
     for (event = aurora_update(); event != NULL && event->type != AURORA_NONE;
          event++)
     {
-        if (event->type == AURORA_EXIT) {
+        /* (Escape closes the game too, as the window's X does: the client
+           keeps the drill's tries and ends) */
+        if (event->type == AURORA_EXIT ||
+            (event->type == AURORA_SDL_EVENT &&
+             event->sdl.type == SDL_EVENT_KEY_DOWN &&
+             event->sdl.key.scancode == SDL_SCANCODE_ESCAPE &&
+             !event->sdl.key.repeat))
+        {
             /* Not exit(): its teardown of the graphics libraries (Dawn,
                SDL) never returned from here, and the window hung with
                "not responding" (the owner, 2026-11-13). The process ends

@@ -598,6 +598,10 @@ its proof, never written into one drill's file.
   frame, hitlag, survival DI and the launch angles that pass), `universal-sdi` and
   `universal-asdi` use it.
 
+  A number called `"ask"` is what the try asks for: in a part with several scenarios the
+  client says it over the game as each try starts (`JsonDrill.called`, `Client.show_call`;
+  2026-12-23: `universal-tech`, `fox-act-after-tech`).
+
   `"trace": "di"` draws TM-CE's DI display for the player, in the game's world (and so in
   the client's pictures, the tutorial's and the coach's): its Lab's "DI Display",
   `DIDraw_Init`, `DIDraw_Update`, `DIDraw_Reset` and `DIDraw_GX` in TM-CE's `src/lab.c`,

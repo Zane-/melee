@@ -240,6 +240,13 @@ class JsonDrill(Drill):
         out["PERCENT"] = int(round(self.percent))
         return out
 
+    def called(self, c):
+        """What this try asks for, where a part turns through scenarios
+        that each name something else ("numbers": "ask"); else ""."""
+        if len(self._part_scenarios()) < 2:
+            return ""
+        return str(self.nums(c).get("ask", ""))
+
     percent = 0.0       # the player's damage at this attempt's start
 
     lesson_scenario = None  # a lesson's own, while the client records it

@@ -173,7 +173,7 @@ that instead). Rumble not yet tried.
 
 ```powershell
 .venv\Scripts\pip install numpy pillow
-.venv\Scripts\python tools\melee_client\client.py      # F11: fullscreen
+.venv\Scripts\python tools\melee_client\client.py      # F11: fullscreen, Esc: quit
 ```
 
 Verified 2026-11-17: `client.py --devices` and `client.py --windowed

@@ -1,0 +1,1469 @@
+{
+ "id": "fox-act-after-tech",
+ "name": "Dash or jump out of a tech",
+ "part": "defense",
+ "characters": [
+  "fox"
+ ],
+ "goal": "Tech, let go of everything, dash or jump on the first free frames, then punish what misses",
+ "why": "Shield, roll, spot dodge and shine after every tech are habits an opponent waits for. A dash or a jump gets {char} out of the spot instead of answering on it.",
+ "switch": "every",
+ "reset": {
+  "after": "quiet",
+  "seconds": 1
+ },
+ "tutorial": {
+  "what": "Tech Fox's down throw, take your fingers off L or R, and make the first thing {char} does a dash or a jump.",
+  "expect": "Fox throws {char} at the floor. Tech it any way you like. The first thing {char} does after the tech is what is judged: a shield, a shine or an attack fails the try. In the last part he comes after you with a grab.",
+  "example": [
+   {
+    "press": "R",
+    "frame": "KF-8",
+    "hold": 4,
+    "from": {
+     "enters": "thrown"
+    }
+   },
+   {
+    "stick": [
+     -1,
+     0
+    ],
+    "frame": "KI",
+    "hold": 8,
+    "from": {
+     "enters": "thrown"
+    }
+   },
+   {
+    "stick": [
+     1,
+     0
+    ],
+    "frame": "KI+12",
+    "hold": 6,
+    "from": {
+     "enters": "thrown"
+    }
+   },
+   {
+    "press": "X",
+    "frame": "KI+18",
+    "hold": 1,
+    "from": {
+     "enters": "thrown"
+    }
+   },
+   {
+    "cstick": [
+     0,
+     1
+    ],
+    "frame": "KI+19",
+    "hold": 4,
+    "from": {
+     "enters": "thrown"
+    }
+   }
+  ],
+  "marks": {
+   "1": "Frame 1: the tech. Let go of L or R",
+   "KI-KF+1": "Frame {KI-KF+1}: free. A dash away",
+   "KI-KF+12": "Frame {KI-KF+12}: his grab misses",
+   "KI-KF+13": "Frame {KI-KF+13}: a dash back in",
+   "KI-KF+20": "Frame {KI-KF+20}: a jump-cancelled up smash"
+  },
+  "lessons": [
+   {
+    "title": "Why shield always comes out",
+    "text": [
+     "L or R still held from the tech turns into a shield on the first free frame, {KI-KF+1}. No timing is needed, which is why it becomes the habit.",
+     "So the first half of this drill is letting go: one short press for the tech, then nothing."
+    ],
+    "show": {
+     "example": {
+      "inputs": [
+       {
+        "press": "R",
+        "frame": "KF-8",
+        "hold": 36,
+        "from": {
+         "enters": "thrown"
+        }
+       }
+      ],
+      "marks": {
+       "1": "Frame 1: the tech, with L or R still held",
+       "KI-KF+1": "Frame {KI-KF+1}: free, and already shielding"
+      },
+      "cues": [
+       {
+        "frames": [
+         1,
+         "KI-KF"
+        ],
+        "words": "L or R is still held",
+        "kind": "late"
+       },
+       {
+        "frames": [
+         "KI-KF+1",
+         "KI-KF+13"
+        ],
+        "words": "A shield nobody chose",
+        "kind": "late"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "title": "A dash and a jump cannot be held",
+    "text": [
+     "Both need a new input once {char} is free. A stick held over early only walks, and X or Y pressed early does nothing.",
+     "A tech in place takes 26 frames and a rolling one 40. Watch {char} stand up, then tap."
+    ],
+    "show": {
+     "example": {
+      "inputs": [
+       {
+        "press": "R",
+        "frame": "KF-8",
+        "hold": 4,
+        "from": {
+         "enters": "thrown"
+        }
+       },
+       {
+        "stick": [
+         1,
+         0
+        ],
+        "frame": "KI",
+        "hold": 8,
+        "from": {
+         "enters": "thrown"
+        }
+       }
+      ],
+      "marks": {
+       "1": "Frame 1: the tech. Let go of L or R",
+       "KI-KF+1": "Frame {KI-KF+1}: free. The stick is tapped: a dash"
+      },
+      "cues": [
+       {
+        "frames": [
+         1,
+         "KI-KF"
+        ],
+        "words": "Hands off: {char} cannot act yet",
+        "kind": "info"
+       },
+       {
+        "frames": [
+         "KI-KF+1",
+         "KI-KF+4"
+        ],
+        "words": "Tap the stick now",
+        "kind": "go"
+       }
+      ]
+     }
+    },
+    "checks": [
+     "teched",
+     "shielded",
+     "acted",
+     "in time"
+    ]
+   }
+  ]
+ },
+ "scenarios": [
+  {
+   "name": "Any",
+   "stage": "final-destination",
+   "lead": 0,
+   "player": {
+    "x": 0,
+    "percent": 20,
+    "held": true
+   },
+   "opponent": {
+    "character": "fox",
+    "x": 12,
+    "facing": "player",
+    "inputs": [
+     {
+      "press": "Z",
+      "frame": 6,
+      "hold": 2
+     },
+     {
+      "stick": [
+       0,
+       -1
+      ],
+      "frame": 16,
+      "hold": 2
+     },
+     {
+      "stick": [
+       0,
+       -1
+      ],
+      "frame": 20,
+      "hold": 2
+     },
+     {
+      "stick": [
+       0,
+       -1
+      ],
+      "frame": 24,
+      "hold": 2
+     },
+     {
+      "stick": [
+       0,
+       -1
+      ],
+      "frame": 28,
+      "hold": 2
+     },
+     {
+      "stick": [
+       0,
+       -1
+      ],
+      "frame": 32,
+      "hold": 2
+     }
+    ]
+   },
+   "camera": "normal",
+   "numbers": {
+    "ask": "dash or jump",
+    "WANT": 20,
+    "DN": 0,
+    "JN": 900,
+    "N": 0
+   }
+  },
+  {
+   "name": "Dash",
+   "stage": "final-destination",
+   "lead": 0,
+   "player": {
+    "x": 0,
+    "percent": 20,
+    "held": true
+   },
+   "opponent": {
+    "character": "fox",
+    "x": 12,
+    "facing": "player",
+    "inputs": [
+     {
+      "press": "Z",
+      "frame": 6,
+      "hold": 2
+     },
+     {
+      "stick": [
+       0,
+       -1
+      ],
+      "frame": 16,
+      "hold": 2
+     },
+     {
+      "stick": [
+       0,
+       -1
+      ],
+      "frame": 20,
+      "hold": 2
+     },
+     {
+      "stick": [
+       0,
+       -1
+      ],
+      "frame": 24,
+      "hold": 2
+     },
+     {
+      "stick": [
+       0,
+       -1
+      ],
+      "frame": 28,
+      "hold": 2
+     },
+     {
+      "stick": [
+       0,
+       -1
+      ],
+      "frame": 32,
+      "hold": 2
+     }
+    ]
+   },
+   "camera": "normal",
+   "numbers": {
+    "ask": "DASH",
+    "WANT": 20,
+    "DN": 0,
+    "JN": 900,
+    "N": 1
+   }
+  },
+  {
+   "name": "Jump",
+   "stage": "final-destination",
+   "lead": 0,
+   "player": {
+    "x": 0,
+    "percent": 20,
+    "held": true
+   },
+   "opponent": {
+    "character": "fox",
+    "x": 12,
+    "facing": "player",
+    "inputs": [
+     {
+      "press": "Z",
+      "frame": 6,
+      "hold": 2
+     },
+     {
+      "stick": [
+       0,
+       -1
+      ],
+      "frame": 16,
+      "hold": 2
+     },
+     {
+      "stick": [
+       0,
+       -1
+      ],
+      "frame": 20,
+      "hold": 2
+     },
+     {
+      "stick": [
+       0,
+       -1
+      ],
+      "frame": 24,
+      "hold": 2
+     },
+     {
+      "stick": [
+       0,
+       -1
+      ],
+      "frame": 28,
+      "hold": 2
+     },
+     {
+      "stick": [
+       0,
+       -1
+      ],
+      "frame": 32,
+      "hold": 2
+     }
+    ]
+   },
+   "camera": "normal",
+   "numbers": {
+    "ask": "JUMP",
+    "WANT": 24,
+    "DN": 900,
+    "JN": 0,
+    "N": 1
+   }
+  },
+  {
+   "name": "Dash",
+   "stage": "final-destination",
+   "lead": 0,
+   "player": {
+    "x": 0,
+    "percent": 20,
+    "held": true
+   },
+   "opponent": {
+    "character": "fox",
+    "x": 12,
+    "facing": "player",
+    "inputs": [
+     {
+      "press": "Z",
+      "frame": 6,
+      "hold": 2
+     },
+     {
+      "stick": [
+       0,
+       -1
+      ],
+      "frame": 16,
+      "hold": 2
+     },
+     {
+      "stick": [
+       0,
+       -1
+      ],
+      "frame": 20,
+      "hold": 2
+     },
+     {
+      "stick": [
+       0,
+       -1
+      ],
+      "frame": 24,
+      "hold": 2
+     },
+     {
+      "stick": [
+       0,
+       -1
+      ],
+      "frame": 28,
+      "hold": 2
+     },
+     {
+      "stick": [
+       0,
+       -1
+      ],
+      "frame": 32,
+      "hold": 2
+     }
+    ]
+   },
+   "camera": "normal",
+   "numbers": {
+    "ask": "DASH",
+    "WANT": 20,
+    "DN": 0,
+    "JN": 900,
+    "N": 2
+   }
+  },
+  {
+   "name": "Jump",
+   "stage": "final-destination",
+   "lead": 0,
+   "player": {
+    "x": 0,
+    "percent": 20,
+    "held": true
+   },
+   "opponent": {
+    "character": "fox",
+    "x": 12,
+    "facing": "player",
+    "inputs": [
+     {
+      "press": "Z",
+      "frame": 6,
+      "hold": 2
+     },
+     {
+      "stick": [
+       0,
+       -1
+      ],
+      "frame": 16,
+      "hold": 2
+     },
+     {
+      "stick": [
+       0,
+       -1
+      ],
+      "frame": 20,
+      "hold": 2
+     },
+     {
+      "stick": [
+       0,
+       -1
+      ],
+      "frame": 24,
+      "hold": 2
+     },
+     {
+      "stick": [
+       0,
+       -1
+      ],
+      "frame": 28,
+      "hold": 2
+     },
+     {
+      "stick": [
+       0,
+       -1
+      ],
+      "frame": 32,
+      "hold": 2
+     }
+    ]
+   },
+   "camera": "normal",
+   "numbers": {
+    "ask": "JUMP",
+    "WANT": 24,
+    "DN": 900,
+    "JN": 0,
+    "N": 2
+   }
+  },
+  {
+   "name": "Fox grabs",
+   "stage": "final-destination",
+   "lead": 0,
+   "player": {
+    "x": -12,
+    "percent": 20,
+    "held": true
+   },
+   "opponent": {
+    "character": "fox",
+    "x": 0,
+    "facing": "player",
+    "react": 15,
+    "script": [
+     {
+      "do": "press",
+      "inputs": [
+       {
+        "press": "Z",
+        "frame": 6,
+        "hold": 2
+       },
+       {
+        "stick": [
+         0,
+         -1
+        ],
+        "frame": 16,
+        "hold": 2
+       },
+       {
+        "stick": [
+         0,
+         -1
+        ],
+        "frame": 20,
+        "hold": 2
+       },
+       {
+        "stick": [
+         0,
+         -1
+        ],
+        "frame": 24,
+        "hold": 2
+       },
+       {
+        "stick": [
+         0,
+         -1
+        ],
+        "frame": 28,
+        "hold": 2
+       },
+       {
+        "stick": [
+         0,
+         -1
+        ],
+        "frame": 32,
+        "hold": 2
+       }
+      ]
+     },
+     {
+      "do": "hold",
+      "pad": "stand",
+      "until": {
+       "any": [
+        {
+         "state": "tech"
+        },
+        {
+         "state": "missed_tech"
+        }
+       ]
+      }
+     },
+     {
+      "if": {
+       "state": "tech_in_place"
+      },
+      "then": [
+       {
+        "do": "press",
+        "inputs": [
+         {
+          "press": "Z",
+          "frame": 16,
+          "hold": 2
+         }
+        ]
+       }
+      ],
+      "else": [
+       {
+        "if": {
+         "state": "tech_roll"
+        },
+        "then": [
+         {
+          "do": "press",
+          "inputs": [
+           {
+            "stick": [
+             1,
+             0
+            ],
+            "frame": 1,
+            "hold": 11
+           },
+           {
+            "press": "Z",
+            "frame": 30,
+            "hold": 2
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "do": "hold",
+      "pad": "stand"
+     }
+    ]
+   },
+   "camera": "normal",
+   "numbers": {
+    "ask": "dash away or jump",
+    "WANT": 20,
+    "DN": 0,
+    "JN": 900,
+    "N": 3
+   }
+  }
+ ],
+ "attempt": {
+  "start": [
+   {
+    "enters": "tech"
+   },
+   {
+    "enters": "missed_tech"
+   }
+  ],
+  "judge": [
+   {
+    "enters": "dash"
+   },
+   {
+    "enters": "jump_squat"
+   },
+   {
+    "enters": "shield"
+   },
+   {
+    "enters": "shine"
+   },
+   {
+    "enters": "ground_attack"
+   },
+   {
+    "enters": "grab"
+   },
+   {
+    "enters": "missed_tech"
+   }
+  ],
+  "cancel": [],
+  "limit": 80,
+  "timeout": "judge",
+  "within": 240,
+  "missed": "Not counted: the throw did not come."
+ },
+ "measures": {
+  "teched": {
+   "happened": {
+    "enters": "tech"
+   }
+  },
+  "acted": {
+   "happened": [
+    {
+     "enters": "dash"
+    },
+    {
+     "enters": "jump_squat"
+    }
+   ]
+  },
+  "what": {
+   "value": "state",
+   "at": [
+    {
+     "enters": "dash"
+    },
+    {
+     "enters": "jump_squat"
+    }
+   ]
+  },
+  "first": {
+   "value": "state",
+   "at": [
+    {
+     "enters": "dash"
+    },
+    {
+     "enters": "jump_squat"
+    },
+    {
+     "enters": "shield"
+    },
+    {
+     "enters": "shine"
+    },
+    {
+     "enters": "ground_attack"
+    },
+    {
+     "enters": "grab"
+    }
+   ]
+  },
+  "caught": {
+   "happened": {
+    "enters": "grabbed"
+   }
+  },
+  "punished": {
+   "happened": [
+    "connects",
+    {
+     "enters": "holding"
+    }
+   ]
+  },
+  "wait": {
+   "frames": [
+    {
+     "leaves": "tech"
+    },
+    [
+     {
+      "enters": "dash"
+     },
+     {
+      "enters": "jump_squat"
+     }
+    ]
+   ]
+  },
+  "shielded": {
+   "happened": {
+    "enters": "shield"
+   }
+  },
+  "shined": {
+   "happened": {
+    "enters": "shine"
+   }
+  },
+  "attacked": {
+   "happened": [
+    {
+     "enters": "ground_attack"
+    },
+    {
+     "enters": "grab"
+    }
+   ]
+  }
+ },
+ "checks": {
+  "teched": {
+   "measure": "teched",
+   "equals": true,
+   "expect": "A tech as {char} lands",
+   "words": "no tech: {char} bounced off the floor",
+   "headline": "Missed tech",
+   "fix": "Press L or R once, within 20 frames of the floor."
+  },
+  "shielded": {
+   "measure": "shielded",
+   "equals": false,
+   "expect": "No shield, roll or spot dodge",
+   "words": "a shield came out first",
+   "headline": "Shielded",
+   "fix": "Let go of L or R as soon as {char} hits the floor. A trigger still held when the tech ends is a shield, and with the stick it is a roll or a spot dodge."
+  },
+  "shined": {
+   "measure": "shined",
+   "equals": false,
+   "expect": "No shine",
+   "words": "a shine came out first",
+   "headline": "Shined",
+   "fix": "Leave B alone. Watch {char} stand up, then dash or jump."
+  },
+  "attacked": {
+   "measure": "attacked",
+   "equals": false,
+   "expect": "No attack or grab",
+   "words": "an attack or a grab came out first",
+   "headline": "Attacked",
+   "fix": "Leave A, Z and the C-stick alone. Watch {char} stand up, then dash or jump."
+  },
+  "acted": {
+   "measure": "acted",
+   "equals": true,
+   "expect": "A dash or a jump first",
+   "words": "no dash or jump",
+   "headline": "Nothing came out",
+   "fix": "Tap it as {char} finishes standing up. A tap before that does nothing, and a stick already held over only walks: it has to be a new input."
+  },
+  "as called": {
+   "measure": "what",
+   "within": [
+    "WANT",
+    "WANT"
+   ],
+   "expect": "The one that was called",
+   "words": "the call was {ask}",
+   "headline": "Not the call",
+   "fix": "The call was {ask}. Read it during the throw, and decide before {char} lands."
+  },
+  "not caught": {
+   "measure": "caught",
+   "equals": false,
+   "expect": "Out of his grab",
+   "words": "his grab caught {char}",
+   "headline": "Grabbed",
+   "fix": "Dash away from him or jump within 3 frames of being free. A shield or standing still is what his grab beats: it is out 11 frames after {char} can act."
+  },
+  "left": {
+   "measure": "first",
+   "within": [
+    20,
+    24
+   ],
+   "expect": "A dash or a jump first",
+   "words": "something else came out first",
+   "headline": "Not a dash or jump",
+   "fix": "Let go of L or R as {char} lands, and leave B and A alone. A shield is what his grab is waiting for."
+  },
+  "punished": {
+   "measure": "punished",
+   "equals": true,
+   "expect": "A hit or a grab while he is stuck",
+   "words": "he was never hit",
+   "headline": "No punish",
+   "fix": "His missed grab leaves him stuck for about 24 frames. Dash back in and grab or up smash, or come down on him with an aerial."
+  },
+  "in time": {
+   "measure": "wait",
+   "at_most": 3,
+   "expect": "Within 3 frames of being free",
+   "words": "{frames} after the tech ended",
+   "headline": "Late",
+   "fix": "Tap it as {char} finishes standing up. A tap before that does nothing, and a stick already held over only walks: it has to be a new input.",
+   "strict": {
+    "at_most": 1,
+    "expect": "Within a frame of being free",
+    "fix": "Tap it as {char} finishes standing up. A tap before that does nothing, and a stick already held over only walks: it has to be a new input."
+   }
+  }
+ },
+ "verdict": {
+  "success": "Clean: {wait_frames} after the tech ended."
+ },
+ "parts": [
+  {
+   "name": "Dash or jump",
+   "teach": "Tech, let go of L or R, then dash or jump as {char} finishes standing up. Either one counts.",
+   "example": [
+    {
+     "press": "R",
+     "frame": "KF-8",
+     "hold": 4,
+     "from": {
+      "enters": "thrown"
+     }
+    },
+    {
+     "stick": [
+      1,
+      0
+     ],
+     "frame": "KI",
+     "hold": 8,
+     "from": {
+      "enters": "thrown"
+     }
+    }
+   ],
+   "marks": {
+    "1": "Frame 1: the tech. Let go of L or R",
+    "KI-KF+1": "Frame {KI-KF+1}: free. A dash (a jump counts too)"
+   },
+   "cues": [
+    {
+     "frames": [
+      1,
+      "KI-KF"
+     ],
+     "words": "Hands off: {char} cannot act yet",
+     "kind": "info"
+    },
+    {
+     "frames": [
+      "KI-KF+1",
+      "KI-KF+4"
+     ],
+     "words": "Dash or jump",
+     "kind": "go"
+    }
+   ],
+   "checks": [
+    "teched",
+    "shielded",
+    "shined",
+    "attacked",
+    "acted",
+    "in time"
+   ],
+   "streak": 5,
+   "scenario": 0
+  },
+  {
+   "name": "On call",
+   "teach": "Each throw calls DASH or JUMP. Do that one first out of the tech.",
+   "example": [
+    {
+     "press": "R",
+     "frame": "KF-8",
+     "hold": 4,
+     "from": {
+      "enters": "thrown"
+     }
+    },
+    {
+     "stick": [
+      1,
+      0
+     ],
+     "frame": "KI+DN",
+     "hold": 8,
+     "from": {
+      "enters": "thrown"
+     }
+    },
+    {
+     "press": "X",
+     "frame": "KI+JN",
+     "hold": 4,
+     "from": {
+      "enters": "thrown"
+     }
+    }
+   ],
+   "marks": {
+    "1": "Frame 1: the tech. Let go of L or R",
+    "KI-KF+1": "Frame {KI-KF+1}: free. {ask}"
+   },
+   "cues": [
+    {
+     "frames": [
+      1,
+      "KI-KF"
+     ],
+     "words": "Hands off: {char} cannot act yet",
+     "kind": "info"
+    },
+    {
+     "frames": [
+      "KI-KF+1",
+      "KI-KF+4"
+     ],
+     "words": "{ask}",
+     "kind": "go"
+    }
+   ],
+   "checks": [
+    "teched",
+    "shielded",
+    "shined",
+    "attacked",
+    "acted",
+    "as called",
+    "in time"
+   ],
+   "streak": 8,
+   "scenario": [
+    1,
+    2,
+    3,
+    4
+   ]
+  },
+  {
+   "name": "Punish the grab",
+   "teach": "Now Fox goes to your tech and grabs. Dash away from him or jump, and the grab misses. Then hit him or grab him before he can act again.",
+   "example": [
+    {
+     "press": "R",
+     "frame": "KF-8",
+     "hold": 4,
+     "from": {
+      "enters": "thrown"
+     }
+    },
+    {
+     "stick": [
+      -1,
+      0
+     ],
+     "frame": "KI",
+     "hold": 8,
+     "from": {
+      "enters": "thrown"
+     }
+    },
+    {
+     "stick": [
+      1,
+      0
+     ],
+     "frame": "KI+12",
+     "hold": 6,
+     "from": {
+      "enters": "thrown"
+     }
+    },
+    {
+     "press": "X",
+     "frame": "KI+18",
+     "hold": 1,
+     "from": {
+      "enters": "thrown"
+     }
+    },
+    {
+     "cstick": [
+      0,
+      1
+     ],
+     "frame": "KI+19",
+     "hold": 4,
+     "from": {
+      "enters": "thrown"
+     }
+    }
+   ],
+   "marks": {
+    "1": "Frame 1: the tech. Let go of L or R",
+    "KI-KF+1": "Frame {KI-KF+1}: free. A dash away",
+    "KI-KF+12": "Frame {KI-KF+12}: his grab misses",
+    "KI-KF+13": "Frame {KI-KF+13}: a dash back in",
+    "KI-KF+20": "Frame {KI-KF+20}: a jump-cancelled up smash"
+   },
+   "cues": [
+    {
+     "frames": [
+      1,
+      "KI-KF"
+     ],
+     "words": "Hands off: {char} cannot act yet",
+     "kind": "info"
+    },
+    {
+     "frames": [
+      "KI-KF+1",
+      "KI-KF+4"
+     ],
+     "words": "Dash away or jump",
+     "kind": "go"
+    },
+    {
+     "frames": [
+      "KI-KF+12",
+      "KI-KF+35"
+     ],
+     "words": "He missed: hit him",
+     "kind": "go"
+    }
+   ],
+   "checks": [
+    "teched",
+    "not caught",
+    "left",
+    "in time",
+    "punished"
+   ],
+   "streak": 5,
+   "scenario": 5,
+   "success": "Out of the grab, and punished.",
+   "attempt": {
+    "judge": [
+     "connects",
+     {
+      "enters": "holding"
+     },
+     {
+      "enters": "grabbed"
+     },
+     {
+      "enters": "missed_tech"
+     },
+     {
+      "is": "they_recover",
+      "after": "their_attack"
+     }
+    ],
+    "limit": 130
+   }
+  }
+ ],
+ "mistakes": [
+  {
+   "name": "no tech",
+   "inputs": [
+    {
+     "stick": [
+      0,
+      0
+     ],
+     "frame": 1,
+     "hold": 1,
+     "from": {
+      "enters": "thrown"
+     }
+    }
+   ],
+   "fails": "teched"
+  },
+  {
+   "name": "L or R held through the tech",
+   "inputs": [
+    {
+     "press": "R",
+     "frame": "KF-8",
+     "hold": 60,
+     "from": {
+      "enters": "thrown"
+     }
+    }
+   ],
+   "fails": "shielded"
+  },
+  {
+   "name": "a roll buffered",
+   "inputs": [
+    {
+     "press": "R",
+     "frame": "KF-8",
+     "hold": 60,
+     "from": {
+      "enters": "thrown"
+     }
+    },
+    {
+     "stick": [
+      1,
+      0
+     ],
+     "frame": "KI-4",
+     "hold": 20,
+     "from": {
+      "enters": "thrown"
+     }
+    }
+   ],
+   "fails": "shielded"
+  },
+  {
+   "name": "a spot dodge buffered",
+   "inputs": [
+    {
+     "press": "R",
+     "frame": "KF-8",
+     "hold": 60,
+     "from": {
+      "enters": "thrown"
+     }
+    },
+    {
+     "stick": [
+      0,
+      -1
+     ],
+     "frame": "KI-4",
+     "hold": 20,
+     "from": {
+      "enters": "thrown"
+     }
+    }
+   ],
+   "fails": "shielded"
+  },
+  {
+   "name": "a shine",
+   "inputs": [
+    {
+     "press": "R",
+     "frame": "KF-8",
+     "hold": 4,
+     "from": {
+      "enters": "thrown"
+     }
+    },
+    {
+     "stick": [
+      0,
+      -1
+     ],
+     "frame": "KI",
+     "hold": 4,
+     "from": {
+      "enters": "thrown"
+     }
+    },
+    {
+     "press": "B",
+     "frame": "KI",
+     "hold": 4,
+     "from": {
+      "enters": "thrown"
+     }
+    }
+   ],
+   "fails": "shined"
+  },
+  {
+   "name": "a jab",
+   "inputs": [
+    {
+     "press": "R",
+     "frame": "KF-8",
+     "hold": 4,
+     "from": {
+      "enters": "thrown"
+     }
+    },
+    {
+     "press": "A",
+     "frame": "KI",
+     "hold": 3,
+     "from": {
+      "enters": "thrown"
+     }
+    }
+   ],
+   "fails": "attacked"
+  },
+  {
+   "name": "the stick held early: a walk",
+   "inputs": [
+    {
+     "press": "R",
+     "frame": "KF-8",
+     "hold": 4,
+     "from": {
+      "enters": "thrown"
+     }
+    },
+    {
+     "stick": [
+      1,
+      0
+     ],
+     "frame": "KI-8",
+     "hold": 60,
+     "from": {
+      "enters": "thrown"
+     }
+    }
+   ],
+   "fails": "acted"
+  },
+  {
+   "name": "X pressed early",
+   "inputs": [
+    {
+     "press": "R",
+     "frame": "KF-8",
+     "hold": 4,
+     "from": {
+      "enters": "thrown"
+     }
+    },
+    {
+     "press": "X",
+     "frame": "KI-6",
+     "hold": 3,
+     "from": {
+      "enters": "thrown"
+     }
+    }
+   ],
+   "fails": "acted"
+  },
+  {
+   "name": "a late dash",
+   "inputs": [
+    {
+     "press": "R",
+     "frame": "KF-8",
+     "hold": 4,
+     "from": {
+      "enters": "thrown"
+     }
+    },
+    {
+     "stick": [
+      1,
+      0
+     ],
+     "frame": "KI+4",
+     "hold": 8,
+     "from": {
+      "enters": "thrown"
+     }
+    }
+   ],
+   "fails": "in time"
+  },
+  {
+   "name": "the one that was not called",
+   "inputs": [
+    {
+     "press": "R",
+     "frame": "KF-8",
+     "hold": 4,
+     "from": {
+      "enters": "thrown"
+     }
+    },
+    {
+     "stick": [
+      1,
+      0
+     ],
+     "frame": "KI+JN",
+     "hold": 8,
+     "from": {
+      "enters": "thrown"
+     }
+    },
+    {
+     "press": "X",
+     "frame": "KI+DN",
+     "hold": 4,
+     "from": {
+      "enters": "thrown"
+     }
+    }
+   ],
+   "fails": "as called"
+  },
+  {
+   "name": "out, and nothing done with it",
+   "inputs": [
+    {
+     "press": "R",
+     "frame": "KF-8",
+     "hold": 4,
+     "from": {
+      "enters": "thrown"
+     }
+    },
+    {
+     "stick": [
+      -1,
+      0
+     ],
+     "frame": "KI",
+     "hold": 8,
+     "from": {
+      "enters": "thrown"
+     }
+    }
+   ],
+   "fails": "punished"
+  },
+  {
+   "name": "a shield into his grab",
+   "inputs": [
+    {
+     "press": "R",
+     "frame": "KF-8",
+     "hold": 60,
+     "from": {
+      "enters": "thrown"
+     }
+    }
+   ],
+   "fails": "not caught"
+  },
+  {
+   "name": "standing still",
+   "inputs": [
+    {
+     "press": "R",
+     "frame": "KF-8",
+     "hold": 4,
+     "from": {
+      "enters": "thrown"
+     }
+    }
+   ],
+   "fails": "not caught"
+  }
+ ],
+ "coach": {
+  "rows": [
+   {
+    "label": "L or R held",
+    "button": "shield",
+    "perfect": []
+   },
+   {
+    "label": "Control stick",
+    "stick": "side",
+    "perfect": []
+   },
+   {
+    "label": "X or Y",
+    "button": "jump",
+    "held": false,
+    "perfect": []
+   }
+  ],
+  "note": "Frame 1 is the frame {char} lands and techs. A tech in place is over on frame {KI-KF+1}, a rolling one on frame {KR-KF+1}: the first frame a new input works on."
+ }
+}
