@@ -1,19 +1,12 @@
-Fox's openers: how much damage the opponent needs, before the hit, for each
-move to start a punish.
-
-The top row works from 0%, by knocking them down or by stunning them long
-enough to follow up (up smash needs 1-2% on the heavier characters to knock
-down). Every other move becomes an opener at the percent where it starts
-knocking down. Fresh, clean hits on a standing opponent, no DI; an opponent
-who crouch cancels holds on for longer. Up air is its second hit, forward
-air its first.
-Written by tools/melee_data/knockdowns.py.
+Fox's openers: the percent the opponent needs to be at, before the hit, for
+each move to start a punish. Clean, fresh hits on a standing opponent, no DI.
+Crouching lets them take most of these at much higher percents.
+Shine knocks down Fox, Falco, Jigglypuff and Pikachu; the rest stay standing.
 
 
 Fox vs Fox
-Shine knocks them down
 
-0%    Drill / Up smash / Shine / Grab
+0%    Drill / Shine / Grab / Up smash
   |
 1%    Up air
   |
@@ -31,9 +24,8 @@ Shine knocks them down
 
 
 Fox vs Falco
-Shine knocks them down
 
-0%    Drill / Up smash / Shine / Grab
+0%    Drill / Shine / Grab / Up smash
   |
 2%    Up air
   |
@@ -51,9 +43,8 @@ Shine knocks them down
 
 
 Fox vs Marth
-Shine leaves them standing (waveshine)
 
-0%    Drill / Up smash / Shine / Grab
+0%    Drill / Shine / Grab / Up smash
   |
 2%    Up air
   |
@@ -71,9 +62,10 @@ Shine leaves them standing (waveshine)
 
 
 Fox vs Sheik
-Shine leaves them standing (waveshine)
 
-0%    Drill / Up smash / Shine / Grab
+0%    Drill / Shine / Grab
+  |
+1%    Up smash
   |
 2%    Up air
   |
@@ -91,9 +83,8 @@ Shine leaves them standing (waveshine)
 
 
 Fox vs Jigglypuff
-Shine knocks them down
 
-0%    Drill / Up smash / Shine / Grab / Up air
+0%    Drill / Shine / Grab / Up smash / Up air
   |
 10%   Up tilt
   |
@@ -109,9 +100,10 @@ Shine knocks them down
 
 
 Fox vs Captain Falcon
-Shine leaves them standing (waveshine)
 
-0%    Drill / Up smash / Shine / Grab
+0%    Drill / Shine / Grab
+  |
+2%    Up smash
   |
 4%    Up air
   |
@@ -129,9 +121,10 @@ Shine leaves them standing (waveshine)
 
 
 Fox vs Peach
-Shine leaves them standing (waveshine)
 
-0%    Drill / Up smash / Shine / Grab
+0%    Drill / Shine / Grab
+  |
+1%    Up smash
   |
 2%    Up air
   |
@@ -149,9 +142,8 @@ Shine leaves them standing (waveshine)
 
 
 Fox vs Ice Climbers
-Shine leaves them standing (waveshine)
 
-0%    Drill / Up smash / Shine / Grab
+0%    Drill / Shine / Grab / Up smash
   |
 2%    Up air
   |
@@ -169,9 +161,8 @@ Shine leaves them standing (waveshine)
 
 
 Fox vs Pikachu
-Shine knocks them down
 
-0%    Drill / Up smash / Shine / Grab
+0%    Drill / Shine / Grab / Up smash
   |
 2%    Up air
   |
@@ -189,9 +180,10 @@ Shine knocks them down
 
 
 Fox vs Yoshi
-Shine leaves them standing (waveshine)
 
-0%    Drill / Up smash / Shine / Grab
+0%    Drill / Shine / Grab
+  |
+2%    Up smash
   |
 4%    Up air
   |
@@ -209,9 +201,10 @@ Shine leaves them standing (waveshine)
 
 
 Fox vs Samus
-Shine leaves them standing (waveshine)
 
-0%    Drill / Up smash / Shine / Grab
+0%    Drill / Shine / Grab
+  |
+2%    Up smash
   |
 4%    Up air
   |
@@ -229,9 +222,10 @@ Shine leaves them standing (waveshine)
 
 
 Fox vs Luigi
-Shine leaves them standing (waveshine)
 
-0%    Drill / Up smash / Shine / Grab
+0%    Drill / Shine / Grab
+  |
+2%    Up smash
   |
 3%    Up air
   |
@@ -249,9 +243,10 @@ Shine leaves them standing (waveshine)
 
 
 Fox vs Dr. Mario
-Shine leaves them standing (waveshine)
 
-0%    Drill / Up smash / Shine / Grab
+0%    Drill / Shine / Grab
+  |
+2%    Up smash
   |
 3%    Up air
   |
@@ -269,9 +264,10 @@ Shine leaves them standing (waveshine)
 
 
 Fox vs Ganondorf
-Shine leaves them standing (waveshine)
 
-0%    Drill / Up smash / Shine / Grab
+0%    Drill / Shine / Grab
+  |
+2%    Up smash
   |
 4%    Up air
   |
