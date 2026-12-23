@@ -1,0 +1,324 @@
+Fox's knockdown percents: the damage an opponent needs, before the hit, for
+each move to knock them down. Fresh moves, standing opponent, no DI.
+[In brackets]: the same if they crouch cancel. "never": it can't.
+Written by tools/melee_data/knockdowns.py.
+
+
+Fox vs Fox (weight 75)
+
+any %   Drill / Grab   (no knockdown)
+  |
+0%      Shine [never] / Up smash [21%]
+  |
+1%      Up air (2nd hit) [30%]
+  |
+12%     Up tilt [37%]
+  |
+18%     Down tilt [51%]
+  |
+21%     Up tilt (weak hit) [54%]
+  |
+31%     Back air [61%]
+  |
+35%     Neutral air [71%]
+  |
+62%     Late neutral air [107%] / Late back air [107%]
+  |
+66%     Forward air (1st hit) [121%]
+
+
+Fox vs Falco (weight 80)
+
+any %   Drill / Grab   (no knockdown)
+  |
+0%      Shine [never] / Up smash [23%]
+  |
+2%      Up air (2nd hit) [31%]
+  |
+13%     Up tilt [39%]
+  |
+18%     Down tilt [53%]
+  |
+22%     Up tilt (weak hit) [56%]
+  |
+32%     Back air [63%]
+  |
+36%     Neutral air [73%]
+  |
+64%     Late neutral air [111%] / Late back air [111%]
+  |
+68%     Forward air (1st hit) [125%]
+
+
+Fox vs Marth (weight 87)
+
+any %   Drill / Grab / Shine   (no knockdown)
+  |
+0%      Up smash [24%]
+  |
+2%      Up air (2nd hit) [33%]
+  |
+14%     Up tilt [41%]
+  |
+19%     Down tilt [55%]
+  |
+23%     Up tilt (weak hit) [58%]
+  |
+34%     Back air [66%]
+  |
+38%     Neutral air [76%]
+  |
+67%     Late neutral air [115%] / Late back air [115%]
+  |
+71%     Forward air (1st hit) [130%]
+
+
+Fox vs Sheik (weight 90)
+
+any %   Drill / Grab / Shine   (no knockdown)
+  |
+1%      Up smash [25%]
+  |
+2%      Up air (2nd hit) [34%]
+  |
+14%     Up tilt [42%]
+  |
+20%     Down tilt [56%]
+  |
+24%     Up tilt (weak hit) [59%]
+  |
+35%     Back air [67%]
+  |
+39%     Neutral air [78%]
+  |
+68%     Late neutral air [117%] / Late back air [117%]
+  |
+72%     Forward air (1st hit) [132%]
+
+
+Fox vs Jigglypuff (weight 60)
+
+any %   Drill / Grab   (no knockdown)
+  |
+0%      Shine [never] / Up smash [18%] / Up air (2nd hit) [26%]
+  |
+10%     Up tilt [33%]
+  |
+15%     Down tilt [46%]
+  |
+19%     Up tilt (weak hit) [48%]
+  |
+27%     Back air [54%]
+  |
+31%     Neutral air [64%]
+  |
+56%     Late neutral air [97%] / Late back air [97%]
+  |
+60%     Forward air (1st hit) [110%]
+
+
+Fox vs Captain Falcon (weight 104)
+
+any %   Drill / Grab / Shine   (no knockdown)
+  |
+2%      Up smash [28%]
+  |
+4%      Up air (2nd hit) [37%]
+  |
+16%     Up tilt [46%]
+  |
+22%     Down tilt [61%]
+  |
+26%     Up tilt (weak hit) [64%]
+  |
+39%     Back air [73%]
+  |
+43%     Neutral air [84%]
+  |
+74%     Late neutral air [127%] / Late back air [127%]
+  |
+78%     Forward air (1st hit) [142%]
+
+
+Fox vs Peach (weight 90)
+
+any %   Drill / Grab / Shine   (no knockdown)
+  |
+1%      Up smash [25%]
+  |
+2%      Up air (2nd hit) [34%]
+  |
+14%     Up tilt [42%]
+  |
+20%     Down tilt [56%]
+  |
+24%     Up tilt (weak hit) [59%]
+  |
+35%     Back air [67%]
+  |
+39%     Neutral air [78%]
+  |
+68%     Late neutral air [117%] / Late back air [117%]
+  |
+72%     Forward air (1st hit) [132%]
+
+
+Fox vs Ice Climbers (weight 88)
+
+any %   Drill / Grab / Shine   (no knockdown)
+  |
+0%      Up smash [24%]
+  |
+2%      Up air (2nd hit) [33%]
+  |
+14%     Up tilt [41%]
+  |
+20%     Down tilt [55%]
+  |
+24%     Up tilt (weak hit) [58%]
+  |
+34%     Back air [66%]
+  |
+38%     Neutral air [77%]
+  |
+67%     Late neutral air [116%] / Late back air [116%]
+  |
+71%     Forward air (1st hit) [131%]
+
+
+Fox vs Pikachu (weight 80)
+
+any %   Drill / Grab   (no knockdown)
+  |
+0%      Shine [never] / Up smash [23%]
+  |
+2%      Up air (2nd hit) [31%]
+  |
+13%     Up tilt [39%]
+  |
+18%     Down tilt [53%]
+  |
+22%     Up tilt (weak hit) [56%]
+  |
+32%     Back air [63%]
+  |
+36%     Neutral air [73%]
+  |
+64%     Late neutral air [111%] / Late back air [111%]
+  |
+68%     Forward air (1st hit) [125%]
+
+
+Fox vs Yoshi (weight 108)
+
+any %   Drill / Grab / Shine   (no knockdown)
+  |
+2%      Up smash [29%]
+  |
+4%      Up air (2nd hit) [38%]
+  |
+16%     Up tilt [47%]
+  |
+23%     Down tilt [62%]
+  |
+27%     Up tilt (weak hit) [66%]
+  |
+40%     Back air [75%]
+  |
+44%     Neutral air [86%]
+  |
+75%     Late neutral air [129%] / Late back air [129%]
+  |
+79%     Forward air (1st hit) [145%]
+
+
+Fox vs Samus (weight 110)
+
+any %   Drill / Grab / Shine   (no knockdown)
+  |
+2%      Up smash [29%]
+  |
+4%      Up air (2nd hit) [38%]
+  |
+17%     Up tilt [47%]
+  |
+23%     Down tilt [63%]
+  |
+27%     Up tilt (weak hit) [66%]
+  |
+40%     Back air [76%]
+  |
+44%     Neutral air [87%]
+  |
+76%     Late neutral air [131%] / Late back air [131%]
+  |
+80%     Forward air (1st hit) [147%]
+
+
+Fox vs Luigi (weight 100)
+
+any %   Drill / Grab / Shine   (no knockdown)
+  |
+2%      Up smash [27%]
+  |
+3%      Up air (2nd hit) [36%]
+  |
+15%     Up tilt [44%]
+  |
+21%     Down tilt [60%]
+  |
+26%     Up tilt (weak hit) [63%]
+  |
+38%     Back air [71%]
+  |
+42%     Neutral air [82%]
+  |
+72%     Late neutral air [124%] / Late back air [124%]
+  |
+76%     Forward air (1st hit) [140%]
+
+
+Fox vs Dr. Mario (weight 100)
+
+any %   Drill / Grab / Shine   (no knockdown)
+  |
+2%      Up smash [27%]
+  |
+3%      Up air (2nd hit) [36%]
+  |
+15%     Up tilt [44%]
+  |
+21%     Down tilt [60%]
+  |
+26%     Up tilt (weak hit) [63%]
+  |
+38%     Back air [71%]
+  |
+42%     Neutral air [82%]
+  |
+72%     Late neutral air [124%] / Late back air [124%]
+  |
+76%     Forward air (1st hit) [140%]
+
+
+Fox vs Ganondorf (weight 109)
+
+any %   Drill / Grab / Shine   (no knockdown)
+  |
+2%      Up smash [29%]
+  |
+4%      Up air (2nd hit) [38%]
+  |
+17%     Up tilt [47%]
+  |
+23%     Down tilt [63%]
+  |
+27%     Up tilt (weak hit) [66%]
+  |
+40%     Back air [75%]
+  |
+44%     Neutral air [87%]
+  |
+76%     Late neutral air [130%] / Late back air [130%]
+  |
+80%     Forward air (1st hit) [146%]
