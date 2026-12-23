@@ -282,3 +282,24 @@ Fox vs Ganondorf
 76%   Late neutral air / Late back air
   |
 80%   Forward air
+
+
+Fox vs Donkey Kong
+
+0%    Drill / Shine / Grab
+  |
+3%    Up smash
+  |
+4%    Up air
+  |
+17%   Up tilt
+  |
+24%   Down tilt
+  |
+41%   Back air
+  |
+45%   Neutral air
+  |
+78%   Late neutral air / Late back air
+  |
+82%   Forward air

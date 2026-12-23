@@ -35,7 +35,7 @@ MOVES = [
 ]
 FIELD = ["fox", "falco", "marth", "sheik", "jigglypuff", "captain-falcon",
          "peach", "ice-climbers", "pikachu", "yoshi", "samus", "luigi",
-         "dr-mario", "ganondorf"]
+         "dr-mario", "ganondorf", "donkey-kong"]
 KEY = """Fox's openers: the percent the opponent needs to be at, before the hit, for
 each move to start a punish. Clean, fresh hits on a standing opponent, no DI.
 Crouching lets them take most of these at much higher percents.
