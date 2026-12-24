@@ -449,12 +449,14 @@ class Candidate:
     for variety; `end`: its last steps (`end_steps`)."""
     __slots__ = ("build", "k", "g", "label", "kind", "tool", "how", "segs",
                  "res", "score", "commit", "jump", "exposed", "lead", "way",
-                 "end", "now")
+                 "end", "now", "level")
 
     def __init__(self, build, k, g, label, kind, tool=None, how=None,
                  commit=None, jump=False, lead=None, way="", end=None,
                  now=False):
         self.now = now            # among the first played, whatever it is
+        self.level = False        # a spacie's side special at the ledge's
+        #                           height (SPACIES)
         self.build, self.k, self.g = build, k, g
         self.label, self.kind = label, kind
         self.tool, self.how = tool, how
@@ -474,6 +476,7 @@ class Candidate:
         c = Candidate(self.build, k, g, self.label, self.kind, self.tool,
                       self.how, self.commit, self.jump, self.lead, self.way,
                       self.end)
+        c.level = self.level
         c.label = "%s (%+d, %+d)" % (self.label, k - self.k,
                                      (g or 0) - (self.g or 0))
         return c
@@ -556,6 +559,50 @@ def way_tag(way="in", gway="in", end=None):
 SHAPED = 8                # the shaped drifts, jumps and floats of a decision
 STALLS = 6                # the stalls always among its routes
 STALL_WEIGHT = 2.5        # a route that begins with one: drawn that much more
+# Fox and Falco, as a strong Fox recovers (949 recoveries of Cody Schwab's,
+# read from his replays 2026-12-24): of the times he uses a special well off
+# the stage one in three is the side special, half of those begun level with
+# the ledge (18% from under it), and three in five of the ones that make it
+# go past the ledge onto the stage; one in seven is shortened; a shine to
+# stall, one recovery in twenty-five. This opponent's began far above or
+# under it, one in seven of them for the stage. (gravity, fastest fall, the
+# double jump's speed: when it is level, `level_waits`)
+SPACIES = {"fox": (0.23, 2.8, 3.68 * 1.2), "falco": (0.17, 3.1, 4.1 * 0.94)}
+LEVELS = (20.0, 11.0, 5.0, -3.0)    # heights over the ledge it is begun at
+LEVEL_WEIGHT = 2.0        # drawn that much more than another timing
+PAST_WEIGHT = 2.0         # and that much more if it lands on the stage
+SPACIE_STALL = 1.2        # a route that begins with a shine
+BOLD = 0.3               # past the ledge with it, the share it minds of what
+#                           the player could do about it (`bold`)
+
+
+def bold(char, kind, end):
+    """How much of its risk a route is weighed with: BOLD for a spacie's side
+    special onto the stage, past a player who could hit it: they have a few
+    frames to (it moves on the 21st, a person sees it on the 15th)."""
+    last = (kind or "").partition(">")[0].split("+")[-1]
+    return BOLD if char in SPACIES and last == "side_b" and end == "stage" \
+        else 1.0
+
+
+def level_waits(char, up, vy):
+    """The frames until a spacie `up` above the ledge, moving at `vy`, has
+    come down to each of LEVELS (0 for one it is there at now; none it is
+    under already)."""
+    g, most, _ = SPACIES[char]
+    out = []
+    for want in LEVELS:
+        y, v = up, vy
+        if y < want and v <= 0.0:
+            continue
+        for k in range(100):
+            if v <= 0.0 and y <= want:
+                if k not in out:
+                    out.append(k)
+                break
+            v = max(v - g, -most)
+            y += v
+    return out
 WAITS = (0, 4, 9, 15, 22, 30, 40, 52, 66, 82)
 GAPS = (0, 3, 7, 12, 18, 25, 33, 42)
 STALL_GAPS = (2, 8, 16, 26)
@@ -839,6 +886,33 @@ def air_candidates(v, rng, tools=None, first=(), tag=""):
                 build, k, g, label + _how_words(how) + words, tag + kind,
                 tool, how, commit, jump,
                 way=wtag or ("late" if how.get("back") else ""), end=end))
+    if v.char in SPACIES and ok("side_b"):
+        # the side special begun level with the ledge: as it falls to there,
+        # or from a double jump; its whole length, and one of the shortened
+        tool = next(t for t in have if t.name == "side_b")
+        wholes, cuts = [h for h in _hows(tool) if not h.get("again")], \
+            [h for h in _hows(tool) if h.get("again")]
+        vy = v.me.get("vy", 0.0) + v.me.get("kvy", 0.0)
+        # (after its hitstun; the knockback's own speed is about gone then)
+        g0, most, up_v = SPACIES[v.char]
+        up = v.up
+        for _ in range(v.wait):
+            vy = max(vy - g0, -most)
+            up += vy
+        plans = [(k, None) for k in level_waits(v.char, up, vy)]
+        if v.jumps > 0 and ok("jump"):
+            plans += [(0, g) for g in level_waits(v.char, up, up_v)]
+        for k, g in plans:
+            for how in (rng.choice(wholes), rng.choice(cuts)):
+                build, commit = _route_of(first, tool, how, g is not None)
+                c = Candidate(
+                    build, k, g, ("jump, side_b %d later" % g if g is not None
+                                  else "side_b after %d" % k) + ", level" +
+                    _how_words(how),
+                    tag + ("jump+" if g is not None else "") + "side_b", tool,
+                    how, commit, g is not None, now=True)
+                c.level = True
+                out.append(c)
     # those that act at once lead (the drift, the jump, each special, a
     # jump and the special, straight in): a decision that must answer in
     # little time plays what it gets to, in this order
@@ -1230,14 +1304,15 @@ def exposed_cost(share):
     return min(90.0, 140.0 * share)
 
 
-def score(res, v, c=None, pre=0, goal=None):
+def score(res, v, c=None, pre=0, goal=None, kind=None):
     """A route's worth. The stage, standing and free, is what it is for;
     the ledge is on the way there (less each time it is caught again: it
     does not hang there for ever); hit is bad, lost worst. `res`: a
     native.Route; `c`: its candidate (how long it flies with nothing left
     to change, the jump kept, how exposed); `goal`: "ledge" or "stage" if
-    only that end counts."""
+    only that end counts; `kind`: the route's, where there is no `c`."""
     lx, ly = v.ledge
+    risk = bold(v.char, c.kind if c is not None else kind, res.end)
     if res.end == "lost":
         # (the nearer the ledge it came, the less bad: for the refinement)
         return -300.0 + max(0.0, 40.0 - res.ledge * 0.5)
@@ -1254,7 +1329,7 @@ def score(res, v, c=None, pre=0, goal=None):
         max(20.0, HANG - AGAIN * v.grabs)
     # the player's hitboxes came close: a route they nearly covered
     if res.gap < 12.0:
-        s -= (12.0 - max(res.gap, 0.0)) * 2.0
+        s -= (12.0 - max(res.gap, 0.0)) * 2.0 * risk
     if c is not None:
         # flown with nothing left to change: seen coming, covered
         at = c.commit(c.k, c.g) if c.commit is not None else None
@@ -1263,7 +1338,7 @@ def score(res, v, c=None, pre=0, goal=None):
             s -= min(40.0, 0.35 * max(0, tail - 25))
         if not c.jump and v.jumps > 0 and v.phase == "air":
             s += 4.0          # the jump kept
-        s -= exposed_cost(c.exposed)
+        s -= exposed_cost(c.exposed) * risk
     if res.end == "ledge":
         if v.their_ledge:
             # the ledge is the player's: it was caught by hitting them off
@@ -1288,7 +1363,7 @@ def score(res, v, c=None, pre=0, goal=None):
     reach = 15.0 + 1.6 * max(0, lag - 3)
     d = abs(res.x - res.tx) + abs(res.ty - v.ledge[1]) * 0.5
     close = max(0.0, min(1.0, (reach - d) / 20.0 + 0.5)) if lag > 3 else 0.0
-    return s - 70.0 * close
+    return s - 70.0 * close * risk
 
 
 def family(kind):
@@ -1602,8 +1677,9 @@ def decide(n, port, target, pre, their, rng, char=None, budget=64,
             if field and cur.res.end in GOOD:
                 cur.exposed, _ = exposure(cur.res.path, field,
                                           npre + v.wait)
-            cur.score = score(cur.res, v, None, npre, goal) - \
-                exposed_cost(cur.exposed) + keep
+            cur.score = score(cur.res, v, None, npre, goal, cur.kind) - \
+                exposed_cost(cur.exposed) * \
+                bold(v.char, cur.kind, cur.res.end) + keep
         waiting = None
         if v.their_ledge and v.phase == "air" and goal is None and \
                 not any(c.res.end in GOOD and c.score > 0 for c in done):
@@ -1674,7 +1750,10 @@ def decide(n, port, target, pre, their, rng, char=None, budget=64,
                 (1.0 + 1.5 * list(recent).count(kind(c)))
             if c is not cur and "+" in c.kind and \
                     c.kind.split("+")[0] in stallers:
-                w *= STALL_WEIGHT
+                w *= STALL_WEIGHT if char not in SPACIES else SPACIE_STALL
+            if getattr(c, "level", False):
+                w *= LEVEL_WEIGHT * (PAST_WEIGHT if c.res.end == "stage"
+                                     else 1.0)
             kinds.setdefault(family(kind(c)), []).append((c, w))
         names = sorted(kinds)
         k = rng.choices(names, weights=[max(w for _, w in kinds[x])
@@ -1715,8 +1794,8 @@ def decide(n, port, target, pre, their, rng, char=None, budget=64,
 
 
 def check(n, port, target, pads, their, char=None, horizon=420, goal=None,
-          grabs=0):
-    """What the route now flown (`pads` from now) comes to: dict(end,
+          grabs=0, kind=None):
+    """What the route now flown (`pads` from now, of `kind`) comes to: dict(end,
     score, frame, ms)."""
     st = n.state()
     me, them = st["p"][port], st["p"][target]
@@ -1732,9 +1811,10 @@ def check(n, port, target, pads, their, char=None, horizon=420, goal=None,
                            their[0][0] if their else 0)
     r = route(n, port, target, segments(pads), their, horizon,
               path=bool(field))
-    s = score(r, v, None, 0, goal)
+    s = score(r, v, None, 0, goal, kind)
     if field and r.end in GOOD:
-        s -= exposed_cost(exposure(r.path, field, v.wait)[0])
+        s -= exposed_cost(exposure(r.path, field, v.wait)[0]) * \
+            bold(v.char, kind, r.end)
     return dict(end=r.end, score=s, frame=r.frame, ms=r.ms, gap=r.gap)
 
 
@@ -1990,11 +2070,11 @@ class Pilot:
             self.goal
         pads = self._rest(0)
         seg = self._their(their)
-        grabs = self.grabs
+        grabs, kind = self.grabs, (self.info or {}).get("kind")
 
         def fn(n):
             return check(n, port, target, pads, seg, char=char, goal=goal,
-                         grabs=grabs)
+                         grabs=grabs, kind=kind)
         self._ask("recover-check", fn, lead, [])
 
     def _came_to(self, what):
