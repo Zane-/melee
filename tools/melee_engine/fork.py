@@ -82,45 +82,15 @@ class Fork:
     def _start_win32(self, n, state=None):
         """Windows has no fork(): the game leaves its state in a named
         section ("engine fork-state"), and the copy is this program again,
-        started with `--fork-child NAME`, which loads it at its first frame
-        boundary and answers "ok fork" (src/host/engine.c). Its stdin and
-        stdout are the pipe, as for Native."""
-        import queue
-        import subprocess
-        from native import die_with_parent_win32
-
+        which loads it (src/host/engine.c). A program started for each copy
+        took 110 ms and more, and a decision has several: they are kept
+        (`Pool`) and given the next state instead."""
         name = state or self.take_state(n)
-        self.p = subprocess.Popen(
-            [str(n.exe), "--disc", str(n.disc), "--fork-child", name],
-            stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            creationflags=subprocess.CREATE_NEW_PROCESS_GROUP)
-        die_with_parent_win32(self.p.pid)
-        self.pid = self.p.pid
-        # what a fork of this fork is started as (a copy of a copy)
-        self.exe, self.disc = n.exe, n.disc
-        self._w = None
-        self._r = self.p.stdout.fileno()
-        self._chunks = queue.Queue()
-
-        def read():
-            while True:
-                try:
-                    chunk = os.read(self._r, 65536)
-                except OSError:
-                    chunk = b""
-                self._chunks.put(chunk)
-                if not chunk:
-                    return
-
-        threading.Thread(target=read, daemon=True).start()
+        self.pool = Pool.of(n)
+        self.helper = None
+        self._asking = False
         try:
-            first = self._reply()
-            if first != "ok fork":
-                raise NativeError("a forked game said " + first)
-        except Exception:
-            self.close()
-            raise
+            self.helper = self.pool.get(name, self.timeout)
         finally:
             # loaded (or failed): the section is no longer needed
             if state is None:
@@ -128,6 +98,10 @@ class Fork:
                     n._cmd("engine fork-release " + name)
                 except NativeError:
                     pass
+        self.p = self.helper.p
+        self.pid = self.p.pid
+        self._w = self._r = None
+        self._chunks = self.helper.chunks
         self.frame = None
 
     def _line(self):
@@ -166,11 +140,14 @@ class Fork:
     def _cmd(self, text):
         self._state = None
         if self.p is not None:
+            # (left true if no answer comes: not a copy to use again)
+            self._asking = True
             self.p.stdin.write((text + "\n").encode())
             self.p.stdin.flush()
         else:
             os.write(self._w, (text + "\n").encode())
         reply = self._reply()
+        self._asking = False
         if reply.startswith("error"):
             raise NativeError(reply)
         return reply
@@ -185,16 +162,9 @@ class Fork:
 
     def close(self):
         if self.p is not None:
-            # its input closes: a forked game leaves (control.c)
-            try:
-                self.p.stdin.close()
-            except OSError:
-                pass
-            try:
-                self.p.wait(timeout=5)
-            except Exception:
-                self.p.kill()
-            self.p = None
+            self.pool.put(self.helper, clean=not self._asking and
+                          not self._pending)
+            self.p = self.helper = None
             return
         for fd in ("_w", "_r"):
             v = getattr(self, fd, None)
@@ -210,6 +180,136 @@ class Fork:
 
     def __exit__(self, *exc):
         self.close()
+
+
+class Helper:
+    """Windows: a process that copies of the game are loaded into, one
+    after the other."""
+
+    def __init__(self, exe, disc, name):
+        import queue
+        import subprocess
+        from native import die_with_parent_win32
+        self.p = subprocess.Popen(
+            [str(exe), "--disc", str(disc), "--fork-child", name],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            creationflags=subprocess.CREATE_NEW_PROCESS_GROUP)
+        die_with_parent_win32(self.p.pid)
+        self.chunks = queue.Queue()
+        self.rest = b""         # read, and not yet a line answered
+        fd = self.p.stdout.fileno()
+
+        def read():
+            while True:
+                try:
+                    chunk = os.read(fd, 65536)
+                except OSError:
+                    chunk = b""
+                self.chunks.put(chunk)
+                if not chunk:
+                    return
+
+        threading.Thread(target=read, daemon=True).start()
+
+    def answer(self, timeout):
+        """Its next "@ " line, or None: none came in `timeout` seconds, or
+        it has stopped."""
+        import queue
+        text, self.rest = self.rest, b""
+        until = time.time() + timeout
+        while True:
+            while b"\n" in text:
+                line, _, text = text.partition(b"\n")
+                if line.startswith(b"@ "):
+                    self.rest = text
+                    return line[2:].decode(errors="replace").strip()
+            try:
+                chunk = self.chunks.get(timeout=max(0.0, until - time.time()))
+            except queue.Empty:
+                return None
+            if not chunk:
+                return None
+            text += chunk
+
+    def load(self, name, timeout):
+        """The state `name` in place of the one it has; whether it did."""
+        try:
+            self.p.stdin.write(("engine fork-load %s\n" % name).encode())
+            self.p.stdin.flush()
+        except OSError:
+            return False
+        while True:
+            # (whatever else it had still to say comes first)
+            said = self.answer(timeout)
+            if said is None or said.startswith("ok refused " + name):
+                return False
+            if said == "ok loaded " + name:
+                return True
+
+    def stop(self):
+        # its input closes: a forked game leaves (control.c)
+        try:
+            self.p.stdin.close()
+        except OSError:
+            pass
+        try:
+            self.p.wait(timeout=5)
+        except Exception:
+            self.p.kill()
+
+
+class Pool:
+    """Windows: the helpers of one game (its copies' too), kept between
+    copies, KEEP at most; stopped when the game is closed (native.py)."""
+
+    KEEP = 12
+
+    def __init__(self, n):
+        self.exe, self.disc = n.exe, n.disc
+        self.idle = []
+        self.lock = threading.Lock()
+        self.closed = False
+
+    @staticmethod
+    def of(n):
+        if isinstance(n, Fork):
+            return n.pool
+        pool = getattr(n, "fork_pool", None)
+        if pool is None:
+            pool = n.fork_pool = Pool(n)
+        return pool
+
+    def get(self, name, timeout):
+        """A helper with the state `name` loaded."""
+        while True:
+            with self.lock:
+                helper = self.idle.pop() if self.idle else None
+            if helper is None:
+                break
+            if helper.load(name, timeout):
+                return helper
+            helper.stop()
+        helper = Helper(self.exe, self.disc, name)
+        said = helper.answer(timeout)
+        if said != "ok fork":
+            helper.stop()
+            raise NativeError("a forked game said %s" % said)
+        return helper
+
+    def put(self, helper, clean=True):
+        with self.lock:
+            if clean and not self.closed and len(self.idle) < self.KEEP:
+                self.idle.append(helper)
+                return
+        helper.stop()
+
+    def close(self):
+        with self.lock:
+            self.closed = True
+            idle, self.idle = self.idle, []
+        for helper in idle:
+            helper.stop()
 
 
 class InFork:
@@ -253,6 +353,37 @@ class InFork:
         self.said = set()         # the faults already said
         self.forgotten = set()    # decisions no longer wanted
         self.used = []            # Windows: states loaded, to be released
+        if sys.platform == "win32" and hasattr(n, "pace"):
+            self._warm(8)
+
+    def _warm(self, count):
+        """Windows: helpers started now, beside the game, so that the first
+        decision finds them there (recover.py's has seven or eight copies)."""
+        try:
+            state = Fork.take_state(self.n)
+        except NativeError:
+            return
+        pool = Pool.of(self.n)
+
+        def start():
+            helpers = []
+
+            def one():
+                try:
+                    helpers.append(pool.get(state, 20.0))
+                except (NativeError, OSError):
+                    pass
+            ts = [threading.Thread(target=one, daemon=True)
+                  for _ in range(count)]
+            for t in ts:
+                t.start()
+            for t in ts:
+                t.join()
+            for h in helpers:
+                pool.put(h)
+            with self.lock:
+                self.used.append(state)
+        threading.Thread(target=start, daemon=True).start()
 
     def realtime(self):
         """Whether the frames are a person's to watch, at the console's
@@ -285,8 +416,8 @@ class InFork:
             return
         t0 = time.time()
         if sys.platform == "win32":
-            # A copy there is a program started and loaded, 110 ms: that is
-            # waited for in the decision's thread. The frame pays only for
+            # A copy there is a program that loads the state (`Pool`):
+            # that is waited for in the decision's thread. The frame pays only for
             # the state taken (4 ms). The states loaded since are released
             # here, by the thread that talks to the game.
             with self.lock:

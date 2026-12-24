@@ -884,6 +884,9 @@ class Native:
     # ---- ending ---------------------------------------------------------------------
 
     def close(self):
+        pool = getattr(self, "fork_pool", None)
+        if pool is not None:        # (Windows: melee_engine/fork.py)
+            pool.close()
         try:
             self.p.stdin.write("quit\n")
             self.p.stdin.flush()

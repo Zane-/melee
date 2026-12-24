@@ -319,6 +319,7 @@ int host_state_save(int slot);
 int host_state_load(int slot);
 uint32_t host_state_copy_out(uint8_t* dst);
 void host_state_copy_in(const uint8_t* src, uint32_t heap_length);
+void host_state_copy_in_changed(const uint8_t* src, uint32_t heap_length);
 size_t host_state_size_for(uint32_t heap_length);
 #ifdef _WIN32
 /// A forked game on Windows (engine.c): `--fork-child NAME` (main.c), and

@@ -104,6 +104,34 @@ void host_state_copy_in(const uint8_t* src, uint32_t heap_length)
     host.draw = draw; /* the host's, not the game's: host_state_load */
 }
 
+static void copy_changed(uint8_t* dst, const uint8_t* src, size_t size)
+{
+    for (size_t at = 0; at < size; at += 4096) {
+        size_t n = size - at < 4096 ? size - at : 4096;
+        if (memcmp(dst + at, src + at, n) != 0) {
+            memcpy(dst + at, src + at, n);
+        }
+    }
+}
+
+/// host_state_copy_in, writing only the pages that differ: another state of
+/// the match this process already has (a forked game used again, engine.c)
+/// differs in few, and rollback's mirror catches up with only those.
+void host_state_copy_in_changed(const uint8_t* src, uint32_t heap_length)
+{
+    void* heap;
+    uint32_t live_length;
+    int draw = host.draw;
+
+    host_game_heap_extent(&heap, &live_length);
+    copy_changed(ARENA, src, ARENA_SIZE);
+    src += ARENA_SIZE;
+    copy_changed(STATICS, src, STATICS_SIZE);
+    src += STATICS_SIZE;
+    copy_changed(heap, src, heap_length);
+    host.draw = draw;
+}
+
 int host_state_save(int slot)
 {
     Snapshot* s;

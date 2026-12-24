@@ -743,49 +743,115 @@ static const char* engine_fork_release(const char* line)
     return NULL;
 }
 
-/// In a forked game (`--fork-child NAME`), at its first frame boundary:
-/// the parent's state, then "@ ok fork". (control.c)
-void host_engine_fork_child_load(void)
-{
-    void* blob = host_win32_blob_open(host_fork_child_name);
+/* The sections a forked game has loaded from, kept mapped: it is used again
+   (fork.py's pool), and its next state comes in the same few, whose 20000
+   pages would each be a fault again. */
+#define FORK_LOADED 2
+static struct {
+    char name[64];
+    void* blob;
     const uint8_t* view;
+} fork_loaded[FORK_LOADED];
+static unsigned fork_loads;
+
+static const char* fork_load(const char* name)
+{
+    const uint8_t* view = NULL;
     const ForkHeader* head;
     uint8_t* aram;
     uint32_t aram_used;
 
-    if (blob == NULL) {
-        host_fatal("forked game: no state named %s", host_fork_child_name);
+    for (int i = 0; i < FORK_LOADED; i++) {
+        if (fork_loaded[i].view != NULL &&
+            strcmp(fork_loaded[i].name, name) == 0)
+        {
+            view = fork_loaded[i].view;
+        }
     }
-    view = host_win32_blob_map(blob, 0); /* the whole section */
     if (view == NULL) {
-        host_fatal("forked game: cannot map %s", host_fork_child_name);
+        int slot = (int) (fork_loads++ % FORK_LOADED);
+        if (fork_loaded[slot].view != NULL) {
+            host_win32_blob_unmap((void*) fork_loaded[slot].view);
+            host_win32_blob_free(fork_loaded[slot].blob);
+            fork_loaded[slot].view = NULL;
+        }
+        fork_loaded[slot].blob = host_win32_blob_open(name);
+        if (fork_loaded[slot].blob == NULL) {
+            return "no such forked game's state";
+        }
+        view = host_win32_blob_map(fork_loaded[slot].blob, 0);
+        if (view == NULL) {
+            host_win32_blob_free(fork_loaded[slot].blob);
+            return "cannot map a forked game's state";
+        }
+        fork_loaded[slot].view = view;
+        snprintf(fork_loaded[slot].name, sizeof fork_loaded[slot].name,
+                 "%s", name);
     }
     head = (const ForkHeader*) view;
     if (head->magic != FORK_MAGIC ||
         head->state_size != host_state_size_for(head->heap_length))
     {
-        host_fatal("forked game: %s is not this program's state",
-                   host_fork_child_name);
+        return "not this program's state";
     }
     host_aram_ensure(); /* mapped here before `aram` is overwritten */
     {
         /* the disc's table of files is this process's own (dvd.c) */
         uint8_t table[64];
         host_dvd_keep(table);
-        host_state_copy_in(view + sizeof *head, head->heap_length);
+        host_state_copy_in_changed(view + sizeof *head, head->heap_length);
         host_dvd_put_back(table);
     }
     host_aram_extent(&aram, &aram_used);
     if (head->aram_used != 0) {
-        memcpy(aram, view + sizeof *head + head->state_size,
-               head->aram_used);
+        const uint8_t* from = view + sizeof *head + head->state_size;
+        for (uint32_t at = 0; at < head->aram_used; at += 4096) {
+            uint32_t n = head->aram_used - at < 4096 ? head->aram_used - at
+                                                     : 4096;
+            if (memcmp(aram + at, from + at, n) != 0) {
+                memcpy(aram + at, from + at, n);
+            }
+        }
     }
-    host_win32_blob_unmap((void*) view);
-    host_win32_blob_free(blob);
+    /* what its last decision left behind in the host's side */
+    eng.nplayer = 0;
+    eng.npreroll = 0;
+    host_rb_unsync();
     fork_child = 1;
     host.draw = 0; /* nothing to draw into: no window was made */
+    return NULL;
+}
+
+/// In a forked game (`--fork-child NAME`), at its first frame boundary:
+/// the parent's state, then "@ ok fork". (control.c)
+void host_engine_fork_child_load(void)
+{
+    const char* why = fork_load(host_fork_child_name);
+    if (why != NULL) {
+        host_fatal("forked game: %s (%s)", why, host_fork_child_name);
+    }
     printf("@ ok fork\n");
     fflush(stdout);
+}
+
+/// "engine fork-load NAME": a forked game takes another state, and is the
+/// game at that frame: no process started, 110 ms saved a copy. "@ ok
+/// loaded NAME", or "@ ok refused NAME: why".
+static const char* engine_fork_load(const char* line)
+{
+    char name[64] = "";
+    const char* why;
+    if (!fork_child) {
+        return "not a forked game";
+    }
+    sscanf(line, "%63s", name);
+    why = fork_load(name);
+    if (why == NULL) {
+        printf("@ ok loaded %s\n", name);
+    } else {
+        printf("@ ok refused %s: %s\n", name, why);
+    }
+    return "";
 }
 #endif /* _WIN32 */
 
@@ -2814,6 +2880,9 @@ const char* host_engine_command(const char* line)
 #ifdef _WIN32
     if (strcmp(what, "fork-state") == 0) {
         return engine_fork_state();
+    }
+    if (strcmp(what, "fork-load") == 0) {
+        return engine_fork_load(line);
     }
     if (strcmp(what, "fork-release") == 0) {
         return engine_fork_release(line);

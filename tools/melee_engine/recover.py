@@ -941,6 +941,30 @@ def copies(n, count):
             n._cmd("rb start")
     except NativeError:
         pass
+    if sys.platform == "win32" and count > 0:
+        # one state, loaded by all of them side by side (fork.Pool)
+        try:
+            state = Fork.take_state(n)
+        except NativeError:
+            return games
+        new = [None] * count
+
+        def load(i):
+            try:
+                new[i] = Fork(n, state=state)
+            except (NativeError, OSError, ValueError):
+                pass
+        threads = [threading.Thread(target=load, args=(i,), daemon=True)
+                   for i in range(count)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        try:
+            n._cmd("engine fork-release " + state)
+        except NativeError:
+            pass
+        return [g for g in new if g is not None]
     while len(games) < count:
         parents = ([n] + games)[:count - len(games)]
         new = [None] * len(parents)
