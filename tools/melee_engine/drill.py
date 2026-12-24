@@ -371,7 +371,7 @@ class EngineOpponent:
                 self.deviated is None and self.plan_at is not None:
             asked, pad0, ahead = self.assumed
             want = c.assumes(pad0, self.frame - asked, ahead)
-            if want is not None and tuple(want) != self._their_pad():
+            if want is not None and not c.kept(want, self._their_pad()):
                 self.deviated = self.frame
         # (seen as the opponent sees what the player commits to: its
         # reaction time after)

@@ -148,6 +148,17 @@ def shielding(raw):
     return bool(raw[0] & 0x60) or max(raw[5], raw[6]) >= 43
 
 
+DOWN = 50                 # the stick down as far as a crouch asks
+
+
+def crouching(raw):
+    """A raw pad that holds a crouch: the control stick down (80 is all the
+    way), more than to a side, and nothing pressed."""
+    return raw[2] <= -DOWN and abs(raw[1]) <= -raw[2] and \
+        not raw[0] & 0xF70 and not raw[3] and not raw[4] and \
+        not shielding(raw)
+
+
 class Behaviour:
     name = None
 
@@ -841,6 +852,56 @@ def stun_over(n, port, target, raws, most=40, clear=0, single=False):
     return None
 
 
+# knocked off its feet: lying down, the fall of a hit, a tumble (as
+# melee_drills/cc_limits.py measures it)
+KNOCKED_DOWN = frozenset(S.DOWN) | {S.TUMBLE, 87, 88, 89, 90, 91}
+LOOK_MOST = 180           # frames one lookahead may play (ahead.c)
+
+
+def crouched_through(n, port, target, raws, my_pad, pre=0, most=60):
+    """`port` plays `raws` against a `target` that crouches (holding
+    `my_pad` for the `pre` frames before, if that is no crouch): (the first
+    frame, from now, 1 the first, on which it can act after the hit; the
+    last on which `port` still cannot; the target's pads until it acts), or
+    None: not hit, lifted off the floor or knocked down, hit again before
+    it can act, or free no sooner than `port`. The stick is held down
+    throughout: where the game puts it back in a crouch it could have
+    attacked instead (ftCo_Landing_IASA reads the attacks first)."""
+    from melee_actor.ahead import compress, look
+    held = crouching(my_pad)
+    before = 0 if held else pre
+    down = tuple(my_pad) if held else CROUCH
+    raws = list(raws)[:LOOK_MOST]
+    plan = compress([raw_pad(r) for r in raws]) + \
+        [(min(most, LOOK_MOST - len(raws)), raw_pad(NONE))]
+    out = look(n, port, target, plan, stop=0,
+               their=[(before, tuple(my_pad)), (1, down)])
+    if out.contact != "hit":
+        return None
+    rows, hit = out.rows, out.frame
+    first = None
+    for i in range(hit, len(rows)):
+        r = rows[i]
+        if r.t_state in KNOCKED_DOWN or r.t_percent > rows[hit].t_percent:
+            return None
+        if i == hit or r.t_hitlag > 0:
+            continue
+        if r.t_air:
+            return None
+        if r.t_state in S.SQUATS[:2]:
+            first = i + 1
+            break
+    if first is None:
+        return None
+    free = next((i for i in range(hit + 1, len(rows))
+                 if rows[i].a_state in S.FREE and rows[i].a_hitlag <= 0),
+                len(rows))
+    if free < first:
+        return None
+    pads = [tuple(my_pad)] * before + [down] * first
+    return first, free, pads[:first - 1]
+
+
 class Commit(Contract):
     """An approach's contract: one of `moves` (engine macros by name
     prefix) pressed after the stick is held K frames (still, toward,
@@ -851,7 +912,12 @@ class Commit(Contract):
     frames of the contact, is committed to: searched from their side
     (contracts.Answer) before it commits, a shielding player out of the
     shield as soon as its stun is over, any other no sooner than their
-    reaction time after the commitment. `front`: only a line that stays on
+    reaction time after the commitment. `taken` "crouch": the answer comes
+    after the hit instead, crouched through: only an attack that leaves a
+    crouching player on their feet and free before the opponent is, and
+    that one of `answer` then punishes, within `within` frames of the first
+    they can act on and before the opponent can. `front`: only a line that
+    stays on
     the side of the player it came from (the engine's front=: through its
     move's end and the frame the answer would hit, `within`'s frames out of
     the shield; never a cross-up or an attack that overshoots through the
@@ -874,7 +940,10 @@ class Commit(Contract):
 
     def __init__(self, moves, kinds=LANDS["any"], answer=None, within=15,
                  near=50, trial=30, front=False, pick="best", recent=None,
-                 weights=None, tried=None, one_hit=None, late=None):
+                 weights=None, tried=None, one_hit=None, late=None,
+                 taken=None):
+        self.taken = taken        # "crouch": the hit is taken, crouching
+        self.due = 0              # frames until the player can act then
         # (the answer out of the shield must also hit pressed `late`
         # frames after the first it can be: as late as a drill lets it)
         self.late = late or 0
@@ -896,7 +965,9 @@ class Commit(Contract):
         self.answer = None
         if answer:
             self.answer = Answer(answer, holds="none,walk_out,out,walk_in",
-                                 near=45, trial=20, window=400)
+                                 near=45, trial=20, window=400,
+                                 kinds=("hit", "grab") if taken else
+                                 ("hit",))
         self.within = within
         self.near, self.trial = near, trial
         # a line found answerable stays that line while the player does
@@ -908,17 +979,26 @@ class Commit(Contract):
         self.reacts = answer is not None
 
     def _their(self, my_pad, frames):
-        if shielding(my_pad):
+        # (a shield or a crouch is held: a crouching player taken to stand
+        # up was aimed at where a crouch is not)
+        if shielding(my_pad) or crouching(my_pad):
             return [(240, tuple(my_pad))]
         return expect(my_pad, min(frames, 3))
 
     def assumes(self, my_pad, k, ahead):
         """What `_their` assumed (`ahead`: the frames the decision was
-        asked ahead, its pre-roll): a shield held; else the pad for a few
-        frames, then let go."""
-        if shielding(my_pad) or k < min(ahead, 3):
+        asked ahead, its pre-roll): a shield or a crouch held; else the
+        pad for a few frames, then let go."""
+        if shielding(my_pad) or crouching(my_pad) or k < min(ahead, 3):
             return tuple(my_pad)
         return NONE
+
+    def kept(self, want, pad):
+        """(A crouch is a crouch however far down the stick is; and where
+        the hit is to be crouched through, a crouch is what was checked.)"""
+        if crouching(pad) and (crouching(want) or self.taken == "crouch"):
+            return True
+        return Contract.kept(self, want, pad)
 
     def _avoid(self):
         """The families drawn last: the last one or two attacked with
@@ -1095,6 +1175,8 @@ class Commit(Contract):
         """The player's answer to `line` ((raw pads from the frame asked
         at, its line), ms), or (None, ms)."""
         raws = list(pre) + line.raw()
+        if self.taken == "crouch":
+            return self._punished(n, port, target, raws, my_pad, len(pre))
         if shielding(my_pad):
             # out of the shield the moment its stun is over: the shield
             # held the frames before the first it can act on, the answer
@@ -1138,6 +1220,32 @@ class Commit(Contract):
                     return None, ms
         return ([tuple(my_pad)] * wait + good[0].raw(), good[0]), ms
 
+    def _punished(self, n, port, target, raws, my_pad, pre):
+        """`_answered` for a hit crouched through: the answer pressed on the
+        first frame the player can act, and on each of the `late` after,
+        hits before the opponent can act again."""
+        got = crouched_through(n, port, target, raws, tuple(my_pad), pre)
+        if got is None:
+            return None, 0.0
+        first, free, pads = got
+        self.answer.holds = "none"
+        ms, best = 0.0, None
+        for more in range(self.late + 1):
+            wait = first - 1 + more
+            by = min(wait + self.within, free)
+            if by <= wait:
+                return None, ms
+            held = pads + [pads[-1]] * more
+            good, a = self.answer.find(n, target, port,
+                                       raws + [self.after] * 90, held, wait,
+                                       by, taken=True)
+            ms += a.ms
+            if not good:
+                return None, ms
+            best = best or (held + good[0].raw(), good[0])
+        self.due = first - 1
+        return best, ms
+
     owner = None          # the EngineOpponent playing it
 
     def over(self, me):
@@ -1153,8 +1261,9 @@ class Commit(Contract):
             # would have landed, it stays as that was checked: not off
             # into its next step
             asked, pads = o.answer
-            held = next((i for i, raw in enumerate(pads) if raw != pads[0]),
-                        len(pads))
+            held = self.due if self.taken else \
+                next((i for i, raw in enumerate(pads) if raw != pads[0]),
+                     len(pads))
             if o.frame <= asked + held + self.within + self.late:
                 return False
         return Contract.over(self, me)
@@ -1232,7 +1341,8 @@ class Approach(Behaviour):
                                recent=self.recent,
                                weights=spec.get("weights"), tried=tried,
                                one_hit=con.get("one_hit"),
-                               late=con.get("late"))
+                               late=con.get("late"),
+                               taken=con.get("taken"))
         self.noted = None         # the commitment its family was kept for
         body = spec.get("body", "footsies")
         if body == "footsies":
@@ -1274,6 +1384,11 @@ class Approach(Behaviour):
             out = list(o.plan[i:i + k])
             return out + [NONE] * (k - len(out))
         return o.body.ahead(st, k)
+
+    def may_end(self):
+        # (an attack begun is played out: cut by the step's `for`, a hop
+        # would come down without its aerial)
+        return self.opp.mode != "committed"
 
     def stop(self):
         if self.opp.pending is not None:
@@ -2207,13 +2322,16 @@ PARAMS = {
             for k, w in v.items()), "{FAMILY: WEIGHT}, e.g. "
             '{"fsmash": 0.5}'),
         "contract": (lambda v: isinstance(v, dict) and
-                     set(v) <= {"answer", "within", "one_hit", "late"} and
+                     set(v) <= {"answer", "within", "one_hit", "late",
+                                "taken"} and
+                     v.get("taken", "crouch") == "crouch" and
                      _moves(v.get("answer", "")) and
                      isinstance(v.get("within", 15), int) and
                      isinstance(v.get("one_hit", 1), int) and
                      isinstance(v.get("late", 0), int),
                      '{"answer": MOVE_PREFIXES, "within": FRAMES, '
-                     '"one_hit": FRAMES, "late": FRAMES}'),
+                     '"one_hit": FRAMES, "late": FRAMES, '
+                     '"taken": "crouch"}'),
         "body": (lambda v: v in ("footsies",) + tuple(Hold.PADS),
                  "footsies, stand, shield or crouch"),
         "wait": (_pair, "[LO, HI] frames"),

@@ -59,12 +59,19 @@ class Answer:
         self.window = window      # how long before `by` it may be pressed
         self.kinds = kinds
 
-    def find(self, n, me, cpu, cpu_raws, my_pad, wait, by, enough=1):
+    def find(self, n, me, cpu, cpu_raws, my_pad, wait, by, enough=1,
+             taken=False):
+        """`my_pad`: the pad held for the `wait` frames, or a list of them,
+        one a frame. `taken`: the opponent's attack lands in those frames
+        (a hit crouched through): it is no contact or damage of the
+        answer's (the engine's fresh=1)."""
         player(n, [(1, r) for r in cpu_raws])
-        preroll(n, [my_pad] * wait)
+        preroll(n, my_pad if isinstance(my_pad, list) else [my_pad] * wait)
         kw = dict(then=self.moves, scan=2, hold=self.holds, hit=100,
                   lcancel=0, stop=1, near=self.near, trial=self.trial,
                   enough=enough, **{"from": max(0, by - wait - self.window)})
+        if taken:
+            kw["fresh"] = 1
         if self.states:
             kw["want"] = ",".join(str(x) for x in self.states)
         try:
@@ -110,6 +117,10 @@ class Contract:
         it was asked (`my_pad` theirs then, `ahead` the frames it was asked
         ahead), or None: not known."""
         return None
+
+    def kept(self, want, pad):
+        """Is `pad`, the player's now, what the decision assumed (`want`)?"""
+        return tuple(want) == tuple(pad)
 
     def retrack(self, n, port, target, remaining, my_pad, lead, rng,
                 temperature=6.0, reaction=15):

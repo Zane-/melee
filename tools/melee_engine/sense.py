@@ -79,6 +79,11 @@ FREE = frozenset((WAIT, TURN, TURN_RUN, DASH, RUN, RUN_DIRECT, RUN_BRAKE,
                   CATCH_WAIT, PASS) + TEETER)
 
 
+# its attacks: jab to down smash, the aerials, a grab, a dash grab
+# (melee_drills.format.THEIR_ATTACKS)
+ATTACKING = frozenset(tuple(range(44, 70)) + (212, 214))
+
+
 def free(f):
     """Can fighter `f` (a state's fighter dict) act: moving about, not
     frozen?"""
@@ -98,7 +103,11 @@ WORDS = ("in_their_range", "out_of_their_range", "in_my_range",
          "offstage", "on_platform", "facing")
 # {"key": value}
 KEYS = ("distance", "state", "shield_below", "percent", "lag", "me", "not",
-        "any", "all", "after")
+        "any", "all", "after", "habit")
+# how the player met the opponent's attacks ({"habit": [HOW, SHARE]}):
+# crouching, in the shield, standing, in the air, or not hit at all
+HABITS = ("crouch", "shield", "stand", "air", "away")
+HABIT_OF, HABIT_LEAST = 6, 3    # of the last 6 attacks, once there are 3
 RANGES = {"in_their_range": ("their", True),
           "out_of_their_range": ("their", False),
           "in_my_range": ("my", True), "out_of_my_range": ("my", False)}
@@ -132,6 +141,11 @@ def problems(c, where="condition", states=None):
         if not isinstance(v, str) or (states is not None and
                                       v not in states):
             out.append("%s: a state name" % w)
+    elif k == "habit":
+        if not (isinstance(v, list) and len(v) == 2 and v[0] in HABITS and
+                isinstance(v[1], (int, float)) and 0 < v[1] <= 1):
+            out.append("%s: [one of %s, a share above 0 to 1]" % (
+                w, ", ".join(HABITS)))
     elif k in ("shield_below", "lag", "after"):
         if not isinstance(v, (int, float)) or v < 0:
             out.append("%s: a number from 0" % w)
@@ -176,13 +190,15 @@ class View:
     `char` subj's character id (the drill format's state names)."""
 
     def __init__(self, subj, prev=None, other=None, half=85.0, after=0,
-                 ranges=None, lag=None, char=None, me_view=None):
+                 ranges=None, lag=None, char=None, me_view=None,
+                 habits=()):
         self.subj, self.prev, self.other = subj, prev or subj, other
         self.half, self.after = half, after
         self.ranges = ranges or {}
         self.lag = lag
         self.char = char
         self.me_view = me_view       # {"me": C} is read on this
+        self.habits = habits         # how the player met its attacks
 
 
 def _toward(subj, other):
@@ -271,6 +287,10 @@ def holds(c, view):
         return view.after >= v
     if k == "me":
         return holds(v, view.me_view) if view.me_view is not None else False
+    if k == "habit":
+        last = list(view.habits)[-HABIT_OF:]
+        return len(last) >= HABIT_LEAST and \
+            last.count(v[0]) >= v[1] * len(last)
     if s is None:
         return False
     if k == "distance":
@@ -385,6 +405,8 @@ class Sense:
         self.ms = 0.0
         self.searches = 0
         self.their_pad = NONE
+        self.habits = []          # how the player met each of its attacks
+        self.swinging = False     # an attack of its own not yet met
 
     # -- each frame -----------------------------------------------------------
 
@@ -396,7 +418,36 @@ class Sense:
         self.hist.append((self.frame, p[self.port], p[self.target]))
         if their is not None:
             self.their_pad = tuple(their)
+        self._met()
         self._collect()
+
+    def _met(self):
+        """How the player met the opponent's attack, noted once it hits,
+        meets the shield or grabs, or is over without: by what they were
+        doing the frame before."""
+        if len(self.hist) < 2:
+            return
+        (_, was, before), (_, me, them) = self.hist[-2], self.hist[-1]
+        if None in (was, before, me, them):
+            self.swinging = False
+            return
+        if me["state"] in ATTACKING and was["state"] not in ATTACKING:
+            self.swinging = True
+        if not self.swinging:
+            return
+        if them["percent"] > before["percent"] or \
+                them["state"] in CAPTURED or them["state"] == GUARD_STUN:
+            st = before["state"]
+            how = "crouch" if st in SQUATS[:2] else \
+                "shield" if st in SHIELDING else \
+                "air" if before["air"] else "stand"
+        elif free(me):
+            how = "away"
+        else:
+            return
+        self.swinging = False
+        self.habits.append(how)
+        del self.habits[:-HABIT_OF]
 
     def ask(self, plan=None, force=False):
         """Search what is wanted and due (each `cache` frames; `force`: now),
@@ -513,11 +564,11 @@ class Sense:
         _, me_before, _ = self.hist[max(0, len(self.hist) - 2)]
         ranges_now = {k: self.at(k, now) for k in ("their", "my")}
         mine = View(me, me_before, self.hist[-1][2], self.half, after,
-                    ranges_now, None, None)
+                    ranges_now, None, None, habits=self.habits)
         theirs = View(them, before, me, self.half, after,
                       {k: self.at(k, frame) for k in ("their", "my")},
                       self.lag_at(now) if committed(them) else None,
-                      self.char, mine)
+                      self.char, mine, habits=self.habits)
         mine.me_view = mine
         return theirs
 
