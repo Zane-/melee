@@ -47,10 +47,14 @@ def main():
                                        f["buttons"][:, i] & 1 > 0) and
                         np.array_equal(p.on_ground,
                                        f["bits"][:, i] & pack.GROUND > 0))
+    # Slippi before 2.0 did not write whether a fighter is in the air, nor
+    # its jumps left: those replays cannot be used, and are no fault
+    old = sum(r.get("slippi_version", [2])[0] < 2 for r in rows.values())
     ok = not lost and not bad and len(m) == sum(r["frames"] for r in games) \
-        and len(games) >= 0.9 * len(want)
-    print("%s: %d of %d files, %d games, %d frames, %d mismatches: %s" % (
-        batch, len(want) - len(lost), len(want), len(games), len(m), bad,
+        and len(games) >= 0.9 * (len(want) - old)
+    print("%s: %d of %d files, %d too old (before Slippi 2.0), "
+          "%d games, %d frames, %d mismatches: %s" % (
+        batch, len(want) - len(lost), len(want), old, len(games), len(m), bad,
         "OK" if ok else "BAD"))
     sys.exit(not ok)
 

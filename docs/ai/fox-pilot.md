@@ -37,7 +37,9 @@ one; a distance is mostly told alone, through the attacks in it.
 55,846 files, 45,852 of them different. Split by the replay's MD5: 5% test,
 5% validation, 90% training. All replays sampled (600) are Slippi 2.0.1:
 older than slippi-ai's own minimum (2.1.0) by one field, whether a fighter
-is invulnerable. The pilot is never told it, in training or in play.
+is invulnerable. The pilot is never told it, in training or in play. Some
+batches hold Slippi 1.7.1 replays too (3,017 of batch_03's 9,000): they do
+not say who is in the air or how many jumps are left, and are left out.
 
 ## Playing it
 
