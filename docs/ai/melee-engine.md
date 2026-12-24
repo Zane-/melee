@@ -134,7 +134,8 @@ frames run as a lookahead's do (undrawn, unheard, never ending the scene).
 line played for real does exactly the damage it was scored with (Falcon, 30 units from a
 standing Fox: short hop nair, forward smash, 27%); with a shielding player's inputs given,
 the attacks meet the shield; grab then throws are searched (a late move with a reduced
-budget, as 4Stockfish's); about 14,000 simulated frames a second on the unoptimised build.
+budget, as 4Stockfish's); about 14,000 simulated frames a second on the unoptimised build
+(the native build has been `-O2` since 2026-11-15; the timings of this section are older).
 
 Found on the way: a pure halving budget never reached a grab ranked sixth (it scores
 nothing until its throw); every one of the best twelve now gets a reduced share first, and
@@ -223,7 +224,7 @@ Dolphin slash, Shield Breaker, a grab). Several model processes share the GPU
 (`XLA_PYTHON_CLIENT_PREALLOCATE=false`; a third did not fit otherwise).
 
 Not yet: the blend live (its searches in the shadow: `LiveMind` does it for the engine
-alone); the drills on it; an optimised shadow build; a transposition table and the history
+alone); the drills on it; a transposition table and the history
 heuristic; several sampled futures of the player (determinized search across shadows);
 reinforcement learning (E6); adaptation (E7).
 
@@ -744,7 +745,7 @@ character (`recover.TOOLS`); what a route comes to is the game's.
 Not yet: the other drills on the engine (E5: wavedash back, shine out of shield, then the
 rest, each with its contract); the slippi-ai body and model of the player in the drills;
 several futures of the player (a jump-in that lands whether they stop or go on); faster
-searches (an optimised build, fewer rollback pages scanned); TT and history; E6, E7.
+searches; TT and history; E6, E7.
 
 ## Answers ready before the player chooses: the tech chase (2026-11-24)
 
@@ -780,9 +781,8 @@ small enough to search whole before the player chooses (`tools/melee_engine/chas
    press then; "late": only if they do nothing in time.
 
 `table` is that tree as a table: each stance, and under it the answer to each option.
-`choose` takes a stance by what it is worth against this player (sure 1, late 0.3,
-weighed by how often they chose each option before, one more for each so that nothing is
-ruled out; a softmax: the best most often, never one only). When the option is seen its
+`choose` takes a stance (since 2026-12-24 by solving the table as a game: "The player's
+replies" below; before, the best on average with a late cover worth 0.3, by a softmax). When the option is seen its
 answer is played from that frame: the reaction is the reaction time, with nothing left to
 think about. The opponent's step is `chase` (`behave.Chase`); what the player chose is
 kept in its memory from try to try.
@@ -796,6 +796,37 @@ then standing, all four. Sheik reacting in 30 has no stance that covers all four
 no stance covers an option by reacting (the tech in place), its read is in the table, and
 loses to the other three: chosen 40 times of 40 against a player who has teched in place
 eight times, never against one who has shown nothing.
+
+### The player's replies: a matrix game (2026-12-24)
+
+The owner: "we definitely want to look into like the search tree". Where an answer is
+not sure the player can act before it lands, and what they then do is a further level:
+
+- **The replies** (`tree=N free=F` on the engine's timing scan, `src/host/engine.c`):
+  nothing, shield, spot dodge, roll in, roll away, jump in, jump away, down B, jab, grab,
+  each from the player's first free frame. The opponent's answers are played against
+  each in the game: caught 1, neither 0, hit first -0.5.
+- **The mix.** Neither sees the other's choice in time, so the outcomes are a matrix
+  game, solved by regret matching (`src/host/nash.c`; `engine solve ROWS COLS U...`
+  solves any): how often to give each answer, and `chance`, what that is worth whatever
+  the player does. Only the answers and replies that matter are searched: it starts from
+  a few and adds the best answer to the mix so far until none is better (a double
+  oracle).
+- **Late replies** (`slack=W,W,...`): how likely a reply is to begin 0, 1, 2, ... frames
+  after it could. Without it the tree assumes a frame-perfect player and calls answers
+  that catch people worthless. The weights in `chase.TREE` are a guess, not measured.
+- **The stances** against the player's options are a game of the same kind (`choose`): a
+  mix, so that no option is safe against it.
+- **Habits** (`prior`): the opponent plays as if the player repeats themselves with a
+  probability that grows with what it has seen (`TRUST` at most), and as if they know its
+  mix otherwise. A habit is read; a player who changes finds little left open.
+
+The game's own code is untouched. A search without `tree=` answers as it did before.
+`chases.py --forget` keeps no memory: its lowest row is what a player who knows the
+opponent would do. `--late N` or `--late 0-3` is how late the stand-in replies.
+
+`tests/engine/chase.py` checks the solver on games with known mixes, and plays the tree's
+answers against its replies frame by frame in the game: each comes to what the tree said.
 
 ### When it is made
 
@@ -952,9 +983,7 @@ card).
 Not yet: thinking without forking the game a person plays at all (a copy kept in step
 by the game's inputs, the shadow games above: the fork is still 2 ms of the game's own
 thread on the graphics card, and 5 to 9 drawn in software); frame times on the owner's
-own display (measured here off screen); what the player does on
-their first free frame as a further level (a spot dodge, a shine, a roll: what a late
-cover is worth is one number, 0.3, for all of them); the chase going on after a regrab
+own display (measured here off screen); the chase going on after a regrab
 (a `loop` throws again; the drill's script stops there); several falls tabled at once (a
 direction held through the throw is seen only once it has changed the fall); techs on
 platforms and walls, knockdowns by a hit (the options are worked out for any fall in

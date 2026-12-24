@@ -161,8 +161,8 @@ def tree_against_game(n, tab, cells=4):
 def play_out(n, raws, wait, option, name, late=0):
     """The opponent's `raws` from the throw's first frame (the first `wait`
     its stance, the throw's damage in them) against the player's `option`
-    and then, `late` frames after it could, the reply `name`: 1 caught, -0.5 hit first, 0 neither within
-    the frames the tree follows."""
+    and then, `late` frames after it could, the reply `name`: 1 caught,
+    -0.5 hit first, 0 neither within the frames the tree follows."""
     to_throw(n)
     their = [raw for k, raw in option["their"] for _ in range(k)]
     st = n.state()
