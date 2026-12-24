@@ -100,13 +100,18 @@ GETUPS = (186, 187, 188, 189, 194, 195, 196, 197)
 SURE, LATE = 1.0, 0.3         # what a cover is worth (LATE: one whose
 #                               player's replies were not searched)
 # the player's replies to an answer that is not sure (engine.c, `tree=`):
-# this many answers played against them, of the first `wide` that would
-# land on a player who does nothing
-TREE = dict(tree=3, wide=10)
+# at most this many answers in the game, and while a person plays this long
+# (ms) for one
+TREE = dict(tree=6)
+TREE_MS = 150
+HOPE, ROUNDS = 0.6, 3         # `refine`
 # how far what the player did before is trusted: at most `TRUST`, half of
 # it once `TRUST_AT` options have been seen; each new one makes those
 # before it count `FADE` as much
-TRUST, TRUST_AT, FADE = 0.7, 3.0, 0.85
+TRUST, TRUST_AT, FADE = 0.75, 2.0, 0.85
+# and with nothing known, played this much as if every option were as likely
+# (of two mixes as good at worst, the one that catches more)
+EVEN = 0.1
 # the timing scan of an answer (engine.c): every frame of the hold a
 # branch, pressed only within `near` of them, stopped once `enough` lines
 # connect
@@ -422,18 +427,17 @@ def stances(start, see, side, prefix=(), gap=None):
 
 
 def cover(game, cpu, player, pads, option, moves=MOVES, holds=HOLDS,
-          after=AFTER, scan=None):
+          after=AFTER, scan=None, replies=False, ms=None):
     """The opponent's answer to `option` having played `pads` first (its
     stance until it has seen the option: as many frames as that takes):
     the engine's timing scan from there (a hold, then one of `moves`), the
     player doing the option and then nothing. dict(kind: "sure" (it
     connects before they can act again), "late" (after) or None, at (the
     frame it connects, from the start), contact ("grab" or "hit"), line,
-    pads (from the frame after `pads`), value, ms; and of a late one whose
-    player's replies were searched: chance (how often it catches them at
-    worst, its answers mixed), mix [(share, line, pads)], replies (their
-    best mix)). A missed tech's getup is a stage of its own: no replies
-    are searched there."""
+    pads (from the frame after `pads`), value, ms). With `replies`, of a
+    late one the player's replies are searched too (`ms` milliseconds at
+    most): chance (how often it catches them at worst, its answers mixed),
+    mix [(share, line, pads)], replies (their best mix)."""
     if pads:
         preroll(game, pads)
     # (no further than a little past the frame they are free: a cover
@@ -442,8 +446,10 @@ def cover(game, cpu, player, pads, option, moves=MOVES, holds=HOLDS,
                                       option["free"] + LATE_ROOM))
     # (fresh: the throw the stance begins in is no contact of the answer's)
     kw = dict(scan or SEARCH)
-    if scan is None and option["name"] not in ("none", "stay"):
+    if replies:
         kw.update(TREE, free=option["free"])
+        if ms:
+            kw["ms"] = ms
     r = searched(game, cpu, player, option["their"], horizon,
                  then=moves, hold=holds, stop=1, hit=10, held=50, fresh=1,
                  **kw)
@@ -464,12 +470,12 @@ def cover(game, cpu, player, pads, option, moves=MOVES, holds=HOLDS,
     return out
 
 
-def worth(c):
+def worth(c, late=LATE):
     """What a cover is worth to a stance: `SURE`, the `chance` of a late
-    one (`LATE` where the replies to it were not searched) or nothing."""
+    one (`late` where the replies to it were not searched) or nothing."""
     if not c or c["kind"] is None:
         return 0.0
-    return SURE if c["kind"] == "sure" else c.get("chance", LATE)
+    return SURE if c["kind"] == "sure" else c.get("chance", late)
 
 
 def answer(c, rng):
@@ -479,6 +485,46 @@ def answer(c, rng):
         return c["line"], c["pads"]
     _, line, pads = rng.choices(mix, weights=[m[0] for m in mix])[0]
     return line, pads
+
+
+def refine(n, tab, games, cpu, player, moves, holds, prior=None,
+           until=None):
+    """The player's replies searched where it matters: the table's late
+    covers that a mix of its stances would lean on if they were as good as
+    `HOPE`, side by side in `games`, then again with what they came to,
+    `ROUNDS` times at most or until `until`. (Most never matter: a stance
+    that another beats, an option another covers surely.) What a missed
+    tech or lying there leaves is a stage of its own (`getup_options`):
+    not searched here. How many were."""
+    from melee_engine.recover import Team
+    team = Team(n, 0, games)
+    by = {o["name"]: o for o in tab["options"]}
+    done = 0
+    for _ in range(ROUNDS):
+        if until is not None and time.time() >= until:
+            break
+        _, shares = mixture(n, tab, prior, late=HOPE)
+        cells = [(s, by[name], c) for s, share in zip(tab["stances"], shares)
+                 if share > 0.05 for name, c in s["covers"].items()
+                 if c["kind"] == "late" and "chance" not in c and
+                 name not in ("none", "stay")]
+        if not cells:
+            break
+
+        def one(game, cell):
+            s, o, _ = cell
+            ms = None if until is None else \
+                max(10.0, min(TREE_MS, (until - time.time()) * 1000.0))
+            return cover(game, cpu, player, s["pads"], o, moves, holds,
+                         replies=True, ms=ms)
+        for (_, _, c), got in zip(cells, team.map(one, cells, until)):
+            if got is not None and "chance" in got:
+                done += 1
+                for k in ("chance", "mix", "replies"):
+                    c[k] = got[k]
+            elif got is not None:
+                c["chance"] = LATE    # (its time was up)
+    return done
 
 
 def lead_pads(prefix, start):
@@ -698,12 +744,17 @@ def table(n, cpu, player, react, moves=MOVES, holds=HOLDS, workers=16,
                                      pads=list(r[j]["pads"][see - lead:]))
             out.append(dict(name="read " + o["name"], pads=read_pads(j),
                             read=o["name"], covers=covers))
+        refined = 0
+        if out and not box["stop"]:
+            refined = refine(n, dict(options=options, stances=out), games,
+                             cpu, player, moves, holds, prior, until)
+        times["replies"] = (time.time() - t0) * 1000.0
     finally:
         for g in games:
             g.close()
     return dict(sit, see=see, react=react, start=start, stances=out,
                 ms=box["ms"], wall=(time.time() - t0) * 1000.0,
-                searches=box["count"], partial=box["late"],
+                searches=box["count"] + refined, partial=box["late"],
                 stopped=box["stop"], times=times)
 
 
@@ -721,25 +772,27 @@ def noted(seen, name):
     seen[name] = seen.get(name, 0) + 1
 
 
-def mixture(n, tab, prior=None, fit=None):
+def mixture(n, tab, prior=None, fit=None, late=LATE):
     """How often to take each of the table's stances (`fit`: of these):
     (value, shares). The game of stances against options, solved in `n`
     (`search.solve`; nothing played): with nothing known of the player, the
     mix that catches the most whatever they choose. With `prior`, `lean` of
     it is played as if they choose as they did, the rest as if they know
     the mix (a restricted Nash response): a habit is punished, and the mix
-    still holds against a player who drops it."""
-    prior = prior or {}
+    still holds against a player who drops it. `late`: what a late cover
+    is taken to be worth whose replies were not searched."""
+    prior = dict(prior or {})
     fit = tab["stances"] if fit is None else fit
     names = [o["name"] for o in tab["options"]]
-    u = [[worth(s["covers"].get(x)) for x in names] for s in fit]
-    total = sum(prior.get(x, 0) for x in names)
-    if total > 0:
-        by = lean({x: prior.get(x, 0) for x in names})
-        for r in u:
-            habit = sum(prior.get(x, 0) / total * v
-                        for x, v in zip(names, r))
-            r[:] = [by * habit + (1.0 - by) * v for v in r]
+    u = [[worth(s["covers"].get(x), late) for x in names] for s in fit]
+    seen = {x: prior.get(x, 0) for x in names}
+    total, by = sum(seen.values()), lean(seen)
+    even = EVEN * (1.0 - by)
+    for r in u:
+        habit = sum(seen[x] * v for x, v in zip(names, r)) / total \
+            if total > 0 else 0.0
+        mean = sum(r) / len(r)
+        r[:] = [by * habit + even * mean + (1.0 - by - even) * v for v in r]
     value, shares, _ = solve(n, u)
     return value, shares
 
