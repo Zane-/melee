@@ -56,6 +56,7 @@ import characters  # noqa: E402
 import coach  # noqa: E402
 import courses  # noqa: E402
 import online  # noqa: E402
+import opening  # noqa: E402
 import opponents  # noqa: E402
 import fonts  # noqa: E402
 import icons  # noqa: E402
@@ -340,6 +341,7 @@ class Client:
         self.start_held = 0
         self.frames = 0
         self.drill_now = None         # the drill being played
+        self.part_asked = None        # open_at: the part to begin at
         self.tutorial_now = None      # tests: the tutorial's card shown
         self.example_now = None       # tests: the tutorial's example now
         self.track = None             # its try, frame by frame (coach)
@@ -524,6 +526,61 @@ class Client:
                                             self.focus))
         self.w.ui("class %s focus 1" % self.focus)
         self.say(self.about(self.focus))
+
+    def open_at(self, place):
+        """Go straight to `place` (opening.Place), as that character. B
+        goes back from there as if it had been reached through the menus.
+        A drill returns once the player has left it."""
+        at, c = characters.find(self.roster, place.character)
+        self.at, self.roster[at] = at, c    # (Zelda is Sheik's other)
+        page = place.page
+        if page == "main":
+            self.show_main()
+        elif page == "characters":
+            self.focus, self.mode = "train", "train"
+            self.show_characters()
+        elif page in ("versus", "modes"):
+            self.focus = self.mode = "versus"
+            self.show_versus_menu()
+            if page == "modes":
+                self.versus_kind = "local"
+                self.show_modes()
+        elif page in ("settings", "controls", "sound", "display"):
+            self.focus = "settings"
+            self.sfocus = "scontrols" if page == "settings" else "s" + page
+            self.show_settings()
+            if page == "controls":
+                self.show_controls()
+            elif page != "settings":
+                self.show_sub(self.sfocus)
+        else:
+            self.focus = "train"
+            self.dress()
+            if courses.load(c["id"]) is None:       # (only the Lab)
+                self.lab(c, "chars")
+                return
+            self.show_hub()
+            if page == "lab":
+                self.hub_at = "lab"
+                self.lab(c, "hub")
+            elif page == "drill":
+                self.open_drill(place)
+            elif page != "course":
+                self.part = courses.PARTS.index(page.title())
+                self.hub_at = "p%d" % self.part
+                self.open_cat(None)
+                self.show_list()
+
+    def open_drill(self, place):
+        """open_at's drill, its row in focus in the list behind it."""
+        d = self.course["by_id"][place.drill]
+        self.part = courses.PARTS.index(d["part"])
+        self.hub_at = "p%d" % self.part
+        self.open_cat(d.get("sub") or None)
+        self.focus_row(self.drills().index(d))
+        self.show_list()
+        self.part_asked = place.part
+        self.drill(d)
 
     def show_characters(self):
         if self.mode == "versus" and \
@@ -3315,8 +3372,11 @@ class Client:
             # a drill in the drill format: the part the player was on, and
             # its tutorial before the first try
             prog = self.progress.drill(d["id"])
-            drill.set_part(prog.get("part", 0))
-            if not prog.get("tutorial"):
+            asked, self.part_asked = self.part_asked, None
+            drill.set_part(prog.get("part", 0) if asked is None else asked)
+            # (a part asked for by name starts at once: D-pad up has the
+            # tutorial)
+            if not prog.get("tutorial") and asked is None:
                 try:
                     self.tutorial(drill, session, intro=True)
                 except Abandon as a:
@@ -5017,7 +5077,27 @@ def main():
                     help="on a virtual display (a test of this file)")
     ap.add_argument("--frames", type=int, default=0)
     ap.add_argument("--vsync", action="store_true")
+    ap.add_argument("--open", metavar="PLACE",
+                    help="open straight at a page or a drill, by its name "
+                         "or id (--places says which there are)")
+    ap.add_argument("--part", help="with --open: the drill's part, its "
+                    "number from 1 or words of its name; it starts at "
+                    "once, without the tutorial")
+    ap.add_argument("--as", dest="who", default="fox", metavar="CHARACTER",
+                    help="with --open: who you play (Fox)")
+    ap.add_argument("--places", action="store_true",
+                    help="say what --open can open, and stop")
     args = ap.parse_args()
+    if args.part is not None and args.open is None:
+        ap.error("--part goes with --open")
+    try:
+        if args.places:
+            print("\n".join(opening.places(args.who)))
+            return 0
+        place = opening.find(args.open, args.part, args.who) \
+            if args.open is not None else None
+    except opening.NotFound as e:
+        ap.error(str(e))
     w = None
     if args.timing:
         import os
@@ -5042,6 +5122,8 @@ def main():
         w.step(30)
         began = time.time()
         client = Client(w, source=args.input)
+        if place is not None:
+            client.open_at(place)
         client.run(args.frames)
         print("%d frames in %.1f s" % (client.frames, time.time() - began))
     except KeyboardInterrupt:
