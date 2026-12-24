@@ -1602,10 +1602,12 @@ class Chase(Punish):
     state"). Begun with the player in its grab (`chain_grab` with `chase`
     leaves them there), it makes the throw itself (`throw`): the table is
     asked for as the grab connects, in copies of the game, the throw
-    played ahead; it holds the grab until the table is back (`HOLD` frames
-    at most: a held player mashes out) and then throws, its answers ready
-    before the throw begins. Then one of the table's stances is taken (how
-    to wait: where to stand, or a read where reacting cannot cover an
+    played ahead; it holds the grab until the table's stances and their
+    answers are back (`HOLD` frames at most: a held player mashes out) and
+    then throws. What the player can reply to the answers that are not
+    sure is searched on through the throw (`chase.refine`), and the whole
+    table replaces the first when it comes. Then one of the table's
+    stances is taken (how to wait: where to stand, or a read where reacting cannot cover an
     option), weighed by what this player has chosen before; and when the
     option is seen, its answer is played from that frame on: the reaction
     is the reaction time, with no search after it. A missed tech is a
@@ -1726,6 +1728,7 @@ class Chase(Punish):
                      shown=None, answer=None, cover=None, seen_at=None,
                      played=[], prefix=prefix, throw=throw, thrown_at=None,
                      held=0, early=early, whole=False, first=None,
+                     ready=None, since=[],
                      patience=self.rng.randint(*self.PATIENCE))
         think.submit(stage["tag"], fn, self.kind)
         self.stages.append(stage)
@@ -1743,8 +1746,9 @@ class Chase(Punish):
 
     def _table_back(self, g, tab=None):
         """The stage's table, back: kept, and a stance chosen (`tab`: its
-        standing row alone, come first: the whole table replaces it when
-        it comes, unless an answer is already being played). False: there
+        standing row alone, or its stances before the replies to them,
+        come first: the whole table replaces them when it comes, unless
+        an answer is already being played). False: there
         is none (nothing to chase, or it failed)."""
         from melee_engine import chase as CH
         think = self.ctx.think
@@ -1755,9 +1759,13 @@ class Chase(Punish):
             if tab is None or not tab["stances"]:
                 return g["tab"] is not None
             g["back"] = self.frame - g["asked"]
+        if (whole or tab is g["early"].get("rows")) and g["ready"] is None:
+            # (enough to throw and to choose how to wait)
+            g["ready"] = self.frame - g["asked"]
             if think.lead_for(self.kind):
                 was = getattr(think, "chase_frames", 16.0)
-                think.chase_frames = max(4.0, 0.5 * was + 0.5 * g["back"])
+                think.chase_frames = max(4.0, 0.5 * was + 0.5 * g["ready"])
+        if whole:
             if g["answer"] is not None:
                 return True       # (too late to change how it waits)
         if g["first"] is None:
@@ -1766,11 +1774,9 @@ class Chase(Punish):
         prior = self.ctx.memory.get("chase", {}).get(tab["kind"], {})
         played = g["played"]
         if g["throw"] is not None:
-            # (of the table's frames: the throw, then standing since)
-            k = self._k(g)
-            at = tab["throw_at"]
-            played = [] if k is None else \
-                list(tab["lead"]) + [NONE] * (k - at)
+            # (of the table's frames: the throw, then what it did since)
+            played = [] if self._k(g) is None else \
+                list(tab["lead"]) + g["since"]
         stance = CH.choose(think.n, tab, played, dict(prior), self.rng)
         if stance is None:
             return g["stance"] is not None
@@ -1780,7 +1786,9 @@ class Chase(Punish):
                              tab["kind"], g["stance"]["name"],
                              g["stance"]["worth"], tab["searches"],
                              tab["wall"],
-                             ", its standing row" if not whole else
+                             ", its standing row"
+                             if tab is g["early"].get("tab") else
+                             ", before the replies" if not whole else
                              ", not all" if tab["partial"] else "")))
         return True
 
@@ -1809,17 +1817,21 @@ class Chase(Punish):
         if not g["whole"] and think.ready(g["tag"]):
             if not self._table_back(g):
                 return None
+        elif not g["whole"] and g["ready"] is None and \
+                g["early"].get("rows") is not None:
+            if g["answer"] is None:
+                self._table_back(g, g["early"]["rows"])
         elif g["tab"] is None and g["early"].get("tab") is not None:
             self._table_back(g, g["early"]["tab"])
         if g["throw"] is not None and g["thrown_at"] is None:
             # its own grab: held until the table is back, then the throw
             if them["state"] in S.THROWN:
                 g["thrown_at"] = self.frame
-                if g["whole"] and g["back"] is not None:
+                if g["ready"] is not None:
                     self.log.append((self.frame, "thrown, its table back "
                                      "%d frames before" % (
                                          self.frame - g["asked"] -
-                                         g["back"])))
+                                         g["ready"])))
             elif them["state"] not in S.CAPTURED:
                 return None           # they got out of the grab
             else:
@@ -1827,7 +1839,8 @@ class Chase(Punish):
                 me = st["p"][self.ctx.port]
                 # (pressed once the grab has settled: a stick held from
                 # before that is no throw)
-                if (g["whole"] or g["held"] > self.HOLD) and \
+                if (g["whole"] or g["ready"] is not None or
+                        g["held"] > self.HOLD) and \
                         me["state"] == S.CATCH_WAIT:
                     return g["throw"]
                 return NONE
@@ -1836,6 +1849,7 @@ class Chase(Punish):
             # thrown, the table not back yet: it stands
             if self.frame - g["asked"] > self.LATEST:
                 return None
+            g["since"].append(NONE)
             return NONE
         if g["tab"] is None:
             if k > self.LATEST:
@@ -1902,6 +1916,7 @@ class Chase(Punish):
                 pads = g["stance"]["pads"]
                 raw = pads[k] if k < len(pads) else NONE
         raw = tuple(raw)
+        g["since"].append(raw)
         for x in self.stages:
             if x["tab"] is None or x is g:
                 x["played"].append(raw)

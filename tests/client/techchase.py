@@ -14,7 +14,8 @@ its lessons, then the first part's card. A stand-in plays:
    of the game): a tech away and a jump on the first free frame. It asks
    for its table of answers as its grab connects and holds the grab for
    it: its answers are there before the tech can be seen (the standing
-   row first; with --gpu, the whole table before it throws), with
+   row first; with --gpu, how it may wait and its answers before it
+   throws, the player's replies to them before it can act), with
    nothing wrong in its thinking; caught or not is the game's to say. How
    many frames came late while it thought, and otherwise, is printed;
 3. at that pace, no tech and nothing after it: a missed tech;
@@ -158,6 +159,7 @@ class Player:
                 shift = g["thrown_at"] - g["asked"] - tab["throw_at"]
             out.append(dict(
                 back=g["back"], first=g["first"], whole=g["whole"],
+                ready=g["ready"],
                 kind=tab and tab["kind"], held=g["held"],
                 thrown=g["thrown_at"] is not None and
                 g["thrown_at"] - g["asked"],
@@ -379,11 +381,12 @@ def main():
               len(first) == len(PACED) and all(
                   g["first"] is not None and g["first"] < g["see"]
                   for _, g in first),
-              "; ".join("%s: answers after %s frames, the whole table "
-                        "after %s (the grab held %s, thrown on %s, it can "
+              "; ".join("%s: answers after %s frames, every way to "
+                        "wait after %s, the whole table after %s "
+                        "(the grab held %s, thrown on %s, it can "
                         "act on %s, sees the tech on %s; %s searches in "
                         "%.0f ms%s)" % (
-                            k, g["first"], g["back"], g["held"],
+                            k, g["first"], g["ready"], g["back"], g["held"],
                             g["thrown"], g["free"], g["see"],
                             g["searches"], g["wall"] or 0,
                             ", not all" if g["partial"] else "")
@@ -398,12 +401,18 @@ def main():
                           v[-1] * 1000), flush=True)
         if args.gpu:
             # (drawn by the graphics card, as a person's game is: the
-            # whole table while it still holds its grab)
-            check("drawn by the graphics card, the whole table is back "
-                  "before it throws: within the frames it holds its grab",
+            # ways to wait and their answers while it still holds its
+            # grab, the replies to them searched on through the throw)
+            check("drawn by the graphics card, its ways to wait and their "
+                  "answers are back before it throws: within the frames it "
+                  "holds its grab",
                   len(first) == len(PACED) and all(
-                      g["back"] is not None and g["thrown"] is not False
-                      and g["back"] <= g["thrown"] for _, g in first), "")
+                      g["ready"] is not None and g["thrown"] is not False
+                      and g["ready"] <= g["thrown"] for _, g in first), "")
+            check("and the whole table before it can act",
+                  len(first) == len(PACED) and all(
+                      g["back"] is not None and g["free"] and
+                      g["back"] <= g["free"] for _, g in first), "")
         think = getattr(c.session, "thinker", None)
         errors = list(getattr(think, "errors", []) or [])
         check("nothing wrong in its thinking", not errors,

@@ -601,8 +601,10 @@ def table(n, cpu, player, react, moves=MOVES, holds=HOLDS, workers=16,
     a dict that is given the table of the standing row alone ("tab") as
     soon as that row is done: the answers it must have, there while the
     rest is still searched (a table made beside a game a person plays
-    comes when it comes). `prior`: how often this player chose each
-    option before ({name: times}): a read is searched only where that
+    comes when it comes), and then every stance with its answers before
+    the player's replies to the late ones are searched ("rows": enough to
+    choose how to wait; what is sure in it stays so). `prior`:
+    how often this player chose each option before ({name: times}): a read is searched only where that
     could make it a way to wait (`EAGER`, `OPEN`; `every`: all of
     them). `start`: the first frame a stance may differ
     from standing on (the frame the table is expected back by, while a
@@ -797,6 +799,16 @@ def table(n, cpu, player, react, moves=MOVES, holds=HOLDS, workers=16,
             out.append(dict(name="read " + o["name"], pads=read_pads(j),
                             read=o["name"], covers=covers))
         refined = 0
+        if early is not None and out:
+            # (copies of the covers: `refine` writes in its own)
+            early["rows"] = dict(
+                sit, see=see, react=react, start=start, ms=box["ms"],
+                wall=(time.time() - t0) * 1000.0, searches=box["count"],
+                partial=box["late"], lost=len(dead), stopped=box["stop"],
+                times=dict(times),
+                stances=[dict(s, covers={x: dict(c) for x, c
+                                         in s["covers"].items()})
+                         for s in out])
         if out and not box["stop"]:
             refined = refine(n, dict(options=options, stances=out), games,
                              cpu, player, moves, holds, prior, until, dead)

@@ -836,6 +836,10 @@ knows the opponent gets, and all 360:
 | Sheik, remembering | 18 / 352 | 18 / 341 |
 | Captain Falcon, remembering | 18 / 350 | 18 / 349 |
 
+The replies take longer than the grab can be held, so the table comes in two: every way
+to wait with its answers before the throw, then, searched on while the throw plays, what
+the player can reply to those that are not sure (`early`'s "rows"; `Chase._table_back`).
+
 Captain Falcon has no way to wait that covers a tech in place by reacting in 24 frames, so
 he guesses: fewer catches in all, and no option that always escapes.
 
