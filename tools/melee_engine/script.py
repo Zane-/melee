@@ -203,6 +203,9 @@ class Opponent:
         for k, v in memory.items():
             if k not in ("families", "tried"):
                 self.ctx.memory[k] = copy.deepcopy(v)
+        # how the player met its attacks (a list kept by both: sense notes
+        # it, the drill hands it on)
+        self.sense.habits = self.ctx.memory.setdefault("habits", [])
         self.frame = -1
         self.cur = None           # the behaviour on now
         self.cur_spec = None

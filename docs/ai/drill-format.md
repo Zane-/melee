@@ -352,6 +352,20 @@ caught. Captain Falcon plays his footsies 40 units past his distance, not 24: hi
 let go of, slides 36 units, and ended in one his footsies left him next to a Fox who had
 walked on in.
 
+`universal-crouch-cancel`, three parts more (2026-12-24; the owner: "guide the user through
+learning specific things while feeling realistic (no hard-coded scripts)"). Its first four
+parts are as they were: one measured attack a scenario, and an opponent that does the same
+whether the player crouches or not. Then "Any attack": nine opponents, each choosing among
+all its ground attacks and short hop aerials one that lands and that can be crouched
+through and punished now (the contract `"taken": "crouch"`, `opponent-vocabulary.md`).
+"Should you crouch?": five opponents that attack or grab, the player's damage drawn from 0%
+to well past where the crouch holds; judged on the call (not knocked down, not grabbed, not
+hit standing), the punish shown but not counted. "It reads you": the same, an opponent that
+grabs more a player who has crouched or shielded half its last attacks (`habit`). In a
+demonstration these play the measured attack of the scenario they were made from, so their
+examples are the earlier parts'. **Not run on the game yet**: `check.py`, `check_play.py`
+and `tests/engine/crouch.py` are to pass before it counts as done.
+
 ## Where things are
 
 | | |

@@ -121,6 +121,7 @@ they found is kept by the frame it was found on and read on the frame the condit
 | `{"lag": N}` | the player can act no sooner than N frames from now (an opening). Built: the commitment seen (`react` late) and at least N frames left now, played ahead in the game with the player letting go (`sense.lag_of`) |
 | `{"me": CONDITION}` | the same, of the opponent itself, seen at once |
 | `{"not": C}`, `{"any": [...]}`, `{"all": [...]}` | combinations |
+| `{"habit": [HOW, SHARE]}` | (built 2026-12-24) the player met at least SHARE of the opponent's last 6 attacks HOW (once there are 3): `"crouch"`, `"shield"`, `"stand"`, `"air"`, or `"away"` (not hit). Noted as each attack hits, meets the shield, grabs or is over; kept from one attempt to the next, whichever opponent of a deck it was, and not from a demonstration |
 | `{"after": N}` | N frames into the behaviour (in an `if` or a `while`: since the innermost repeat began, or the script) |
 
 ## 3. Behaviours (`behave.py`)
@@ -176,6 +177,20 @@ A drill's opponent is a script: steps in order, each a behaviour or a combinator
 | `{"mix": [{"weight": W, "steps": [...]}, ...]}` | one of them, by weight (a mixup: never a pattern to learn) |
 | `{"repeat": [...], "while": C, "times": N}` | a loop (a chain grab while it lands; pressure while the shield holds) |
 | `"loop": true` | the whole script again when it ends |
+
+**A hit to be crouched through** (built 2026-12-24, for `universal-crouch-cancel`):
+`{"answer": "dsmash,dtilt,grab,usmash,jab", "within": 14, "late": 2, "taken": "crouch"}`.
+The other contracts promise an answer before the attack lands, or out of the shield. This
+one promises it after: the attack is played ahead against a player who crouches, and it is
+committed to only if it hits them once, leaves them on the floor and free before the
+opponent is, and one of `answer`, pressed on that frame or up to `late` after it, then hits
+or grabs the opponent before it can act (`behave.crouched_through`, `Commit._punished`).
+No damage limit is written down: the game says, for the character, damage and distance
+now. With it, a player holding a crouch is expected to go on holding it (`Commit._their`),
+as one holding a shield was: before, they were taken to stand up within 3 frames, and
+attacks were aimed at a standing body. An `approach` that has committed is no longer cut by
+its step's `for`. Proof: `tests/engine/crouch.py` (`--offline`: 10 of 10; **its game half
+has not been run**, nor has the cost of these searches beside a live game been measured).
 
 **Contracts.** A committing behaviour may carry one: `{"do": "approach", "moves": "...",
 "lands": "shield", "contract": {"answer": "oos_down_b", "within": 15}}`: it commits only to

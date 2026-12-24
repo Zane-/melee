@@ -228,6 +228,10 @@ class JsonDrill(Drill):
         # families, what each family came to), from one attempt to the next
         # (its approach draws another: behave.Commit, "variety")
         self.op_memory = {}
+        # how the player has met attacks (sense.HABITS): theirs, whichever
+        # opponent it was, so every opponent of a deck starts from it
+        self.habits = []
+        self.op_demo = False
 
     # ---- the drill's numbers -------------------------------------------------------
 
@@ -713,10 +717,15 @@ class JsonDrill(Drill):
             self.op_memory[old.spec.get("character")] = dict(
                 m, families=m.get("families", [])[-8:],
                 tried=m.get("tried", {}))
+            if not self.op_demo:
+                self.habits = list(m.get("habits", []))
+        self.op_demo = bool(c.is_demo)
         self.op_script = Opponent(
             thinker(c), c.s.cpu_port, c.s.person, op, seed=seed,
             half=abs(ledge[0]) if ledge and abs(ledge[0]) > 1 else 85.0,
-            char=c.fd.id, memory=self.op_memory.get(op.get("character")),
+            char=c.fd.id,
+            memory=dict(self.op_memory.get(op.get("character"), {}),
+                        habits=[] if c.is_demo else self.habits),
             # (a demonstration's opponent keeps its own: the example was
             # written against it)
             react=None if c.is_demo else self.react)
