@@ -266,7 +266,14 @@ it.**
 tools/aurora32/build.sh && python tools/native_build.py --window   # once: RmlUi is now part of it
 python tools/melee_client/client.py [--input keyboard]             # a 1280 by 720 window
 python tools/melee_client/client.py --fullscreen                   # or F11 while it runs
+python tools/melee_client/client.py --open "crouch cancel" --part 5   # straight there, as Fox
 ```
+
+`--open` goes straight to a page or a drill by its name or id, `--part` to a part of the
+drill (its number, or words of its name), without the tutorial; `--as` is who you play (Fox
+unless said); `--places` prints everything that can be opened. B and the pause menu lead
+back as if it had been reached through the menus (`tools/melee_client/opening.py`,
+`Client.open_at`; `python -u tests/client/opening.py`, `--offline` without the game).
 
 The native build's own interface, in the look of the design canvas (the owner's decisions
 on it are in the project memory `ui-mockups-canvas`): a main menu, a character select and

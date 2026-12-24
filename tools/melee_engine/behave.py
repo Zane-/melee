@@ -428,7 +428,8 @@ PLATFORMS = {
 class Tech(Behaviour):
     """Knocked off its feet, it techs the floor (`option`: "in_place",
     "toward" the player, "away", or "none": it misses the tech, lies there
-    `wait` frames ([LO, HI], drawn) and gets up by `getup`: "stand",
+    `wait` frames ([LO, HI], drawn; with `near` D, from when it sees the
+    player within D units of it) and gets up by `getup`: "stand",
     "toward", "away" or "attack"; either may be "mix": drawn when it is
     hit). A body, not a search: L or R is pressed once, when its flight
     would meet the floor within REACH frames (its height, its fall speed
@@ -445,6 +446,8 @@ class Tech(Behaviour):
     OPTIONS = ("in_place", "toward", "away", "none", "mix")
     GETUPS = ("stand", "toward", "away", "attack", "mix")
     REACH = 12          # frames ahead the floor is looked for
+    ALONE = 90          # frames it lies there for a player who stays away (the
+                        # game stands it up by itself before long)
     # frames of the hit's freeze left when it may press: measured (Fox's
     # shine on Falco, who meets the floor on the first frame after it), a
     # press with 1 or 2 left techs, with 3 or more it does not
@@ -460,6 +463,8 @@ class Tech(Behaviour):
         self.getup = spec.get("getup", "mix")
         lo, hi = spec.get("wait", [10, 40])
         self.wait = self.rng.randint(int(lo), int(hi))
+        self.near = spec.get("near")
+        self.came = None        # the frame the player was seen in reach
         if self.option == "mix":
             self.option = self.rng.choice(self.OPTIONS[:4])
         if self.getup == "mix":
@@ -515,7 +520,14 @@ class Tech(Behaviour):
                 return NONE
             if self.down_at is None:
                 self.down_at = self.frame
-            if self.frame - self.down_at >= self.wait:
+            if self.near is not None and self.came is None:
+                _, them, _ = self.ctx.sense.seen()
+                if (them is not None and
+                        abs(them["x"] - me["x"]) <= self.near) or \
+                        self.frame - self.down_at >= self.ALONE:
+                    self.came = self.frame
+            since = self.down_at if self.near is None else self.came
+            if since is not None and self.frame - since >= self.wait:
                 if self.getup == "attack":
                     return (self.A, 0, 0, 0, 0, 0, 0)
                 if self.getup == "stand":
@@ -858,7 +870,19 @@ KNOCKED_DOWN = frozenset(S.DOWN) | {S.TUMBLE, 87, 88, 89, 90, 91}
 LOOK_MOST = 180           # frames one lookahead may play (ahead.c)
 
 
-def crouched_through(n, port, target, raws, my_pad, pre=0, most=60):
+def _runs(pads):
+    """Pads, a frame each, as [(frames, pad)]."""
+    out = []
+    for r in pads:
+        if out and out[-1][1] == r:
+            out[-1] = (out[-1][0] + 1, r)
+        else:
+            out.append((1, r))
+    return out
+
+
+def crouched_through(n, port, target, raws, my_pad, pre=0, most=60,
+                     before=None):
     """`port` plays `raws` against a `target` that crouches (holding
     `my_pad` for the `pre` frames before, if that is no crouch): (the first
     frame, from now, 1 the first, on which it can act after the hit; the
@@ -866,16 +890,21 @@ def crouched_through(n, port, target, raws, my_pad, pre=0, most=60):
     None: not hit, lifted off the floor or knocked down, hit again before
     it can act, or free no sooner than `port`. The stick is held down
     throughout: where the game puts it back in a crouch it could have
-    attacked instead (ftCo_Landing_IASA reads the attacks first)."""
+    attacked instead (ftCo_Landing_IASA reads the attacks first). `before`:
+    the target's pads, a frame each, until it crouches (in place of
+    `my_pad` for `pre` frames): a crouch begun in answer to the attack."""
     from melee_actor.ahead import compress, look
-    held = crouching(my_pad)
-    before = 0 if held else pre
-    down = tuple(my_pad) if held else CROUCH
+    if before is not None:
+        first_pads, down = [tuple(r) for r in before], CROUCH
+    else:
+        held = crouching(my_pad)
+        first_pads = [] if held else [tuple(my_pad)] * pre
+        down = tuple(my_pad) if held else CROUCH
     raws = list(raws)[:LOOK_MOST]
     plan = compress([raw_pad(r) for r in raws]) + \
         [(min(most, LOOK_MOST - len(raws)), raw_pad(NONE))]
     out = look(n, port, target, plan, stop=0,
-               their=[(before, tuple(my_pad)), (1, down)])
+               their=[(k, r) for k, r in _runs(first_pads)] + [(1, down)])
     if out.contact != "hit":
         return None
     rows, hit = out.rows, out.frame
@@ -898,8 +927,11 @@ def crouched_through(n, port, target, raws, my_pad, pre=0, most=60):
                 len(rows))
     if free < first:
         return None
-    pads = [tuple(my_pad)] * before + [down] * first
+    pads = first_pads + [down] * first
     return first, free, pads[:first - 1]
+
+
+CROUCHES = 2              # frames a crouch pressed takes to be one
 
 
 class Commit(Contract):
@@ -941,7 +973,13 @@ class Commit(Contract):
     def __init__(self, moves, kinds=LANDS["any"], answer=None, within=15,
                  near=50, trial=30, front=False, pick="best", recent=None,
                  weights=None, tried=None, one_hit=None, late=None,
-                 taken=None):
+                 taken=None, tell=None):
+        # an approach to be read and answered (the owner, 2026-12-24: "I
+        # need to react to it coming in"): chosen by where the player is
+        # and how they move, never by a crouch or a shield they hold; run
+        # in, at least `tell` frames before it hits; and once begun, played
+        # out, whatever they do
+        self.tell = tell
         self.taken = taken        # "crouch": the hit is taken, crouching
         self.due = 0              # frames until the player can act then
         # (the answer out of the shield must also hit pressed `late`
@@ -975,15 +1013,42 @@ class Commit(Contract):
         # when they do something else, it reacts (EngineOpponent: a line
         # checked again, kept, replaced by another answered one, or given
         # up before its press)
-        self.tracks = answer is None
-        self.reacts = answer is not None
+        # (it follows where the player goes until it presses, as a person
+        # running in does; never what they hold)
+        self.tracks = answer is None or tell is not None
+        self.told = 0             # frames of the tell already shown
+        self.reacts = answer is not None and tell is None
 
     def _their(self, my_pad, frames):
+        if self.tell is not None:
+            return [(k, r) for k, r in _runs(self._posture(my_pad, 3))] + \
+                [(1, NONE)]
         # (a shield or a crouch is held: a crouching player taken to stand
         # up was aimed at where a crouch is not)
         if shielding(my_pad) or crouching(my_pad):
             return [(240, tuple(my_pad))]
         return expect(my_pad, min(frames, 3))
+
+    @staticmethod
+    def _posture(my_pad, frames):
+        """The player's next pads, for an approach that must not know what
+        they do about it: moving on for 3 frames, then let go; a crouch or
+        a shield held is not looked at."""
+        still = shielding(my_pad) or crouching(my_pad)
+        return [NONE if still or i >= 3 else tuple(my_pad)
+                for i in range(frames)]
+
+    def _left(self):
+        return max(0, self.tell - self.told)
+
+    def _holds(self, close, wide, rng):
+        """How the stick is held before the press, one kind a look."""
+        if self.tell is not None:
+            return "in"           # (a dash in: never a wait or a walk)
+        if wide:
+            return "none,in,walk_in" if close else "in,walk_in"
+        return rng.choice(("in", "none", "walk_in", "in,none")
+                          if close else ("in", "walk_in", "in,walk_in"))
 
     def assumes(self, my_pad, k, ahead):
         """What `_their` assumed (`ahead`: the frames the decision was
@@ -1066,14 +1131,22 @@ class Commit(Contract):
             preroll(n, pre)
         # (norun: a held dash stays a dash, never a run turned round past
         # the player or to the ledge: engine.c)
+        # (with a tell it may run: Samus's, Captain Falcon's and Jigglypuff's
+        # dashes are over before 24 frames, and they never went in)
         # (front: only a line on the front of the shield, engine.c)
         kw = dict(front=self.front) if self.front else {}
+        if self.tell is not None:
+            # (lines that hit sooner than the tell are of no use: more of
+            # them found, the press looked for from nearer it)
+            enough = max(enough, 16)
+            kw["from"] = max(0, self._left() - 14)
         r = searched(n, port, target, their, len(pre) + 50,
                      then=then or self.moves,
                      scan=2, hold=holds, contact=40, trial=self.trial,
-                     near=self.near, enough=enough, norun=1, **kw)
+                     near=self.near, enough=enough, norun=int(self.tell is None), **kw)
+        least = 0 if self.tell is None else len(pre) + self._left() + CROUCHES
         return [l for l in r.lines if l.contact in self.kinds and
-                l.taken == 0], r
+                l.taken == 0 and l.contact_at > least], r
 
     TRIES = 4             # lines whose answer is looked for, each look
 
@@ -1085,11 +1158,7 @@ class Commit(Contract):
         # (standing still and pressing later lands only close in: from
         # further it is a scan of every frame for nothing)
         close = distance(n.state(), port, target) <= 30
-        if wide:
-            holds = "none,in,walk_in" if close else "in,walk_in"
-        else:
-            holds = rng.choice(("in", "none", "walk_in", "in,none")
-                               if close else ("in", "walk_in", "in,walk_in"))
+        holds = self._holds(close, wide, rng)
         their = self._their(my_pad, len(pre))
         found, r = self.search(n, port, target, pre, their, holds)
         if not found:
@@ -1128,11 +1197,7 @@ class Commit(Contract):
         and stops at `enough`: a dash attack from far is found first,
         Sheik's tilts, a walk in away, never.)"""
         close = distance(n.state(), port, target) <= 30
-        if wide:
-            holds = "none,in,walk_in" if close else "in,walk_in"
-        else:
-            holds = rng.choice(("in", "none", "walk_in", "in,none")
-                               if close else ("in", "walk_in", "in,walk_in"))
+        holds = self._holds(close, wide, rng)
         their = self._their(my_pad, len(pre))
         fams = self._next(rng, wide)
         found, r = self.search(n, port, target, pre, their, holds,
@@ -1224,7 +1289,10 @@ class Commit(Contract):
         """`_answered` for a hit crouched through: the answer pressed on the
         first frame the player can act, and on each of the `late` after,
         hits before the opponent can act again."""
-        got = crouched_through(n, port, target, raws, tuple(my_pad), pre)
+        got = crouched_through(
+            n, port, target, raws, tuple(my_pad), pre,
+            before=None if self.tell is None else
+            self._posture(my_pad, pre + self._left()))
         if got is None:
             return None, 0.0
         first, free, pads = got
@@ -1270,11 +1338,27 @@ class Commit(Contract):
 
     def retrack(self, n, port, target, remaining, my_pad, lead, rng,
                 temperature=6.0, reaction=15):
+        if self.tell is not None:
+            o = self.owner
+            self.told = 0 if o is None or o.plan_at is None else \
+                max(0, o.frame - o.plan_at) + lead
+            try:
+                return self._retrack(n, port, target, remaining, my_pad,
+                                     lead, rng, temperature, reaction)
+            finally:
+                self.told = 0
+        return self._retrack(n, port, target, remaining, my_pad, lead, rng,
+                             temperature, reaction)
+
+    def _retrack(self, n, port, target, remaining, my_pad, lead, rng,
+                 temperature, reaction):
         their = self._their(my_pad, lead + 6)
         if lands(n, port, target, remaining, their,
                  front=self.front) in self.kinds:
             return dict(outcome="lands")
         pre = remaining[:lead]
+        # (an approach to be read: the dash goes on, or it is pressed now)
+        holds = "none,in,walk_in,out" if self.tell is None else "none,in"
         # (picking for variety: the attack it was making, if it still
         # lands; else any)
         o = self.owner
@@ -1282,11 +1366,11 @@ class Commit(Contract):
             o is not None and o.line is not None else None
         then = self.groups.get(fam) if fam else None
         found, r = self.search(n, port, target, pre, their,
-                               "none,in,walk_in,out", enough=3, then=then)
+                               holds, enough=3, then=then)
         ms = r.ms
         if then is not None and not found:
             found, r = self.search(n, port, target, pre, their,
-                                   "none,in,walk_in,out", enough=3)
+                                   holds, enough=3)
             ms += r.ms
         if self.answer is not None:
             # only a line the player can answer (as when it committed)
@@ -1320,6 +1404,11 @@ class Approach(Behaviour):
     default when it lands on the shield): only lines on the front of it,
     the opponent never past the player before its move is over and their
     answer would hit.
+    `tell` N: an approach the player reads and answers: chosen without
+    looking at a crouch or a shield they hold, run in at least N frames
+    before it hits, and played out whatever they do; with a contract
+    "taken": "crouch", one that a crouch begun N frames after it starts
+    (whatever the player does now) still holds through.
     drill.EngineOpponent
     does the work: `committed`, `answer` ((frame asked, the player's raw
     pads from it): the answer the check found), `line`."""
@@ -1342,7 +1431,8 @@ class Approach(Behaviour):
                                weights=spec.get("weights"), tried=tried,
                                one_hit=con.get("one_hit"),
                                late=con.get("late"),
-                               taken=con.get("taken"))
+                               taken=con.get("taken"),
+                               tell=spec.get("tell"))
         self.noted = None         # the commitment its family was kept for
         body = spec.get("body", "footsies")
         if body == "footsies":
@@ -2306,6 +2396,8 @@ PARAMS = {
     "tech": {"option": (lambda v: v in Tech.OPTIONS,
                         ", ".join(Tech.OPTIONS)),
              "getup": (lambda v: v in Tech.GETUPS, ", ".join(Tech.GETUPS)),
+             "near": (lambda v: isinstance(v, (int, float)) and
+                      not isinstance(v, bool) and v > 0, "units"),
              "wait": (_pair, "[LO, HI] frames")},
     "footsies": {"range": (lambda v: v in ("outside", "edge") or _pair(v),
                            'outside, edge or [LO, HI]'),
@@ -2332,6 +2424,8 @@ PARAMS = {
                      '{"answer": MOVE_PREFIXES, "within": FRAMES, '
                      '"one_hit": FRAMES, "late": FRAMES, '
                      '"taken": "crouch"}'),
+        "tell": (lambda v: isinstance(v, int) and not isinstance(v, bool)
+                 and 0 <= v <= 40, "frames, 0 to 40"),
         "body": (lambda v: v in ("footsies",) + tuple(Hold.PADS),
                  "footsies, stand, shield or crouch"),
         "wait": (_pair, "[LO, HI] frames"),

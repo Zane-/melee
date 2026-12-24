@@ -11,6 +11,7 @@ the situation arises from play.
 
     python tools/melee_drills/check_play.py DRILL|FILE [--part N]
         [--runs R] [--chars a,b] [--scenarios i,j] [--follow] [--quiet]
+        [--promised]
 
 Only for an example timed from events (`"from": "start"`, a hit, a
 distance): one timed from the demonstration's own first frame has nothing
@@ -23,7 +24,11 @@ thrown opponent flies over Fox, and following the DI is not turning). An
 example is still no person: against an opponent that roams it cannot
 chase, and against one that thinks it shows one answer of several; what
 it fails there says where the example is rigid, not that the drill is
-wrong. A drill is not held to
+wrong. --promised: from the moment an opponent held to a contract with an
+answer commits, the player plays that answer, the one its search found,
+in place of the example: what it fails there is the contract's fault, not
+the example's. A run that failed says what the opponent committed to and
+the answer it was promised to have. A drill is not held to
 every run (a thinking opponent can win), but a scenario that never passes
 is one the drill teaches wrongly: found so, 2026-11-25, the engine's free
 approach landing a jab from its full reach, where Fox's shine does not
@@ -73,6 +78,57 @@ def follow(s):
     return each
 
 
+class Watch:
+    """What a scripted opponent held to a contract committed to in a run,
+    and, with `play`, the answer it was promised to have in place of the
+    player's own inputs from then on."""
+
+    def __init__(self, drill, session, play=False):
+        self.drill, self.s, self.play = drill, session, play
+        self.opp = None
+
+    def __enter__(self):
+        self.opp = None
+        think = type(self.drill).think
+
+        def watched(c):
+            self._answer()
+            think(self.drill, c)
+            o = getattr(getattr(self.drill.op_script, "cur", None), "opp",
+                        None)
+            if o is not None and o.line is not None:
+                self.opp = o
+        self.drill.think = watched
+        return self
+
+    def __exit__(self, *exc):
+        del self.drill.think
+
+    def _answer(self):
+        o = self.opp
+        if not self.play or o is None or o.answer is None or \
+                o.plan_at is None:
+            return
+        asked, pads = o.answer
+        i = o.frame - asked
+        b, lx, ly, cx, cy, lt, rt = pads[i] if 0 <= i < len(pads) else \
+            (0,) * 7
+        self.s.set_player_pad(b, lx, ly, cx, cy, max(lt, rt))
+
+    def said(self):
+        o = self.opp
+        if o is None:
+            return "nothing committed to"
+        press = None
+        if o.answer is not None:
+            pads = o.answer[1]
+            press = next((tuple(p) for p in pads
+                          if p[0] or abs(p[3]) > 60 or abs(p[4]) > 60), None)
+        return "%s; promised %s" % (
+            o.line.names, "nothing" if o.answer is None else
+            "%d frames, pressing %s" % (len(o.answer[1]), press))
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("drill", help="a drill's id, or a drill file's path")
@@ -86,6 +142,9 @@ def main():
     ap.add_argument("--follow", action="store_true",
                     help="the example's left and right follow the side the "
                          "opponent is on")
+    ap.add_argument("--promised", action="store_true",
+                    help="once the opponent commits, the player plays the "
+                         "answer its contract found, not the example")
     ap.add_argument("--quiet", action="store_true",
                     help="only the scenarios with a run that failed, and "
                          "the total")
@@ -122,13 +181,15 @@ def main():
                     s.scenario = at
                     drill.build_reference = lambda c: inputs_to_refs(
                         example, drill.nums(c), drill.ref_start)
+                    watch = Watch(drill, s, args.promised)
                     try:
                         # (its own seed: a demonstration otherwise
                         # replays the last try's, the same run again)
-                        r = s.run(demo=True, scenario=at,
-                                  run=1000 * k + n,
-                                  each_frame=follow(s) if args.follow
-                                  else None)
+                        with watch:
+                            r = s.run(demo=True, scenario=at,
+                                      run=1000 * k + n,
+                                      each_frame=follow(s) if args.follow
+                                      else None)
                     finally:
                         del drill.build_reference
                     if r.get("success"):
@@ -136,6 +197,8 @@ def main():
                     else:
                         w = r.get("words", "?").split(":")[0][:40]
                         said[w] = said.get(w, 0) + 1
+                        print("      run %d: %s | %s" % (n, w, watch.said()),
+                              flush=True)
                 total += args.runs
                 good += won
                 if not args.quiet or won < args.runs:
@@ -146,7 +209,9 @@ def main():
                                            for kv in said.items())
                         if said else ""), flush=True)
     print("%s, part %d (%s): %d of %d runs right against the opponent a "
-          "person plays" % (spec["id"], part + 1, P["name"], good, total),
+          "person plays%s" % (spec["id"], part + 1, P["name"], good, total,
+                              ", by the answer promised" if args.promised
+                              else ""),
           flush=True)
     return 0
 
