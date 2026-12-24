@@ -73,7 +73,6 @@ most), and as if they know its mix otherwise. So a habit is read, and
 reading it never leaves much open to a player who changes.
 """
 import collections
-import math
 import random
 import threading
 import time
