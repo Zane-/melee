@@ -154,3 +154,14 @@ Written as it happens; a number here was measured.
   on every logit (`tests/pilot/convert.py`).
 - Controls: with a goal encoder that has learned nothing, right, blank and
   scrambled losses are the same number, and go / hold is exactly 1.
+- Data: 45,852 different replays; 41,600 kept, 397,873,359 frames (1,842
+  hours of play), 43,437 Fox sides in the training split. Left out: 1.7.1
+  replays and what slippi-ai's own filter refuses (too short, not 1v1, a CPU).
+- **Check 1 passed**: 100 of 100 (seed 1). Labels made wrong on purpose
+  score 15 to 36 of 60 where the real ones score 60. Fewest examples: stand
+  19,507, dash_attack 53,111, up_smash 60,315, shield 91,611. crouch had
+  3,034 and was dropped.
+- Three practice runs of 12 minutes on two batches (seeds in the 70s, 300 and
+  2000s, not the checks') led to three changes before check 2: labels that
+  look for distances really kept, the audit's C-stick threshold, and the
+  goal encoder told how far outside the band Fox is and to which side.
