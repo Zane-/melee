@@ -352,21 +352,21 @@ caught. Captain Falcon plays his footsies 40 units past his distance, not 24: hi
 let go of, slides 36 units, and ended in one his footsies left him next to a Fox who had
 walked on in.
 
-`universal-crouch-cancel`, three parts more (2026-12-24; the owner: "guide the user through
-learning specific things while feeling realistic (no hard-coded scripts)"). Its first four
-parts are one measured attack a scenario. Playing them, Zane found the opponent "very
-rigid": out of its dash dance it walked in with the stick half over to a fixed distance and
-attacked. It now approaches with that attack (`approach`, held in parts 1 and 4 to the
-contract below), from its dash dance, where the engine finds it lands. Then "Any attack": nine opponents, each choosing among
-all its ground attacks and short hop aerials one that lands and that can be crouched
-through and punished now (the contract `"taken": "crouch"`, `opponent-vocabulary.md`).
-"Should you crouch?": five opponents that attack or grab, the player's damage drawn from 0%
-to well past where the crouch holds; judged on the call (not knocked down, not grabbed, not
-hit standing), the punish shown but not counted. "It reads you": the same, an opponent that
-grabs more a player who has crouched or shielded half its last attacks (`habit`). In a
-demonstration these play the measured attack of the scenario they were made from, so their
-examples are the earlier parts'. **Not run on the game yet**: `check.py`, `check_play.py`
-and `tests/engine/crouch.py` are to pass before it counts as done.
+`universal-crouch-cancel`, rebuilt to be read (2026-12-24). The owner, after playing a
+first version whose opponent chose its attack from the crouch the player held: "it needs
+to be the opposite. I need to react to it coming in, right? ... it's on me to identify that
+approach and crouch, and then it can mix in grabs". So the opponent dash dances outside the
+player's reach, goes in on an opening, and chooses without looking at a crouch or a shield
+(`approach` with `"tell"`, `opponent-vocabulary.md`); a crouch held before it set off does
+not count (the measure `answered`). Parts 1, 3 and 4 are one attack a scenario. "Any
+attack": any of them, or a grab, or a fake. "Should you crouch?": attacks and grabs, the
+damage drawn from 0% to well past where a crouch holds, judged on the call. "It reads you":
+an opponent that grabs more a player who has crouched or shielded half its last attacks
+(`habit`). The getup attack is the exception, the owner again: "you're not really ever
+reacting ... you are running into them and then preemptively crouching in case". There the
+crouch comes first, and the answer to what the opponent does (its attack, a stand, a roll,
+lying there) is what is judged. `tools/melee_drills/standin.py` measures that a player who
+only crouches does not pass; how it feels is the owner's to say.
 
 ## Where things are
 
