@@ -27,7 +27,9 @@ hitstun), on the headless game.
 - a direction held through the throw changes the fall: the table is made
   again for it, and the chase still catches;
 - a missed tech no read has hit is chased as a second stage, its table of
-  getups asked for when the bounce is seen: a roll away is caught;
+  getups asked for when the bounce is seen: a roll away is caught
+  whenever the way it waited has a sure answer to it (its ways are a mix,
+  and no way covers every getup, so not every time);
 - a matrix game is solved: rock, paper, scissors evenly, and a game with
   a known mix;
 - where no answer is sure the player's replies are searched too, and
@@ -43,6 +45,7 @@ hitstun), on the headless game.
 """
 import os
 import random
+import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -327,9 +330,13 @@ def main():
                              reads=False) for seed in range(1, 9)]
         words = [" / ".join(w for _, w in g["log"]) for g in got]
         check("a missed tech is a second stage: its getups' table asked "
-              "for, and a roll away caught, eight seeds of eight",
-              all(g["end"] == "caught" and "getup: waits" in w and
-                  "roll away seen" in w for g, w in zip(got, words)),
+              "for and the roll away seen, eight seeds of eight; caught "
+              "every time its answer was sure, and half the time or more",
+              all("getup: waits" in w and "roll away seen" in w and
+                  (g["end"] == "caught" or
+                   not re.search(r"roll away seen: [^/]*\(sure, ", w))
+                  for g, w in zip(got, words)) and
+              sum(g["end"] == "caught" for g in got) >= 4,
               ", ".join("%s %s (%s)" % (g["stance"], g["end"], g["cover"])
                         for g in got))
 

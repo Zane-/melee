@@ -72,6 +72,9 @@
  * round past the player), enough=N stops
  * the scan once N lines connect (an answer exists: enough=1), counting only
  * contacts made in one of PORT's action states want=S,S... if given.
+ * With sure=F (the target can act on frame F from the root) enough= is not
+ * reached without one that lands before F: past N connecting, only presses
+ * that can still land before F are tried, and followed no further.
  * front=N keeps a line only if PORT stays on the side of the target it
  * started from (never past it) from the line's start through its first
  * contact and on until its move is over (it hit in the air and has
@@ -426,6 +429,8 @@ static struct {
     int trial;       /* frames a pressed move is followed (0: to the end) */
     int trial_end;   /* the frame the current one stops at (0: none) */
     int enough;      /* stop once this many lines connect (0: never) */
+    /* sure=F: and one of them before frame F (0: any will do); found? */
+    int sure, sure_found;
     /* norun=1: a hold on the ground ends where it would run, past the
        target or near the ledge */
     int norun;
@@ -2359,10 +2364,17 @@ static HostPad hold_pad(int h, int* ff)
     return p;
 }
 
+/// sure=F: do enough lines connect, none of them before F?
+static int only_sure(void)
+{
+    return eng.sure > 0 && !eng.oracle && !eng.sure_found &&
+           eng.enough > 0 && eng.connected >= eng.enough;
+}
+
 static int out_of_budget(void)
 {
     return out_of_time() || (eng.budget > 0 && eng.spent > eng.budget) ||
-           (eng.enough > 0 && eng.connected >= eng.enough);
+           (eng.enough > 0 && eng.connected >= eng.enough && !only_sure());
 }
 
 /// Are the two fighters within `near` of each other (always, with 0)?
@@ -2517,6 +2529,9 @@ static void scan(void)
                 {
                     break;
                 }
+                if (only_sure() && eng.t + 1 >= eng.sure) {
+                    break; /* pressed here it lands too late */
+                }
                 if (k > 0 && hold_strayed(side)) {
                     break;
                 }
@@ -2551,6 +2566,11 @@ static void scan(void)
                         }
                         eng.names[eng.nnames] = m;
                         eng.trial_end = eng.trial > 0 ? eng.t + eng.trial : 0;
+                        if (only_sure() && (eng.trial_end == 0 ||
+                                            eng.trial_end > eng.sure - 1))
+                        {
+                            eng.trial_end = eng.sure - 1;
+                        }
                         run_macro(m);
                         eng.trial_end = 0;
                         eng.trials++;
@@ -2573,6 +2593,11 @@ static void scan(void)
                                 counts = 0; /* (no answer to a reply) */
                             }
                             eng.connected += counts;
+                            if (counts && l.contact != 2 && l.taken <= 0.0F &&
+                                l.contact_at < eng.sure)
+                            {
+                                eng.sure_found = 1;
+                            }
                         }
                         snprintf(name, sizeof name, "%s%shold_%s:%d+%s",
                                  f >= 0 ? macro_names[f] : "",
@@ -3111,6 +3136,8 @@ const char* host_engine_begin(const char* line)
     eng.from = (int) parse_weight(line, "from", 0.0F);
     eng.trial = (int) parse_weight(line, "trial", 0.0F);
     eng.enough = (int) parse_weight(line, "enough", 0.0F);
+    eng.sure = (int) parse_weight(line, "sure", 0.0F);
+    eng.sure_found = 0;
     eng.norun = (int) parse_weight(line, "norun", 0.0F);
     eng.fresh = (int) parse_weight(line, "fresh", 0.0F);
     /* "front=4": a line only if PORT stays on its side of the target

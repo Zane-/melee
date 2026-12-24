@@ -105,7 +105,7 @@ SURE, LATE = 1.0, 0.3         # what a cover is worth (LATE: one whose
 # (ms) for one
 # (`slack`: how likely their reply is to begin 0, 1, 2, 3 frames after the
 # first it could: a practised player's hands, a guess and not measured)
-TREE = dict(tree=6, slack="0.3,0.4,0,0.3")
+TREE = dict(tree=6, slack="0.3,0.4,0.2,0.1")
 TREE_MS = 150
 HOPE, ROUNDS = 0.6, 2         # `refine`
 PATIENT = 120                 # seconds a copy may take over one search
@@ -119,9 +119,9 @@ TRUST, TRUST_AT, FADE = 0.75, 2.0, 0.85
 EVEN = 0.1
 # the timing scan of an answer (engine.c): every frame of the hold a
 # branch, pressed only within `near` of them, stopped once `enough` lines
-# connect
-# connect, each move followed `trial` frames after its press (measured:
-# the same tables as followed to the end, a tenth cheaper)
+# connect, one of them sure if any can be, each move followed `trial`
+# frames after its press (measured: the same tables as followed to the
+# end, a tenth cheaper)
 SEARCH = dict(scan=1, near=45, enough=3, trial=24)
 # a throw's stick, x toward where the thrower faces
 THROW_STICK = {"dthrow": (0, -1), "uthrow": (0, 1), "fthrow": (1, 0),
@@ -450,7 +450,9 @@ def cover(game, cpu, player, pads, option, moves=MOVES, holds=HOLDS,
     horizon = max(len(pads) + 12, min(len(pads) + after,
                                       option["free"] + LATE_ROOM))
     # (fresh: the throw the stance begins in is no contact of the answer's)
-    kw = dict(scan or SEARCH)
+    # (sure: three late answers do not end the scan while one could still
+    # land before they are free)
+    kw = dict(scan or SEARCH, sure=option["free"])
     if replies:
         kw.update(TREE, free=option["free"])
         if ms:
