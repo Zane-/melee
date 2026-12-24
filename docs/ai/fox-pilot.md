@@ -26,7 +26,10 @@ not changed after its result is seen.**
 Labels are hindsight: a segment starts on a frame both are in neutral and
 Fox is free to act, and its goal is what Fox went on to do. Shown to the
 network 19 frames before the action it is about (delay 18 and one), as in
-play. Each part is left out 30% of the time, all of them 12.5% more.
+play. Each part is left out 30% of the time, all of them 12.5% more. The
+labeller looks for stances (25 frames or more) and distances kept (within 20
+units for 45 frames or more) and starts a segment shortly before or inside
+one; a distance is mostly told alone, through the attacks in it.
 
 ## Data
 
@@ -54,6 +57,9 @@ its own. No drill of the client starts one yet.
 - `audit.py --n 100 --seed 1` on all the data: 100 labels judged against the
   parquet files by code that shares nothing with the labeller. **Pass: 95
   right or more.** `tests/pilot/audit_catches.py` shows it can say no.
+  (Changed before the check was run: practice audits, seeds 96, 97 and 99,
+  gave 96, 97 and 100; six of their seven misses were aerials thrown with a
+  light flick of the C-stick, which the audit did not count as pressed.)
 - **Every value of every part has 10,000 examples or more** (an example: a
   labelled segment in the training split in one pass, before parts are left
   out at random). One with fewer is merged or dropped, and named.

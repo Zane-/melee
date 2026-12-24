@@ -140,14 +140,15 @@ def judge(goal, first, last, me, them):
         if not begun or begun[0][1] != goal["move"]:
             bad.append("move: %s came" % (begun[0][1] if begun else "none"))
         else:
-            # pressed for: A, B, Z or the C-stick just before
+            # pressed for: A, B, Z or the C-stick just before (0.13 here is
+            # 0.26 of full tilt: people's aerials come from 0.28 on)
             f = begun[0][0]
             c = me.controller
             r = slice(max(0, f - 12), f + 1)
             if not (c.buttons.A[r].any() or c.buttons.B[r].any() or
                     c.buttons.Z[r].any() or
-                    (np.abs(c.c_stick.x[r] - 0.5) > 0.2).any() or
-                    (np.abs(c.c_stick.y[r] - 0.5) > 0.2).any()):
+                    (np.abs(c.c_stick.x[r] - 0.5) > 0.13).any() or
+                    (np.abs(c.c_stick.y[r] - 0.5) > 0.13).any()):
                 bad.append("move: nothing was pressed for it")
     return bad
 
