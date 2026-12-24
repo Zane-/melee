@@ -1899,6 +1899,9 @@ class Pilot:
     # is its lead less a slack that grows when answers come late or just
     # in time and shrinks when they come early (kept by the thinker, for
     # the session); when the slack is all of it, the lead grows.
+    # Lying on the stage it gets up by then, whatever it still weighs: each
+    # look put its getup off for another, 100 frames and more
+    LYING, LIE = (184, 192), (18, 42)       # DownWait; frames, drawn
     LATE_MOST = 24            # frames late an answer may be, and flown
     THINK = 7                 # frames of thinking a decision needs at least
     LEAD_LONG = 24            # the longest lead out of hitstun
@@ -1932,6 +1935,7 @@ class Pilot:
         self.grabs = 0
         self.via = []
         self.done = False
+        self.lying, self.up_by, self.getup = 0, 0, NONE
         self.ended = None
         self.tag = 0
         self.log = []
@@ -2284,6 +2288,18 @@ class Pilot:
         raw = self.plan[i] if 0 <= i < len(self.plan) else \
             self.promise[j] if 0 <= j < len(self.promise) else self._idle
         raw = tuple(raw)
+        if s in self.LYING:
+            if self.lying == 0:
+                self.up_by = self.rng.randint(*self.LIE)
+                self.getup = self.rng.choice((
+                    (0, 0, 127, 0, 0, 0, 0), (A, 0, 0, 0, 0, 0, 0),
+                    (0, 127 * inward, 0, 0, 0, 0, 0),
+                    (0, -127 * inward, 0, 0, 0, 0, 0)))
+            self.lying += 1
+            if self.lying >= self.up_by:
+                raw = self.getup
+        else:
+            self.lying = 0
         if raw[0] and self.first is None:
             self.first = self.frame
         self.played.append(raw)

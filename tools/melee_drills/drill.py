@@ -733,7 +733,7 @@ class JsonDrill(Drill):
         if self.op_script is not None:
             self._opponent(c)
         if c.cpu is None or c.cpu.state not in HELPLESS or \
-                '"recover"' in self._script_text():
+                self._recovering(c):
             # its script has it in hand; one that recovers has its own way
             # with a hit
             self.tech = self.di_was = None
@@ -747,10 +747,21 @@ class JsonDrill(Drill):
             self.di_was = None      # out of that hit or throw: the next one
             #                         has a DI of its own (a chain grab's)
 
-    def _script_text(self):
+    def _recovering(self, c):
+        """Whether the opponent is on its way back to the stage (the
+        `recover` behaviour), or off it: hit there it has its own way with
+        it. Back on the stage, its recovery over, it techs and gets up as
+        any other (it lay there for 220 frames, until the game stood it
+        up)."""
         op = self.scenario().get("opponent")
-        return json.dumps(op.get("script", "")) if isinstance(op, dict) \
-            else ""
+        if not isinstance(op, dict) or \
+                '"recover"' not in json.dumps(op.get("script", "")):
+            return False
+        now = getattr(self.op_script, "cur_spec", None) or {}
+        ledge = c.ledge_pos()
+        return now.get("do") == "recover" and \
+            not getattr(self.op_script.cur, "done", False) or \
+            (ledge is not None and abs(c.cpu.pos[0]) > abs(ledge[0]))
 
     tech = None             # its way off the floor, for the hit it is in
     tech_hit = None         # its damage when that was drawn
