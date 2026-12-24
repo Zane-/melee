@@ -123,20 +123,26 @@ def main():
     a.add_argument("--seed", type=int, default=1000)
     a.add_argument("--moments", type=int, default=200, help="an opponent")
     a.add_argument("--games", type=int, default=20)
+    a.add_argument("--against", choices=("fox", "marth"))
+    a.add_argument("--each", action="store_true",
+                   help="print every moment too")
     o = a.parse_args()
     pilot = M.load(o.model)
     for s in o.strength.split(","):
         rows = []
         for k, m in enumerate(OPPONENTS):
+            if o.against not in (None, m.split("_")[0]):
+                continue
             with arena.Table(o.games, "fox", m.split("_")[0],
                             seed=o.seed + 100 * k) as t:
                 r = moments(pilot, M.load(m), t, float(s), o.seed + k,
                             o.moments)
             print(json.dumps(dict(strength=float(s), against=m,
                                   **summary(r))), flush=True)
-            rows += r
-        print(json.dumps(dict(strength=float(s), against="both",
-                              model=o.model, seed=o.seed, **summary(rows))),
+            rows += [dict(x, against=m) for x in r]
+        print(json.dumps(dict(strength=float(s), against=o.against or "both",
+                              model=o.model, seed=o.seed, **summary(rows),
+                              **(dict(each=rows) if o.each else {}))),
               flush=True)
 
 
