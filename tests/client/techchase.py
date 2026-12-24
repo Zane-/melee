@@ -20,7 +20,7 @@ its lessons, then the first part's card. A stand-in plays:
    many frames came late while it thought, and otherwise, is printed;
 3. at that pace, no tech and nothing after it: a missed tech;
 4. at that pace, a tech in place and nothing after it: the cover lands
-   (unless it had read another option: a read loses to the others);
+   (unless the way it chose to wait has no sure answer to it);
 5. D-pad right: another opponent of the deck, swapped in.
 
 The pause menu's CPU reaction says the drill's own 24 frames. Input delay
@@ -169,6 +169,7 @@ class Player:
                 searches=tab and tab["searches"],
                 wall=tab and tab["wall"],
                 stance=g["stance"] and g["stance"]["name"],
+                of=g["stance"] and g["stance"]["of"],
                 option=g["option"], cover=g["cover"]))
         return out
 
@@ -428,17 +429,18 @@ def main():
               words[2] if len(words) > 2 else "")
         # (a read of another option, begun before the tech is seen,
         # loses to this one: the mixup the drill is about)
-        read = [g["stance"] for g in (p.chases[3] if len(p.chases) > 3
-                                      else []) if g["stance"] and
-                g["stance"].startswith("read ") and
-                g["stance"] != "read in place"]
+        # (or one without a sure answer to it: a gamble, if there was
+        # another to choose; none, and the table came too late)
+        last = [g for g in (p.chases[3] if len(p.chases) > 3 else [])
+                if g["stance"]]
+        gamble = [g for g in last if g["cover"] != "sure" and g["of"] > 1]
         check("a tech in place and nothing after it: the cover lands, "
-              "unless it had read another option",
+              "unless the way it chose to wait has no sure answer to it",
               len(told) >= 4 and (
                   (not told[3]["success"] and
-                   words[3].startswith("Caught")) or bool(read)),
+                   words[3].startswith("Caught")) or bool(gamble)),
               "%s; %s" % (words[3] if len(words) > 3 else "",
-                          [(g["stance"], g["option"], g["cover"])
+                          [(g["stance"], g["of"], g["option"], g["cover"])
                            for g in (p.chases[3] if len(p.chases) > 3
                                      else [])]))
         check("D-pad right: another opponent of the deck, and the try "

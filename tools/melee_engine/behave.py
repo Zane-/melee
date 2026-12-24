@@ -1607,8 +1607,8 @@ class Chase(Punish):
     then throws. What the player can reply to the answers that are not
     sure is searched on through the throw (`chase.refine`), and the whole
     table replaces the first when it comes. Then one of the table's
-    stances is taken (how to wait: where to stand, or a read where reacting cannot cover an
-    option), weighed by what this player has chosen before; and when the
+    stances is taken (how to wait: where to stand, or a read where
+    reacting cannot cover an option), weighed by what this player has chosen before; and when the
     option is seen, its answer is played from that frame on: the reaction
     is the reaction time, with no search after it. A missed tech is a
     second stage of the same kind (the getups). `ahead` false, an option
@@ -1728,7 +1728,7 @@ class Chase(Punish):
                      shown=None, answer=None, cover=None, seen_at=None,
                      played=[], prefix=prefix, throw=throw, thrown_at=None,
                      held=0, early=early, whole=False, first=None,
-                     ready=None, since=[],
+                     ready=None, rows=None, since=[],
                      patience=self.rng.randint(*self.PATIENCE))
         think.submit(stage["tag"], fn, self.kind)
         self.stages.append(stage)
@@ -1759,7 +1759,7 @@ class Chase(Punish):
             if tab is None or not tab["stances"]:
                 return g["tab"] is not None
             g["back"] = self.frame - g["asked"]
-        if (whole or tab is g["early"].get("rows")) and g["ready"] is None:
+        if (whole or tab is g["rows"]) and g["ready"] is None:
             # (enough to throw and to choose how to wait)
             g["ready"] = self.frame - g["asked"]
             if think.lead_for(self.kind):
@@ -1770,17 +1770,23 @@ class Chase(Punish):
                 return True       # (too late to change how it waits)
         if g["first"] is None:
             g["first"] = self.frame - g["asked"]
-        g["tab"] = tab
+        if self.coming is not None and g is self.stage:
+            return True           # (the getups' table counts on how it
+            #                       waits now: kept)
         prior = self.ctx.memory.get("chase", {}).get(tab["kind"], {})
         played = g["played"]
         if g["throw"] is not None:
             # (of the table's frames: the throw, then what it did since)
-            played = [] if self._k(g) is None else \
+            played = [] if g["thrown_at"] is None else \
                 list(tab["lead"]) + g["since"]
         stance = CH.choose(think.n, tab, played, dict(prior), self.rng)
         if stance is None:
-            return g["stance"] is not None
-        g["stance"] = stance
+            return g["stance"] is not None    # (what it had stays)
+        was = g["stance"]
+        if was is not None and was["name"] == stance["name"]:
+            # (a choice made before it moved is still one)
+            stance["of"] = max(stance["of"], was["of"])
+        g["tab"], g["stance"] = tab, stance
         self.log.append((self.frame, "%s: waits %s (worth %.2f; %d "
                          "searches, %.0f ms%s)" % (
                              tab["kind"], g["stance"]["name"],
@@ -1817,10 +1823,11 @@ class Chase(Punish):
         if not g["whole"] and think.ready(g["tag"]):
             if not self._table_back(g):
                 return None
-        elif not g["whole"] and g["ready"] is None and \
-                g["early"].get("rows") is not None:
-            if g["answer"] is None:
-                self._table_back(g, g["early"]["rows"])
+        elif not g["whole"] and g["answer"] is None and \
+                g["early"].get("rows") is not g["rows"]:
+            # (twice: without the reads, then with them)
+            g["rows"] = g["early"]["rows"]
+            self._table_back(g, g["rows"])
         elif g["tab"] is None and g["early"].get("tab") is not None:
             self._table_back(g, g["early"]["tab"])
         if g["throw"] is not None and g["thrown_at"] is None:

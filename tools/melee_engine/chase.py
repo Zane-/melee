@@ -583,8 +583,8 @@ def table(n, cpu, player, react, moves=MOVES, holds=HOLDS, workers=16,
 
     The searches are one list in the order they matter, worked through
     side by side in `workers` copies of the game: the standing row
-    (always: it is what the first version had, without its wait), each
-    option's cover begun at once (a read's line), the other stances; for
+    (always: it is what the first version had, without its wait), the
+    other stances, each option's cover begun at once (a read's line); for
     an option standing does not cover surely by reacting, its read as a
     stance of its own (`reads`), as soon as its line is known. It stops
     when a stance covers every option surely (`every`: it does not;
@@ -601,12 +601,12 @@ def table(n, cpu, player, react, moves=MOVES, holds=HOLDS, workers=16,
     a dict that is given the table of the standing row alone ("tab") as
     soon as that row is done: the answers it must have, there while the
     rest is still searched (a table made beside a game a person plays
-    comes when it comes), and then every stance with its answers before
-    the player's replies to the late ones are searched ("rows": enough to
-    choose how to wait; what is sure in it stays so). `prior`:
-    how often this player chose each option before ({name: times}): a read is searched only where that
-    could make it a way to wait (`EAGER`, `OPEN`; `every`: all of
-    them). `start`: the first frame a stance may differ
+    comes when it comes), and then every stance that reacts with its
+    answers ("rows": enough to choose how to wait), and that once more
+    with the reads; the player's replies to the late answers only the
+    whole table has. `prior`: how often this player chose each option
+    before ({name: times}): a read is searched only where that could
+    make it a way to wait (`EAGER`, `OPEN`; `every`: all of them). `start`: the first frame a stance may differ
     from standing on (the frame the table is expected back by, while a
     person plays; never before the opponent can act). `prefix`: the pads
     already decided for the next frames. The game is untouched."""
@@ -651,14 +651,14 @@ def table(n, cpu, player, react, moves=MOVES, holds=HOLDS, workers=16,
         queue = collections.deque()
         for j, o in enumerate(options):
             queue.append((("s", 0, j), todo[0][1], o))
+        for i in range(1, len(todo)):
+            for j, o in enumerate(options):
+                queue.append((("s", i, j), todo[i][1], o))
         if reads:
             for j, o in enumerate(options):
                 if every or bound[j] >= EAGER:
                     lined.add(j)
                     queue.append((("line", j), lead_pads(prefix, start), o))
-        for i in range(1, len(todo)):
-            for j, o in enumerate(options):
-                queue.append((("s", i, j), todo[i][1], o))
         # (dead: copies that failed a search; again: those searches)
         found, dead, again = {}, [], set()
         lock = threading.Condition()
@@ -687,15 +687,42 @@ def table(n, cpu, player, react, moves=MOVES, holds=HOLDS, workers=16,
                               covers={o["name"]: c
                                       for o, c in zip(options, r)})])
 
+        def waits():
+            """The stances that react, those known whole."""
+            out = []
+            for i, (name, pads) in enumerate(todo):
+                r = row(i)
+                if all(c is not None for c in r):
+                    out.append(dict(name=name, pads=pads, read=None,
+                                    covers={o["name"]: c
+                                            for o, c in zip(options, r)}))
+            return out
+
+        def hand_over(stances):
+            """What there is before the replies are searched, for `early`
+            (copies of the covers: `refine` writes in its own)."""
+            if early is None or not stances:
+                return
+            early["rows"] = dict(
+                sit, see=see, react=react, start=start, ms=box["ms"],
+                wall=(time.time() - t0) * 1000.0, searches=box["count"],
+                partial=box["late"], lost=len(dead), stopped=box["stop"],
+                times=dict(times),
+                stances=[dict(s, covers={x: dict(c) for x, c
+                                         in s["covers"].items()})
+                         for s in stances])
+
         def more_lines():
             """(Under the lock.) Every stance that reacts is known: a read
             of each option that none of them covers well, their lines
             first in the queue (the reads wait for them)."""
             rows = [row(i) for i in range(len(todo))]
-            if not reads or box["lines"] or \
-                    any(c is None for r in rows for c in r):
+            if box["lines"] or any(c is None for r in rows for c in r):
                 return
             box["lines"] = True
+            hand_over(waits())        # (before any read)
+            if not reads:
+                return
             for j in range(k - 1, -1, -1):
                 if j not in lined and \
                         max(worth(r[j]) for r in rows) < OPEN:
@@ -778,14 +805,7 @@ def table(n, cpu, player, react, moves=MOVES, holds=HOLDS, workers=16,
         if box["errors"] and not box["count"]:
             raise box["errors"][0]
         times["searches"] = (time.time() - t0) * 1000.0
-        out = []
-        for i, (name, pads) in enumerate(todo):
-            r = row(i)
-            if any(c is None for c in r):
-                continue
-            out.append(dict(name=name, pads=pads, read=None,
-                            covers={o["name"]: c
-                                    for o, c in zip(options, r)}))
+        out = waits()
         lead = len(lead_pads(prefix, start))
         for j, o in enumerate(options):
             if ("read", j, j) not in found:
@@ -799,16 +819,7 @@ def table(n, cpu, player, react, moves=MOVES, holds=HOLDS, workers=16,
             out.append(dict(name="read " + o["name"], pads=read_pads(j),
                             read=o["name"], covers=covers))
         refined = 0
-        if early is not None and out:
-            # (copies of the covers: `refine` writes in its own)
-            early["rows"] = dict(
-                sit, see=see, react=react, start=start, ms=box["ms"],
-                wall=(time.time() - t0) * 1000.0, searches=box["count"],
-                partial=box["late"], lost=len(dead), stopped=box["stop"],
-                times=dict(times),
-                stances=[dict(s, covers={x: dict(c) for x, c
-                                         in s["covers"].items()})
-                         for s in out])
+        hand_over(out)
         if out and not box["stop"]:
             refined = refine(n, dict(options=options, stances=out), games,
                              cpu, player, moves, holds, prior, until, dead)
@@ -865,7 +876,7 @@ def mixture(n, tab, prior=None, fit=None, late=LATE):
 def choose(n, tab, played=(), prior=None, rng=None):
     """One of the table's stances whose first pads are the ones already
     played (`played`: raw pads since the table was asked for), drawn by
-    `mixture`'s shares. None if none fits."""
+    `mixture`'s shares (`of`: of how many). None if none fits."""
     rng = rng or random.Random(0)
     played = [tuple(p) for p in played]
     fit = [s for s in tab["stances"]
@@ -875,7 +886,7 @@ def choose(n, tab, played=(), prior=None, rng=None):
         return None
     value, shares = mixture(n, tab, prior, fit)
     i = rng.choices(range(len(fit)), weights=shares)[0]
-    return dict(fit[i], worth=value, share=shares[i])
+    return dict(fit[i], worth=value, share=shares[i], of=len(fit))
 
 
 def option_of(tab, state):
