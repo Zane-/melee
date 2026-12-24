@@ -93,10 +93,6 @@ STATES = {
     "throw": (219, 220, 221, 222), "up_throw": 221,
     "tech": (199, 200, 201), "tech_in_place": 199, "tech_roll": (200, 201),
     "missed_tech": (183, 191), "down": tuple(range(183, 199)),
-    # the ways up off the floor: DownStand, DownAttack, DownFoward and
-    # DownBack (face up, then face down)
-    "getup_stand": (186, 194), "getup_attack": (187, 195),
-    "getup_roll": (188, 189, 196, 197),
     "air_dodge": 236, "platform_drop": 244, "teeter": (245, 246),
     "roll": (233, 234), "spot_dodge": 235,
     # the shield's own (in "shield" too): stun after a hit on it,
@@ -202,11 +198,9 @@ MEASURES = ("jump_kind", "held", "frames", "frame_of", "happened", "count",
             "value", "distance", "frames_while", "angle", "max_gap",
             "moved_while")
 # what a "value" measure reads at an event: dx, dy from the attempt's first
-# frame (dx toward where the player faced then); getup: which way up off
-# the floor the state is, face up or down (its place in GETUPS from 1, or 0)
+# frame (dx toward where the player faced then)
 FIELDS = ("x", "y", "dx", "dy", "vx", "vy", "percent", "state", "facing",
-          "hitlag", "turned", "getup")
-GETUPS = ("getup_stand", "getup_roll", "getup_attack")
+          "hitlag", "turned")
 CONDITIONS = ("invulnerable", "airborne", "grounded", "hitlag")
 EXPECTS = ("equals", "at_most", "at_least", "within")
 INPUTS = ("press", "stick", "cstick", "trigger")

@@ -1042,9 +1042,6 @@ class JsonDrill(Drill):
             f, first = rec[k], rec[0]
             if m["value"] == "turned":
                 return f["facing"] != first["facing"]
-            if m["value"] == "getup":
-                return next((i + 1 for i, g in enumerate(F.GETUPS)
-                             if f["state"] in F.STATES[g]), 0)
             if m["value"] == "dx":
                 return round((f["x"] - first["x"]) * first["facing"], 2)
             if m["value"] == "dy":

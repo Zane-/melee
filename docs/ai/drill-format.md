@@ -429,8 +429,7 @@ its proof, never written into one drill's file.
   `up_throw` (2026-11-25: `fox-uthrow-uair` begins its try on it);
   `thrown` (in the opponent's throw, until it lets go) and, on the floor after
   it, `tech` (`tech_in_place`, `tech_roll`: its rolls), `missed_tech` (the bounce) and
-  `down` (lying there, getting up; the ways up: `getup_stand`, `getup_roll`,
-  `getup_attack`). Measured (`tests/native/engine_first_frame.py`, the drill's probes): the
+  `down` (lying there, getting up). Measured (`tests/native/engine_first_frame.py`, the drill's probes): the
   frame shield stun's animation ends is the first a new X or Y works on (Guard reads it on
   that frame), and the record of that frame is the first that has left `shield_stun`.
 - **Events** (when something happens, frame by frame): `start`, `end`, `airborne`, `lands`,
@@ -466,8 +465,7 @@ its proof, never written into one drill's file.
   `{"frames": [E1, E2]}` (from E1 to the first E2 after it; the same event twice: to its
   next time; `"last": true`: from the last E1 before E2), `{"frame_of": E}`,
   `{"happened": E}`, `{"count": E}`, `{"value": F, "at": E}` (F: `x y dx dy vx vy percent
-  state facing hitlag turned getup`; dx, dy from frame 1, dx toward where the fighter
-  faced; getup: 1 stood up, 2 rolled, 3 attacked, on the back or the stomach alike),
+  state facing hitlag turned`; dx, dy from frame 1, dx toward where the fighter faced),
   `{"distance": [E1, E2], "axis": "x"|"y"|"xy"}`, `{"frames_while": C, "from": E}` (C:
   `invulnerable airborne grounded hitlag` or `{"in": S}`: consecutive frames from E),
   `{"max_gap": E}` (the most frames between two of it in a row: a multishine's slowest),
@@ -602,7 +600,7 @@ its proof, never written into one drill's file.
 
   A number called `"ask"` is what the try asks for: in a part with several scenarios the
   client says it over the game as each try starts (`JsonDrill.called`, `Client.show_call`;
-  2026-12-23: `universal-tech`, `fox-act-after-tech`).
+  2026-12-23: `universal-tech`).
 
   `"trace": "di"` draws TM-CE's DI display for the player, in the game's world (and so in
   the client's pictures, the tutorial's and the coach's): its Lab's "DI Display",

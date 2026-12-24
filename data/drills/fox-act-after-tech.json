@@ -5,16 +5,16 @@
  "characters": [
   "fox"
  ],
- "goal": "Tech, let go of everything, dash or jump on the first free frames, then punish what misses",
- "why": "Shield, roll, spot dodge and shine after every tech are habits an opponent waits for. A dash or a jump gets {char} out of the spot instead of answering on it.",
+ "goal": "Tech or get up any way you like, then dash or jump on the first free frames",
+ "why": "Shield, roll, spot dodge and shine after every knockdown are habits an opponent waits for. A dash or a jump gets {char} out of the spot instead of answering on it.",
  "switch": "every",
  "reset": {
   "after": "quiet",
   "seconds": 1
  },
  "tutorial": {
-  "what": "Tech Fox's down throw, take your fingers off L or R, and make the first thing {char} does a dash or a jump.",
-  "expect": "Fox throws {char} at the floor. Tech it any way you like, except in the part where you miss it on purpose and get up the way it calls. The first thing {char} does once free is what is judged: a shield, a shine or an attack fails the try. In the last part he comes after you with a grab.",
+  "what": "Hit the floor, pick any way up, and make the first thing {char} does after it a dash or a jump.",
+  "expect": "Fox throws {char} at the floor. Tech in place, tech roll, or miss the tech and get up, roll or attack: your choice every time. The first thing {char} does once free is what is judged: a shield, a shine or an attack fails the try. In the last part he comes after your tech with a grab.",
   "example": [
    {
     "press": "R",
@@ -171,7 +171,69 @@
      }
     },
     "checks": [
-     "teched",
+     "shielded",
+     "acted",
+     "in time"
+    ]
+   },
+   {
+    "title": "A missed tech works the same",
+    "text": [
+     "{char} bounces for 26 frames. Then getting up takes 30 frames, a roll 35 and a getup attack 49, on the back or on the stomach.",
+     "None of them can be cut short. Let go of everything, watch {char} finish, then tap."
+    ],
+    "show": {
+     "example": {
+      "inputs": [
+       {
+        "stick": [
+         1,
+         0
+        ],
+        "frame": "LF+22",
+        "hold": 6,
+        "from": {
+         "enters": "thrown"
+        }
+       },
+       {
+        "stick": [
+         1,
+         0
+        ],
+        "frame": "LF+61",
+        "hold": 8,
+        "from": {
+         "enters": "thrown"
+        }
+       }
+      ],
+      "marks": {
+       "1": "Frame 1: {char} hits the floor, no tech",
+       "27": "Frame 27: a roll",
+       "62": "Frame 62: free. The stick is tapped: a dash"
+      },
+      "cues": [
+       {
+        "frames": [
+         27,
+         61
+        ],
+        "words": "Hands off: {char} cannot act yet",
+        "kind": "info"
+       },
+       {
+        "frames": [
+         62,
+         65
+        ],
+        "words": "Tap the stick now",
+        "kind": "go"
+       }
+      ]
+     }
+    },
+    "checks": [
      "shielded",
      "acted",
      "in time"
@@ -181,7 +243,7 @@
  },
  "scenarios": [
   {
-   "name": "Any",
+   "name": "Down throw",
    "stage": "final-destination",
    "lead": 0,
    "player": {
@@ -243,21 +305,11 @@
    },
    "camera": "normal",
    "numbers": {
-    "ask": "dash or jump",
-    "WANT": 20,
-    "DN": 0,
-    "JN": 900,
-    "N": 0,
-    "LF": 34,
-    "WAY": 1,
-    "FREE": 56,
-    "SN": 0,
-    "RN": 900,
-    "AN": 900
+    "LF": 34
    }
   },
   {
-   "name": "Dash",
+   "name": "Back throw",
    "stage": "final-destination",
    "lead": 0,
    "player": {
@@ -277,40 +329,40 @@
      },
      {
       "stick": [
-       0,
-       -1
+       -1,
+       0
       ],
       "frame": 16,
       "hold": 2
      },
      {
       "stick": [
-       0,
-       -1
+       -1,
+       0
       ],
       "frame": 20,
       "hold": 2
      },
      {
       "stick": [
-       0,
-       -1
+       -1,
+       0
       ],
       "frame": 24,
       "hold": 2
      },
      {
       "stick": [
-       0,
-       -1
+       -1,
+       0
       ],
       "frame": 28,
       "hold": 2
      },
      {
       "stick": [
-       0,
-       -1
+       -1,
+       0
       ],
       "frame": 32,
       "hold": 2
@@ -319,245 +371,7 @@
    },
    "camera": "normal",
    "numbers": {
-    "ask": "DASH",
-    "WANT": 20,
-    "DN": 0,
-    "JN": 900,
-    "N": 1,
-    "LF": 34,
-    "WAY": 1,
-    "FREE": 56,
-    "SN": 0,
-    "RN": 900,
-    "AN": 900
-   }
-  },
-  {
-   "name": "Jump",
-   "stage": "final-destination",
-   "lead": 0,
-   "player": {
-    "x": 0,
-    "percent": 20,
-    "held": true
-   },
-   "opponent": {
-    "character": "fox",
-    "x": 12,
-    "facing": "player",
-    "inputs": [
-     {
-      "press": "Z",
-      "frame": 6,
-      "hold": 2
-     },
-     {
-      "stick": [
-       0,
-       -1
-      ],
-      "frame": 16,
-      "hold": 2
-     },
-     {
-      "stick": [
-       0,
-       -1
-      ],
-      "frame": 20,
-      "hold": 2
-     },
-     {
-      "stick": [
-       0,
-       -1
-      ],
-      "frame": 24,
-      "hold": 2
-     },
-     {
-      "stick": [
-       0,
-       -1
-      ],
-      "frame": 28,
-      "hold": 2
-     },
-     {
-      "stick": [
-       0,
-       -1
-      ],
-      "frame": 32,
-      "hold": 2
-     }
-    ]
-   },
-   "camera": "normal",
-   "numbers": {
-    "ask": "JUMP",
-    "WANT": 24,
-    "DN": 900,
-    "JN": 0,
-    "N": 1,
-    "LF": 34,
-    "WAY": 1,
-    "FREE": 56,
-    "SN": 0,
-    "RN": 900,
-    "AN": 900
-   }
-  },
-  {
-   "name": "Dash",
-   "stage": "final-destination",
-   "lead": 0,
-   "player": {
-    "x": 0,
-    "percent": 20,
-    "held": true
-   },
-   "opponent": {
-    "character": "fox",
-    "x": 12,
-    "facing": "player",
-    "inputs": [
-     {
-      "press": "Z",
-      "frame": 6,
-      "hold": 2
-     },
-     {
-      "stick": [
-       0,
-       -1
-      ],
-      "frame": 16,
-      "hold": 2
-     },
-     {
-      "stick": [
-       0,
-       -1
-      ],
-      "frame": 20,
-      "hold": 2
-     },
-     {
-      "stick": [
-       0,
-       -1
-      ],
-      "frame": 24,
-      "hold": 2
-     },
-     {
-      "stick": [
-       0,
-       -1
-      ],
-      "frame": 28,
-      "hold": 2
-     },
-     {
-      "stick": [
-       0,
-       -1
-      ],
-      "frame": 32,
-      "hold": 2
-     }
-    ]
-   },
-   "camera": "normal",
-   "numbers": {
-    "ask": "DASH",
-    "WANT": 20,
-    "DN": 0,
-    "JN": 900,
-    "N": 2,
-    "LF": 34,
-    "WAY": 1,
-    "FREE": 56,
-    "SN": 0,
-    "RN": 900,
-    "AN": 900
-   }
-  },
-  {
-   "name": "Jump",
-   "stage": "final-destination",
-   "lead": 0,
-   "player": {
-    "x": 0,
-    "percent": 20,
-    "held": true
-   },
-   "opponent": {
-    "character": "fox",
-    "x": 12,
-    "facing": "player",
-    "inputs": [
-     {
-      "press": "Z",
-      "frame": 6,
-      "hold": 2
-     },
-     {
-      "stick": [
-       0,
-       -1
-      ],
-      "frame": 16,
-      "hold": 2
-     },
-     {
-      "stick": [
-       0,
-       -1
-      ],
-      "frame": 20,
-      "hold": 2
-     },
-     {
-      "stick": [
-       0,
-       -1
-      ],
-      "frame": 24,
-      "hold": 2
-     },
-     {
-      "stick": [
-       0,
-       -1
-      ],
-      "frame": 28,
-      "hold": 2
-     },
-     {
-      "stick": [
-       0,
-       -1
-      ],
-      "frame": 32,
-      "hold": 2
-     }
-    ]
-   },
-   "camera": "normal",
-   "numbers": {
-    "ask": "JUMP",
-    "WANT": 24,
-    "DN": 900,
-    "JN": 0,
-    "N": 2,
-    "LF": 34,
-    "WAY": 1,
-    "FREE": 56,
-    "SN": 0,
-    "RN": 900,
-    "AN": 900
+    "LF": 33
    }
   },
   {
@@ -691,473 +505,7 @@
    },
    "camera": "normal",
    "numbers": {
-    "ask": "dash away or jump",
-    "WANT": 20,
-    "DN": 0,
-    "JN": 900,
-    "N": 3,
-    "LF": 34,
-    "WAY": 1,
-    "FREE": 56,
-    "SN": 0,
-    "RN": 900,
-    "AN": 900
-   }
-  },
-  {
-   "name": "Get up, on your back",
-   "stage": "final-destination",
-   "lead": 0,
-   "player": {
-    "x": 0,
-    "percent": 20,
-    "held": true
-   },
-   "opponent": {
-    "character": "fox",
-    "x": 12,
-    "facing": "player",
-    "inputs": [
-     {
-      "press": "Z",
-      "frame": 6,
-      "hold": 2
-     },
-     {
-      "stick": [
-       0,
-       -1
-      ],
-      "frame": 16,
-      "hold": 2
-     },
-     {
-      "stick": [
-       0,
-       -1
-      ],
-      "frame": 20,
-      "hold": 2
-     },
-     {
-      "stick": [
-       0,
-       -1
-      ],
-      "frame": 24,
-      "hold": 2
-     },
-     {
-      "stick": [
-       0,
-       -1
-      ],
-      "frame": 28,
-      "hold": 2
-     },
-     {
-      "stick": [
-       0,
-       -1
-      ],
-      "frame": 32,
-      "hold": 2
-     }
-    ]
-   },
-   "camera": "normal",
-   "numbers": {
-    "ask": "GET UP",
-    "WANT": 20,
-    "DN": 0,
-    "JN": 900,
-    "N": 4,
-    "LF": 34,
-    "WAY": 1,
-    "FREE": 56,
-    "SN": 0,
-    "RN": 900,
-    "AN": 900
-   }
-  },
-  {
-   "name": "Roll, on your stomach",
-   "stage": "final-destination",
-   "lead": 0,
-   "player": {
-    "x": 0,
-    "percent": 20,
-    "held": true
-   },
-   "opponent": {
-    "character": "fox",
-    "x": 12,
-    "facing": "player",
-    "inputs": [
-     {
-      "press": "Z",
-      "frame": 6,
-      "hold": 2
-     },
-     {
-      "stick": [
-       -1,
-       0
-      ],
-      "frame": 16,
-      "hold": 2
-     },
-     {
-      "stick": [
-       -1,
-       0
-      ],
-      "frame": 20,
-      "hold": 2
-     },
-     {
-      "stick": [
-       -1,
-       0
-      ],
-      "frame": 24,
-      "hold": 2
-     },
-     {
-      "stick": [
-       -1,
-       0
-      ],
-      "frame": 28,
-      "hold": 2
-     },
-     {
-      "stick": [
-       -1,
-       0
-      ],
-      "frame": 32,
-      "hold": 2
-     }
-    ]
-   },
-   "camera": "normal",
-   "numbers": {
-    "ask": "ROLL",
-    "WANT": 20,
-    "DN": 0,
-    "JN": 900,
-    "N": 5,
-    "LF": 33,
-    "WAY": 2,
-    "FREE": 61,
-    "SN": 900,
-    "RN": 0,
-    "AN": 900
-   }
-  },
-  {
-   "name": "Getup attack, on your back",
-   "stage": "final-destination",
-   "lead": 0,
-   "player": {
-    "x": 0,
-    "percent": 20,
-    "held": true
-   },
-   "opponent": {
-    "character": "fox",
-    "x": 12,
-    "facing": "player",
-    "inputs": [
-     {
-      "press": "Z",
-      "frame": 6,
-      "hold": 2
-     },
-     {
-      "stick": [
-       0,
-       -1
-      ],
-      "frame": 16,
-      "hold": 2
-     },
-     {
-      "stick": [
-       0,
-       -1
-      ],
-      "frame": 20,
-      "hold": 2
-     },
-     {
-      "stick": [
-       0,
-       -1
-      ],
-      "frame": 24,
-      "hold": 2
-     },
-     {
-      "stick": [
-       0,
-       -1
-      ],
-      "frame": 28,
-      "hold": 2
-     },
-     {
-      "stick": [
-       0,
-       -1
-      ],
-      "frame": 32,
-      "hold": 2
-     }
-    ]
-   },
-   "camera": "normal",
-   "numbers": {
-    "ask": "GETUP ATTACK",
-    "WANT": 20,
-    "DN": 0,
-    "JN": 900,
-    "N": 6,
-    "LF": 34,
-    "WAY": 3,
-    "FREE": 80,
-    "SN": 900,
-    "RN": 900,
-    "AN": 0
-   }
-  },
-  {
-   "name": "Get up, on your stomach",
-   "stage": "final-destination",
-   "lead": 0,
-   "player": {
-    "x": 0,
-    "percent": 20,
-    "held": true
-   },
-   "opponent": {
-    "character": "fox",
-    "x": 12,
-    "facing": "player",
-    "inputs": [
-     {
-      "press": "Z",
-      "frame": 6,
-      "hold": 2
-     },
-     {
-      "stick": [
-       -1,
-       0
-      ],
-      "frame": 16,
-      "hold": 2
-     },
-     {
-      "stick": [
-       -1,
-       0
-      ],
-      "frame": 20,
-      "hold": 2
-     },
-     {
-      "stick": [
-       -1,
-       0
-      ],
-      "frame": 24,
-      "hold": 2
-     },
-     {
-      "stick": [
-       -1,
-       0
-      ],
-      "frame": 28,
-      "hold": 2
-     },
-     {
-      "stick": [
-       -1,
-       0
-      ],
-      "frame": 32,
-      "hold": 2
-     }
-    ]
-   },
-   "camera": "normal",
-   "numbers": {
-    "ask": "GET UP",
-    "WANT": 20,
-    "DN": 0,
-    "JN": 900,
-    "N": 7,
-    "LF": 33,
-    "WAY": 1,
-    "FREE": 56,
-    "SN": 0,
-    "RN": 900,
-    "AN": 900
-   }
-  },
-  {
-   "name": "Roll, on your back",
-   "stage": "final-destination",
-   "lead": 0,
-   "player": {
-    "x": 0,
-    "percent": 20,
-    "held": true
-   },
-   "opponent": {
-    "character": "fox",
-    "x": 12,
-    "facing": "player",
-    "inputs": [
-     {
-      "press": "Z",
-      "frame": 6,
-      "hold": 2
-     },
-     {
-      "stick": [
-       0,
-       -1
-      ],
-      "frame": 16,
-      "hold": 2
-     },
-     {
-      "stick": [
-       0,
-       -1
-      ],
-      "frame": 20,
-      "hold": 2
-     },
-     {
-      "stick": [
-       0,
-       -1
-      ],
-      "frame": 24,
-      "hold": 2
-     },
-     {
-      "stick": [
-       0,
-       -1
-      ],
-      "frame": 28,
-      "hold": 2
-     },
-     {
-      "stick": [
-       0,
-       -1
-      ],
-      "frame": 32,
-      "hold": 2
-     }
-    ]
-   },
-   "camera": "normal",
-   "numbers": {
-    "ask": "ROLL",
-    "WANT": 20,
-    "DN": 0,
-    "JN": 900,
-    "N": 8,
-    "LF": 34,
-    "WAY": 2,
-    "FREE": 61,
-    "SN": 900,
-    "RN": 0,
-    "AN": 900
-   }
-  },
-  {
-   "name": "Getup attack, on your stomach",
-   "stage": "final-destination",
-   "lead": 0,
-   "player": {
-    "x": 0,
-    "percent": 20,
-    "held": true
-   },
-   "opponent": {
-    "character": "fox",
-    "x": 12,
-    "facing": "player",
-    "inputs": [
-     {
-      "press": "Z",
-      "frame": 6,
-      "hold": 2
-     },
-     {
-      "stick": [
-       -1,
-       0
-      ],
-      "frame": 16,
-      "hold": 2
-     },
-     {
-      "stick": [
-       -1,
-       0
-      ],
-      "frame": 20,
-      "hold": 2
-     },
-     {
-      "stick": [
-       -1,
-       0
-      ],
-      "frame": 24,
-      "hold": 2
-     },
-     {
-      "stick": [
-       -1,
-       0
-      ],
-      "frame": 28,
-      "hold": 2
-     },
-     {
-      "stick": [
-       -1,
-       0
-      ],
-      "frame": 32,
-      "hold": 2
-     }
-    ]
-   },
-   "camera": "normal",
-   "numbers": {
-    "ask": "GETUP ATTACK",
-    "WANT": 20,
-    "DN": 0,
-    "JN": 900,
-    "N": 9,
-    "LF": 33,
-    "WAY": 3,
-    "FREE": 76,
-    "SN": 900,
-    "RN": 900,
-    "AN": 0
+    "LF": 34
    }
   }
  ],
@@ -1188,13 +536,10 @@
    },
    {
     "enters": "grab"
-   },
-   {
-    "enters": "missed_tech"
    }
   ],
   "cancel": [],
-  "limit": 80,
+  "limit": 200,
   "timeout": "judge",
   "within": 240,
   "missed": "Not counted: the throw did not come."
@@ -1207,17 +552,6 @@
   },
   "acted": {
    "happened": [
-    {
-     "enters": "dash"
-    },
-    {
-     "enters": "jump_squat"
-    }
-   ]
-  },
-  "what": {
-   "value": "state",
-   "at": [
     {
      "enters": "dash"
     },
@@ -1264,9 +598,14 @@
   },
   "wait": {
    "frames": [
-    {
-     "leaves": "tech"
-    },
+    [
+     {
+      "leaves": "tech"
+     },
+     {
+      "leaves": "down"
+     }
+    ],
     [
      {
       "enters": "dash"
@@ -1296,35 +635,6 @@
      "enters": "grab"
     }
    ]
-  },
-  "way": {
-   "value": "getup",
-   "at": [
-    {
-     "enters": "getup_stand"
-    },
-    {
-     "enters": "getup_roll"
-    },
-    {
-     "enters": "getup_attack"
-    }
-   ]
-  },
-  "up_wait": {
-   "frames": [
-    {
-     "leaves": "down"
-    },
-    [
-     {
-      "enters": "dash"
-     },
-     {
-      "enters": "jump_squat"
-     }
-    ]
-   ]
   }
  },
  "checks": {
@@ -1334,7 +644,7 @@
    "expect": "A tech as {char} lands",
    "words": "no tech: {char} bounced off the floor",
    "headline": "Missed tech",
-   "fix": "Press L or R once, within 20 frames of the floor."
+   "fix": "This part starts from a tech. Press L or R once, within 20 frames of the floor."
   },
   "shielded": {
    "measure": "shielded",
@@ -1368,17 +678,6 @@
    "headline": "Nothing came out",
    "fix": "Tap it as {char} finishes standing up. A tap before that does nothing, and a stick already held over only walks: it has to be a new input."
   },
-  "as called": {
-   "measure": "what",
-   "within": [
-    "WANT",
-    "WANT"
-   ],
-   "expect": "The one that was called",
-   "words": "the call was {ask}",
-   "headline": "Not the call",
-   "fix": "The call was {ask}. Read it during the throw, and decide before {char} lands."
-  },
   "not caught": {
    "measure": "caught",
    "equals": false,
@@ -1410,7 +709,7 @@
    "measure": "wait",
    "at_most": 3,
    "expect": "Within 3 frames of being free",
-   "words": "{frames} after the tech ended",
+   "words": "{frames} after {char} could act",
    "headline": "Late",
    "fix": "Tap it as {char} finishes standing up. A tap before that does nothing, and a stick already held over only walks: it has to be a new input.",
    "strict": {
@@ -1418,51 +717,19 @@
     "expect": "Within a frame of being free",
     "fix": "Tap it as {char} finishes standing up. A tap before that does nothing, and a stick already held over only walks: it has to be a new input."
    }
-  },
-  "no tech": {
-   "measure": "teched",
-   "equals": false,
-   "expect": "No tech in this part",
-   "words": "{char} teched",
-   "headline": "Teched",
-   "fix": "Leave L and R alone during the throw. This part is for the times the tech is missed."
-  },
-  "way up": {
-   "measure": "way",
-   "within": [
-    "WAY",
-    "WAY"
-   ],
-   "expect": "The way up that was called",
-   "words": "the call was {ask}",
-   "headline": "Not the call",
-   "fix": "The call was {ask}. Stick up gets up, stick left or right rolls, A attacks."
-  },
-  "up in time": {
-   "measure": "up_wait",
-   "at_most": 3,
-   "expect": "Within 3 frames of the getup ending",
-   "words": "{frames} after the getup ended",
-   "headline": "Late",
-   "fix": "Tap it as {char} finishes standing up. A tap before that does nothing, and a stick already held over only walks: it has to be a new input.",
-   "strict": {
-    "at_most": 1,
-    "expect": "Within a frame of the getup ending",
-    "fix": "Tap it as {char} finishes standing up. A tap before that does nothing, and a stick already held over only walks: it has to be a new input."
-   }
   }
  },
  "verdict": {
-  "success": "Clean: {wait_frames} after the tech ended."
+  "success": "Clean: {wait_frames} after {char} could act."
  },
  "parts": [
   {
    "name": "Dash or jump",
-   "teach": "Tech, let go of L or R, then dash or jump as {char} finishes standing up. Either one counts.",
+   "teach": "Tech, tech roll, or miss it and get up any way you like. Then dash or jump as soon as {char} is free. Every choice counts.",
    "example": [
     {
      "press": "R",
-     "frame": "KF-8",
+     "frame": "LF-8",
      "hold": 4,
      "from": {
       "enters": "thrown"
@@ -1473,7 +740,7 @@
       1,
       0
      ],
-     "frame": "KI",
+     "frame": "LF+26",
      "hold": 8,
      "from": {
       "enters": "thrown"
@@ -1482,158 +749,7 @@
    ],
    "marks": {
     "1": "Frame 1: the tech. Let go of L or R",
-    "KI-KF+1": "Frame {KI-KF+1}: free. A dash (a jump counts too)"
-   },
-   "cues": [
-    {
-     "frames": [
-      1,
-      "KI-KF"
-     ],
-     "words": "Hands off: {char} cannot act yet",
-     "kind": "info"
-    },
-    {
-     "frames": [
-      "KI-KF+1",
-      "KI-KF+4"
-     ],
-     "words": "Dash or jump",
-     "kind": "go"
-    }
-   ],
-   "checks": [
-    "teched",
-    "shielded",
-    "shined",
-    "attacked",
-    "acted",
-    "in time"
-   ],
-   "streak": 5,
-   "scenario": 0
-  },
-  {
-   "name": "On call",
-   "teach": "Each throw calls DASH or JUMP. Do that one first out of the tech.",
-   "example": [
-    {
-     "press": "R",
-     "frame": "KF-8",
-     "hold": 4,
-     "from": {
-      "enters": "thrown"
-     }
-    },
-    {
-     "stick": [
-      1,
-      0
-     ],
-     "frame": "KI+DN",
-     "hold": 8,
-     "from": {
-      "enters": "thrown"
-     }
-    },
-    {
-     "press": "X",
-     "frame": "KI+JN",
-     "hold": 4,
-     "from": {
-      "enters": "thrown"
-     }
-    }
-   ],
-   "marks": {
-    "1": "Frame 1: the tech. Let go of L or R",
-    "KI-KF+1": "Frame {KI-KF+1}: free. {ask}"
-   },
-   "cues": [
-    {
-     "frames": [
-      1,
-      "KI-KF"
-     ],
-     "words": "Hands off: {char} cannot act yet",
-     "kind": "info"
-    },
-    {
-     "frames": [
-      "KI-KF+1",
-      "KI-KF+4"
-     ],
-     "words": "{ask}",
-     "kind": "go"
-    }
-   ],
-   "checks": [
-    "teched",
-    "shielded",
-    "shined",
-    "attacked",
-    "acted",
-    "as called",
-    "in time"
-   ],
-   "streak": 8,
-   "scenario": [
-    1,
-    2,
-    3,
-    4
-   ]
-  },
-  {
-   "name": "Miss the tech",
-   "teach": "Leave L and R alone and let {char} hit the floor. Each throw calls a way up: GET UP (stick up), ROLL (stick left or right) or GETUP ATTACK (A). Then dash or jump as soon as {char} is free.",
-   "example": [
-    {
-     "stick": [
-      0,
-      1
-     ],
-     "frame": "LF+22+SN",
-     "hold": 6,
-     "from": {
-      "enters": "thrown"
-     }
-    },
-    {
-     "stick": [
-      1,
-      0
-     ],
-     "frame": "LF+22+RN",
-     "hold": 6,
-     "from": {
-      "enters": "thrown"
-     }
-    },
-    {
-     "press": "A",
-     "frame": "LF+27+AN",
-     "hold": 3,
-     "from": {
-      "enters": "thrown"
-     }
-    },
-    {
-     "stick": [
-      1,
-      0
-     ],
-     "frame": "LF+FREE",
-     "hold": 8,
-     "from": {
-      "enters": "thrown"
-     }
-    }
-   ],
-   "marks": {
-    "1": "Frame 1: {char} hits the floor, no tech",
-    "27": "Frame 27: {ask}",
-    "FREE+1": "Frame {FREE+1}: free. A dash (a jump counts too)"
+    "27": "Frame 27: free. A dash (a jump counts too)"
    },
    "cues": [
     {
@@ -1641,68 +757,30 @@
       1,
       26
      ],
-     "words": "Get ready: {ask}",
-     "kind": "info"
-    },
-    {
-     "frames": [
-      27,
-      "FREE"
-     ],
      "words": "Hands off: {char} cannot act yet",
      "kind": "info"
     },
     {
      "frames": [
-      "FREE+1",
-      "FREE+4"
+      27,
+      30
      ],
      "words": "Dash or jump",
      "kind": "go"
     }
    ],
    "checks": [
-    "no tech",
-    "way up",
     "shielded",
     "shined",
     "attacked",
     "acted",
-    "up in time"
+    "in time"
    ],
-   "streak": 6,
+   "streak": 5,
    "scenario": [
-    6,
-    7,
-    8,
-    9,
-    10,
-    11
-   ],
-   "success": "Clean: {up_wait_frames} after the getup ended.",
-   "attempt": {
-    "judge": [
-     {
-      "enters": "dash"
-     },
-     {
-      "enters": "jump_squat"
-     },
-     {
-      "enters": "shield"
-     },
-     {
-      "enters": "shine"
-     },
-     {
-      "enters": "ground_attack"
-     },
-     {
-      "enters": "grab"
-     }
-    ],
-    "limit": 200
-   }
+    0,
+    1
+   ]
   },
   {
    "name": "Punish the grab",
@@ -1799,7 +877,7 @@
     "punished"
    ],
    "streak": 5,
-   "scenario": 5,
+   "scenario": 2,
    "success": "Out of the grab, and punished.",
    "attempt": {
     "judge": [
@@ -2032,39 +1110,6 @@
    "fails": "in time"
   },
   {
-   "name": "the one that was not called",
-   "inputs": [
-    {
-     "press": "R",
-     "frame": "KF-8",
-     "hold": 4,
-     "from": {
-      "enters": "thrown"
-     }
-    },
-    {
-     "stick": [
-      1,
-      0
-     ],
-     "frame": "KI+JN",
-     "hold": 8,
-     "from": {
-      "enters": "thrown"
-     }
-    },
-    {
-     "press": "X",
-     "frame": "KI+DN",
-     "hold": 4,
-     "from": {
-      "enters": "thrown"
-     }
-    }
-   ],
-   "fails": "as called"
-  },
-  {
    "name": "out, and nothing done with it",
    "inputs": [
     {
@@ -2118,123 +1163,68 @@
    "fails": "not caught"
   },
   {
-   "name": "a tech in the missed-tech part",
+   "name": "a late dash after a missed tech and a getup",
+   "inputs": [
+    {
+     "stick": [
+      0,
+      1
+     ],
+     "frame": "LF+22",
+     "hold": 6,
+     "from": {
+      "enters": "thrown"
+     }
+    },
+    {
+     "stick": [
+      1,
+      0
+     ],
+     "frame": "LF+60",
+     "hold": 8,
+     "from": {
+      "enters": "thrown"
+     }
+    }
+   ],
+   "fails": "in time"
+  },
+  {
+   "name": "L or R to get up, still held: a shield",
    "inputs": [
     {
      "press": "R",
-     "frame": "LF-8",
-     "hold": 4,
-     "from": {
-      "enters": "thrown"
-     }
-    },
-    {
-     "stick": [
-      1,
-      0
-     ],
      "frame": "LF+26",
-     "hold": 8,
+     "hold": 50,
      "from": {
       "enters": "thrown"
      }
     }
    ],
-   "fails": "no tech"
+   "fails": "shielded"
   },
   {
-   "name": "another way up",
+   "name": "a jab after a getup attack",
    "inputs": [
     {
-     "stick": [
-      0,
-      1
-     ],
-     "frame": "LF+22+RN",
-     "hold": 6,
-     "from": {
-      "enters": "thrown"
-     }
-    },
-    {
-     "stick": [
-      1,
-      0
-     ],
-     "frame": "LF+22+AN",
-     "hold": 6,
-     "from": {
-      "enters": "thrown"
-     }
-    },
-    {
      "press": "A",
-     "frame": "LF+27+SN",
+     "frame": "LF+27",
      "hold": 3,
      "from": {
       "enters": "thrown"
      }
     },
     {
-     "stick": [
-      1,
-      0
-     ],
-     "frame": "LF+84",
-     "hold": 8,
-     "from": {
-      "enters": "thrown"
-     }
-    }
-   ],
-   "fails": "way up"
-  },
-  {
-   "name": "a late dash off the floor",
-   "inputs": [
-    {
-     "stick": [
-      0,
-      1
-     ],
-     "frame": "LF+22+SN",
-     "hold": 6,
-     "from": {
-      "enters": "thrown"
-     }
-    },
-    {
-     "stick": [
-      1,
-      0
-     ],
-     "frame": "LF+22+RN",
-     "hold": 6,
-     "from": {
-      "enters": "thrown"
-     }
-    },
-    {
      "press": "A",
-     "frame": "LF+27+AN",
+     "frame": "LF+82",
      "hold": 3,
      "from": {
       "enters": "thrown"
      }
-    },
-    {
-     "stick": [
-      1,
-      0
-     ],
-     "frame": "LF+FREE+4",
-     "hold": 8,
-     "from": {
-      "enters": "thrown"
-     }
     }
    ],
-   "fails": "up in time"
+   "fails": "attacked"
   }
  ],
  "coach": {
