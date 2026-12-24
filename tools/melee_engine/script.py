@@ -177,12 +177,16 @@ class Opponent:
     behaviour on now; `over`: the script has ended (no loop)."""
 
     def __init__(self, think, port, target, spec, seed=0, half=85.0,
-                 char=None, react=None, temperature=6.0, memory=None):
+                 char=None, react=None, temperature=6.0, memory=None,
+                 pilot=None):
         self.spec = spec
         self.seed, self.char = seed, char
         self.steps = spec["script"]
         self.loop = bool(spec.get("loop", False))
-        react = spec.get("react", S.REACT) if react is None else react
+        # the Fox pilot (pilot.Pilot) acts 19 frames after it is told: that
+        # is its reaction time, the script adds none of its own
+        react = spec.get("react", 0 if pilot is not None else S.REACT) \
+            if react is None else react
         self.rng = random.Random(seed)
         self.sense = S.Sense(port, target, react=react, think=think,
                              half=half, char=char)
@@ -190,6 +194,7 @@ class Opponent:
             self.sense.wants |= S.uses(c)
         self.ctx = B.Ctx(think, port, target, self.sense, rng=self.rng,
                          react=react, half=half, temperature=temperature)
+        self.ctx.pilot = pilot
         # what its approaches learnt (behave.Approach: the families it
         # attacked with, what each came to), from the attempts before
         # (`memory`, the drill's)
@@ -297,6 +302,16 @@ class Opponent:
     def pad(self, st, their=None):
         """This frame's raw pad (call once a frame, before it is played).
         `their`: the player's raw pad this frame."""
+        if self.ctx.pilot is None:
+            return self._pad(st, their)
+        # the pilot sees every frame, told the goal its step gives it on it;
+        # what it presses now it decided before
+        self.ctx.pilot_pad = self.ctx.pilot.ready()
+        raw = self._pad(st, their)
+        self.ctx.pilot.ask(st, self.ctx.goal)
+        return raw
+
+    def _pad(self, st, their):
         self.sense.update(st, their)
         self.ctx.their = tuple(their) if their is not None else NONE
         self.frame = self.sense.frame

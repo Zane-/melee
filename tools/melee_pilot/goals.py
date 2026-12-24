@@ -24,6 +24,7 @@ import numpy as np
 
 DELAY = 18
 STANCES = ("dash_dance", "stand", "crouch", "shield")
+DROPPED = {"crouch"}       # too few examples to learn (check 1): no labels
 COMMITS = ("hold", "go")
 MOVES = ("nair", "aerial", "grab", "up_smash", "dash_attack", "shine",
          "other")
@@ -166,7 +167,8 @@ def label(ev, rng, blanks=True, out=None):
     out: float32 [n, DIM]. `out`: a list to be given each segment as
     (first, one past the last, goal, attack frame or None, gap's first)."""
     g = blank(ev.n)
-    e, k, runs = 0, 0, ev.runs
+    e, k = 0, 0
+    runs = [r for r in ev.runs if STANCES[r[0]] not in DROPPED]
     while True:
         e += int(rng.integers(1, 20))
         if e >= ev.n - 25:

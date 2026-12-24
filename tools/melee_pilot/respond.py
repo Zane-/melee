@@ -54,10 +54,10 @@ def starts(rec):
 
 def moments(pilot, other, table, strength, seed, want, log=print):
     """-> [(told -> attacked) for each moment that counts]."""
-    import play
+    import arena
     n = len(table.g)
-    me = play.Agent(pilot, n, strength=strength, seed=seed)
-    you = play.Agent(other, n, seed=seed + 1)
+    me = arena.Agent(pilot, n, strength=strength, seed=seed)
+    you = arena.Agent(other, n, seed=seed + 1)
     got, differ, rng = [], 0, np.random.default_rng(seed)
 
     def frame(goal=None):
@@ -116,7 +116,7 @@ def summary(rows, rng=np.random.default_rng(0)):
 
 def main():
     import model as M
-    import play
+    import arena
     a = argparse.ArgumentParser()
     a.add_argument("model")
     a.add_argument("--strength", default="1")
@@ -128,7 +128,7 @@ def main():
     for s in o.strength.split(","):
         rows = []
         for k, m in enumerate(OPPONENTS):
-            with play.Table(o.games, "fox", m.split("_")[0],
+            with arena.Table(o.games, "fox", m.split("_")[0],
                             seed=o.seed + 100 * k) as t:
                 r = moments(pilot, M.load(m), t, float(s), o.seed + k,
                             o.moments)

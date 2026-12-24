@@ -18,7 +18,7 @@ not changed after its result is seen.**
 | Part | Values |
 |-|-|
 | gap | least and most horizontal distance, units |
-| stance | dash_dance, stand, crouch, shield |
+| stance | dash_dance, stand, shield (crouch was dropped: check 1) |
 | commit | hold (no attack, grab or special), go (start one within 45 frames) |
 | move | nair, aerial (any other), grab, up_smash, dash_attack, shine, other |
 | age | frames since the goal was given |
@@ -38,10 +38,16 @@ is invulnerable. The pilot is never told it, in training or in play.
 
 ## Playing it
 
-`play.py`: `Agent` (a batch of games), `Table` (games side by side).
+`arena.py`: `Agent` (a batch of games), `Table` (games side by side).
 Guidance: the network runs with the goal and without, and each part of the
 controller is drawn from `without + strength * (with - without)`. The
 strength is tuned on tuning seeds and the validation split only.
+
+A script tells it (`tools/melee_engine/pilot.py`, the script step
+`{"do": "pilot", "stance": "dash_dance", "gap": [40, 60], "commit": "hold",
+"until": "approach"}`), through `policy_server.py` (`"load": "pilot:FILE"`,
+a `"goal"` beside each frame). A script with a pilot adds no reaction time of
+its own. No drill of the client starts one yet.
 
 ## Check 1: the labels
 

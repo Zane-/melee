@@ -20,6 +20,7 @@ import loader                                            # noqa: E402
 
 def part(job):
     k, jobs, every, data = job
+    G.DROPPED = set()          # (counted all the same)
     games = loader.Games("train", data)
     c = collections.Counter()
     for i in range(k * every, len(games), jobs * every):

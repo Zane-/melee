@@ -16,6 +16,10 @@ end):
         frames the model has already decided (it plays them DELAY frames
         late, so they are fixed now): what it will press next, the model
         of a player the search engine plays against (tools/melee_engine)
+    {"load": "pilot:FILE[:STRENGTH]", ...}: the Fox pilot (tools/melee_pilot,
+        docs/ai/fox-pilot.md); each frame may carry its goal beside it:
+    {"frame": ..., "goal": {"gap": [LO, HI], "stance": S, "commit": C,
+        "move": M}}, any part left out; no goal, or null: its own play
     {"again": true}                                            a new match: -> {"ok": true}
 
 The game is never made to wait for an answer: the client asks about the
@@ -65,6 +69,55 @@ class Game:
         p["lt"] = int(l * 255)
 
 
+class Pilot:
+    """The Fox pilot in PolicyPlayer's place: act(goal)."""
+
+    def __init__(self, game, port, opponent, what, stage):
+        sys.path.insert(0, os.path.join(HERE, "..", "melee_pilot"))
+        import goals
+        import model
+        import numpy as np
+        import arena
+        path, _, strength = what.partition(":")
+        self.G, self.np, self.arena = goals, np, arena
+        self.game, self.port, self.opponent = game, port, opponent
+        self.stage = policy.STAGES.get(stage, 0)
+        self.agent = arena.Agent(model.load(path), 1,
+                                strength=float(strength or 1), late=1,
+                                seed=int.from_bytes(os.urandom(4), "little"))
+        self.delay = goals.DELAY
+        self.goal, self.age = None, 0
+        self.p = np.zeros((1, 2), arena.P)
+        self.first = False
+        # compiled before the first frame is asked about
+        self.agent.step(self.p[:, 0], self.p[:, 1],
+                        np.zeros(1, np.uint8))
+        self.agent.again()
+
+    def act(self, goal=None):
+        G, np = self.G, self.np
+        if self.first:
+            self.agent.again()
+            self.first, self.goal = False, None
+        goal = goal or None
+        self.age = self.age + 1 if goal == self.goal else 0
+        self.goal = goal
+        for j, i in enumerate((self.port, self.opponent)):
+            self.arena.seen(self.game.p[i], self.p[0, j])
+        r = self.agent.step(
+            self.p[:, 0], self.p[:, 1], np.full(1, self.stage, np.uint8),
+            None if goal is None else G.make(
+                goal.get("gap"), goal.get("stance"), goal.get("commit"),
+                goal.get("move"), self.age)[None])[0]
+        b = int(r["buttons"])
+        # sticks and trigger as Native.pad scales them: raw units / 127, 255
+        self.game.out = dict(
+            buttons=[n for n, v in BUTTONS.items() if b & v],
+            stick=[int(r["lx"]) / 127, int(r["ly"]) / 127],
+            cstick=[int(r["cx"]) / 127, int(r["cy"]) / 127],
+            l=(int(r["shoulder"]) + 0.5) / 255 if r["shoulder"] else 0.0)
+
+
 def decode(player, out):
     """A sample's controller as the pad keywords the client uses."""
     from slippi_ai import utils
@@ -99,6 +152,11 @@ def main():
         if "load" in msg:
             port, opponent = msg.get("port", 1), msg.get("opponent", 0)
             try:
+                if msg["load"].startswith("pilot:"):
+                    player = Pilot(game, port, opponent, msg["load"][6:],
+                                   msg.get("stage", "final-destination"))
+                    say(dict(ready=True, delay=int(player.delay)))
+                    continue
                 player = policy.PolicyPlayer(
                     game, port, opponent,
                     os.path.join(policy.SLIPPI_AI, "deployed_models",
@@ -133,9 +191,12 @@ def main():
             if not (game.p[port] and game.p[opponent]):
                 say(dict(pad=None))
                 continue
-            player.act()
+            if isinstance(player, Pilot):
+                player.act(msg.get("goal"))
+            else:
+                player.act()
             answer = dict(pad=game.out)
-            if msg.get("peek"):
+            if msg.get("peek") and not isinstance(player, Pilot):
                 try:
                     # the agent's queue holds what it decided DELAY frames
                     # ago for each frame to come, the next one first

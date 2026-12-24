@@ -123,6 +123,9 @@ class Ctx:
         self.temperature = temperature
         self.memory = {}
         self.their = NONE          # the player's raw pad this frame
+        # the Fox pilot, if the opponent has one (pilot.py): the goal it is
+        # told, and what it presses this frame
+        self.pilot, self.goal, self.pilot_pad = None, None, NONE
 
     @property
     def frames(self):
@@ -2242,6 +2245,41 @@ class Recover(Behaviour):
 
 # ---- the table --------------------------------------------------------------
 
+class Pilot(Behaviour):
+    """The Fox pilot (pilot.py) told a goal: `gap` [LO, HI] units, `stance`,
+    `commit`, `move`, each left out if it does not matter. Told "go", it is
+    over when the attack it began is over; else at the step's `until` or
+    `for`."""
+    name = "pilot"
+    STANCES = ("dash_dance", "stand", "shield")
+    MOVES = ("nair", "aerial", "grab", "up_smash", "dash_attack", "shine",
+             "other")
+    DECIDED = 19              # frames already decided when it is told
+
+    def __init__(self, ctx, spec):
+        super().__init__(ctx, spec)
+        if ctx.pilot is None:
+            raise ValueError("a script's \"pilot\" step needs a pilot "
+                             "(script.Opponent's `pilot`)")
+        self.goal = {k: spec[k] for k in ("gap", "stance", "commit", "move")
+                     if k in spec}
+        self.began = False
+
+    def step(self, st):
+        ctx = self.ctx
+        ctx.goal = self.goal
+        if self.goal.get("commit") == "go":
+            free = S.free(st["p"][ctx.port])
+            if self.frame > self.DECIDED and not free:
+                self.began = True
+            elif self.began and free:
+                self.done = True
+        return ctx.pilot_pad
+
+    def stop(self):
+        self.ctx.goal = None
+
+
 BEHAVIOURS = {
     "hold": Hold, "jump": Jump, "press": Press,
     "follow_grab": FollowGrab, "oos": Oos, "tech": Tech,
@@ -2249,7 +2287,7 @@ BEHAVIOURS = {
     "retreat": Retreat,
     "approach": Approach, "move": Move, "punish": Punish,
     "pressure": Pressure, "chase": Chase, "chain_grab": ChainGrab,
-    "play": Play, "recover": Recover,
+    "play": Play, "recover": Recover, "pilot": Pilot,
 }
 # in the scope, not built yet: a script naming them is refused
 NOT_BUILT = ("edgeguard",)
@@ -2353,6 +2391,11 @@ PARAMS = {
                              not isinstance(v, bool) and 1 <= v <= 8,
                              "1 to 8")},
     "play": {},
+    "pilot": {"gap": (_pair, "[LO, HI] units"),
+              "stance": (lambda v: v in Pilot.STANCES,
+                         ", ".join(Pilot.STANCES)),
+              "commit": (lambda v: v in ("hold", "go"), "hold or go"),
+              "move": (lambda v: v in Pilot.MOVES, ", ".join(Pilot.MOVES))},
     "recover": {"budget": (lambda v: isinstance(v, int) and 8 <= v <= 200,
                            "routes a decision plays ahead, 8 to 200"),
                 "to": (lambda v: v in ("ledge", "stage"), "ledge or stage"),
