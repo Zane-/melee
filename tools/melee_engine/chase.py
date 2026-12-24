@@ -104,7 +104,7 @@ SURE, LATE = 1.0, 0.3         # what a cover is worth (LATE: one whose
 # (ms) for one
 TREE = dict(tree=6)
 TREE_MS = 150
-HOPE, ROUNDS = 0.6, 3         # `refine`
+HOPE, ROUNDS = 0.6, 2         # `refine`
 PATIENT = 120                 # seconds a copy may take over one search
 #                               where nothing waits for the table
 # how far what the player did before is trusted: at most `TRUST`, half of
@@ -506,6 +506,13 @@ def refine(n, tab, games, cpu, player, moves, holds, prior=None,
     for _ in range(ROUNDS):
         if until is not None and time.time() >= until:
             break
+        for s in tab["stances"]:
+            for c in s["covers"].values():
+                if s["read"] and c["kind"] == "late":
+                    # (committed until it has seen the option, a read
+                    # has little left against another one: these were the
+                    # longest searches, and found nothing worth it)
+                    c.setdefault("chance", 0.0)
         _, shares = mixture(n, tab, prior, late=HOPE)
         cells = [(s, by[name], c) for s, share in zip(tab["stances"], shares)
                  if share > 0.05 for name, c in s["covers"].items()

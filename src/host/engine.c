@@ -464,8 +464,8 @@ static struct {
 /* the scan for an answer to a reply: its frames, every how many of a hold
    it presses, how long a press is followed, and from how many frames
    before the target is free */
-#define ORACLE_BUDGET 2400
-#define ORACLE_STEP 2
+#define ORACLE_BUDGET 400
+#define ORACLE_STEP 1
 #define ORACLE_TRIAL 16
 #define ORACLE_EARLY 14
 static struct {
