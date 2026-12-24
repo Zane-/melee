@@ -122,7 +122,7 @@ def reply_raw(name, k, side):
         "grab": (0x10, 0, 0, 0, 0, 0, 0) if p else NONE}.get(name, NONE)
 
 
-def tree_against_game(n, tab, cells=3):
+def tree_against_game(n, tab, cells=4):
     """Some of the table's covers that are not sure, their answers played
     for real against each reply from the throw's first frame: (how many,
     those that came to something else, what was tried)."""
@@ -133,11 +133,14 @@ def tree_against_game(n, tab, cells=3):
             if not c or "chance" not in c or len(room) >= cells:
                 continue
             to_throw(n)
+            # (a reply on time, then one, two and three frames late)
+            late = len(room) % 4
             C.preroll(n, s["pads"])
             r = C.searched(n, 1, 0, o["their"], len(s["pads"]) + C.AFTER,
                            then=C.MOVES, hold=C.HOLDS, stop=1, hit=10,
                            held=50, fresh=1, free=o["free"],
-                           **dict(C.SEARCH, **C.TREE))
+                           **dict(C.SEARCH, tree=6,
+                                  slack=",".join(["0"] * late + ["1"])))
             if r.tree is None:
                 continue
             room.append("%s/%s %.2f (%.0f ms, %d frames)" % (
@@ -146,7 +149,7 @@ def tree_against_game(n, tab, cells=3):
             for a in r.tree.answers:
                 for name, u in a.outcomes.items():
                     got = play_out(n, s["pads"] + a.raw(),
-                                   len(s["pads"]), o, name)
+                                   len(s["pads"]), o, name, late)
                     tried += 1
                     if got != u:
                         wrong.append("%s/%s %s against %s: %.1f, the tree "
@@ -155,18 +158,18 @@ def tree_against_game(n, tab, cells=3):
     return tried, wrong, ", ".join(room)
 
 
-def play_out(n, raws, wait, option, name):
+def play_out(n, raws, wait, option, name, late=0):
     """The opponent's `raws` from the throw's first frame (the first `wait`
     its stance, the throw's damage in them) against the player's `option`
-    and then the reply `name`: 1 caught, -0.5 hit first, 0 neither within
+    and then, `late` frames after it could, the reply `name`: 1 caught, -0.5 hit first, 0 neither within
     the frames the tree follows."""
     to_throw(n)
     their = [raw for k, raw in option["their"] for _ in range(k)]
     st = n.state()
     cpu, base = st["p"][1]["percent"], None
     side = 1
-    free = option["free"]
-    for f in range(free + 32):
+    free = option["free"] + late
+    for f in range(option["free"] + 32):
         st = n.state()
         me, it = st["p"][0], st["p"][1]
         if base is None and f >= wait:

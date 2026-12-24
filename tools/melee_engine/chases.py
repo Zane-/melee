@@ -65,7 +65,9 @@ class Player:
     it lands, the stick toward the opponent, away or neither; "none": no
     tech) and on its first free frame after that does `then`."""
 
-    def __init__(self, n, option, then, port=0, cpu=1, di=None):
+    def __init__(self, n, option, then, port=0, cpu=1, di=None, late=1):
+        self.late = late          # frames after the first it could act on
+        self.can = None           # the frame its state said it could
         self.n, self.option, self.then = n, option, then
         self.di = di              # the stick held while thrown (x, y)
         self.port, self.cpu = port, cpu
@@ -107,7 +109,14 @@ class Player:
         # on its first free frame (lying there: the first a getup can
         # begin on), one thing
         lying = me["state"] in (184, 192)
-        if self.acted is None and (S.free(me) or lying):
+        if self.can is None and (S.free(me) or lying):
+            self.can = f          # (a press now is a frame late)
+        if self.acted is None and self.late <= 0 and self.can is None:
+            row = look(self.n, self.port, self.cpu, [(1, {})], stop=0).rows
+            if row and row[0].a_state in tuple(S.FREE) + (184, 192):
+                self.acted = f    # the coming frame is the first it can
+        if self.acted is None and self.can is not None and \
+                f >= self.can + max(0, self.late - 1):
             self.acted = f
         if self.acted is not None and f < self.acted + 3:
             if lying or me["state"] in S.DOWN:
@@ -132,7 +141,7 @@ class Player:
 
 def chase_once(n, option, then, react=15, seed=1, percent=20.0, gap=12.0,
                throw="dthrow", ahead=True, reads=True, memory=None,
-               limit=420, show=False, di=None):
+               limit=420, show=False, di=None, late=1):
     """One grab, throw and chase. Returns dict(end: "caught", "escaped" or
     "no throw", how (a grab or a hit), frames, stance, option (as the
     table named it), cover, back (frames the table took), log, memory)."""
@@ -149,7 +158,7 @@ def chase_once(n, option, then, react=15, seed=1, percent=20.0, gap=12.0,
         {"do": "chase", "throw": throw, "ahead": bool(ahead),
          "reads": bool(reads)}])
     opp = Opponent(Here(n), 1, 0, spec, seed=seed, half=half, memory=memory)
-    player = Player(n, option, then, di=di)
+    player = Player(n, option, then, di=di, late=late)
     released = None
     base = None                   # their damage when the throw let go
     free_for = 0
@@ -226,9 +235,14 @@ def main():
     ap.add_argument("--di", default="",
                     help="the stick held while thrown: in, away, down "
                     "(toward or away from the opponent)")
+    ap.add_argument("--late", default="1",
+                    help="frames after the first it could that it acts: 0 "
+                    "a perfect player, 1 (by default), or a range drawn "
+                    "from each time, 0-3")
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--show", action="store_true")
     args = ap.parse_args()
+    lates = [int(x) for x in args.late.split("-")]
     t0 = time.time()
     cpus = TOP if args.cpu == "top" else args.cpu.split(",")
     for cpu in cpus:
@@ -251,6 +265,9 @@ def main():
                                 ahead=args.ahead, reads=args.reads,
                                 memory=None if args.forget else memory,
                                 show=args.show,
+                                late=random.Random(
+                                    args.seed * 977 + run).randint(
+                                        lates[0], lates[-1]),
                                 di={"in": (1, 0), "away": (-1, 0),
                                     "down": (0, -1)}.get(args.di))
                             memory = {"chase": r["memory"].get("chase", {})}

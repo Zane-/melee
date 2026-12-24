@@ -108,7 +108,11 @@
  * against a target making it, which is played against every reply and joins
  * the game; until no reply is left to answer, N lines are in it, or the
  * time (ms=) is up. A line is played to F once, and each reply branches
- * there. The reply has, after its lines and before "@ end":
+ * there. A person is not frame-perfect, and an answer a frame late against
+ * a perfect player catches most: slack=W,W,... weighs their reply beginning
+ * 0, 1, ... frames after F (they do nothing until then; by default all on
+ * F), and an outcome is the mean over it: luck, not a choice of theirs, so
+ * no column of the game. The reply has, after its lines and before "@ end":
  * "@ tree VALUE GAP MS FRAMES REPLY:SHARE,..." (what the mix is sure of on
  * average, how far from the equilibrium it is; each reply's share of the
  * target's best mix) and for each line in the game
@@ -158,6 +162,7 @@
 
 #define HORIZON_MAX 600
 #define DEPTH_MAX 8
+#define SLACK_MAX 8 /* slack=: frames late a reply may begin, and 0 */
 #define PLAYER_MAX 600
 #define LINES_MAX 64
 #define NAMES_MAX 160
@@ -433,6 +438,9 @@ static struct {
        with `hold_budget` frames */
     int tree, free, reply, reply_in, oracle;
     long hold_budget;
+    int reply_at; /* the frame of the path (t) the reply begins on */
+    float slack[SLACK_MAX];
+    int nslack; /* slack=: the weights, their sum 1 */
     /* want=S,S...: only a contact with PORT in one of these action states
        counts toward enough (what a drill counts as its answer) */
     int want[16], nwant;
@@ -1230,12 +1238,12 @@ static int play(HostPad pad)
         host.pads[eng.target] =
             eng.player[eng.t < eng.nplayer ? eng.t : eng.nplayer - 1];
     }
-    if (eng.reply >= 0 && eng.t >= eng.free - 1) {
-        if (eng.t == eng.free - 1) {
+    if (eng.reply >= 0 && eng.t >= eng.reply_at) {
+        if (eng.t == eng.reply_at) {
             eng.reply_in = toward() > 0.0F ? -1 : 1; /* PORT, from them */
         }
         host.pads[eng.target] =
-            reply_pad(eng.reply, eng.t - eng.free + 1, eng.reply_in);
+            reply_pad(eng.reply, eng.t - eng.reply_at, eng.reply_in);
     }
     eng.path[eng.t] = pad;
     eng.last = pad;
@@ -1306,7 +1314,7 @@ static int play(HostPad pad)
     if (eng.stop_contact && eng.contact_kind[eng.t] != 0) {
         return 0; /* the line is decided */
     }
-    if (eng.reply >= 0 && eng.t >= eng.free + 4 && reply_ends(eng.reply) &&
+    if (eng.reply >= 0 && eng.t >= eng.reply_at + 5 && reply_ends(eng.reply) &&
         (int) t->motion_id == MS_WAIT)
     {
         return 0; /* their reply is over, and they can act again */
@@ -2644,6 +2652,7 @@ static int tree_add(const Line* l, int at, int t0)
 {
     float* row = tree_found.u + tree_found.n * RP_COUNT;
     int branch = eng.free - 1, at_free, on = 1;
+    float left; /* the weight of the delays not played yet */
     for (int i = 0; i < tree_found.n; i++) {
         const Line* had = &tree_found.line[i];
         if (had->len == l->len &&
@@ -2666,22 +2675,45 @@ static int tree_add(const Line* l, int at, int t0)
         }
         return 1;
     }
-    mark();
-    at_free = eng.marks;
-    for (int r = 0; r < RP_COUNT; r++) {
-        if (r > 0) {
-            back_to(at_free, branch);
-        }
-        eng.reply = r;
-        while (eng.t < eng.horizon) {
+    memset(row, 0, sizeof(float) * RP_COUNT);
+    left = 1.0F;
+    for (int d = 0, first = 1; d < eng.nslack; d++) {
+        /* they have done nothing for `d` frames: caught already, no reply
+           this late or later comes in time */
+        if (d > 0) {
             int k = eng.t - t0;
             if (!play(k < l->len ? l->pads[k] : neutral())) {
+                for (int r = first ? RP_NOTHING : RP_NOTHING + 1; r < RP_COUNT;
+                     r++)
+                {
+                    row[r] += left * outcome();
+                }
                 break;
             }
         }
-        row[r] = outcome();
+        if (eng.slack[d] <= 0.0F) {
+            continue;
+        }
+        mark();
+        at_free = eng.marks;
+        /* (nothing is the same however late: once) */
+        for (int r = first ? RP_NOTHING : RP_NOTHING + 1; r < RP_COUNT; r++) {
+            back_to(at_free, branch + d);
+            eng.reply = r;
+            eng.reply_at = branch + d;
+            while (eng.t < eng.horizon) {
+                int k = eng.t - t0;
+                if (!play(k < l->len ? l->pads[k] : neutral())) {
+                    break;
+                }
+            }
+            row[r] += (r == RP_NOTHING ? 1.0F : eng.slack[d]) * outcome();
+        }
+        first = 0;
+        left -= eng.slack[d];
+        eng.reply = -1;
+        back_to(at_free, branch + d);
     }
-    eng.reply = -1;
     return 1;
 }
 
@@ -2689,7 +2721,13 @@ static int tree_add(const Line* l, int at, int t0)
 /// same branch point; the best line found into the game. Whether one was.
 static int tree_answer(int r, int at, int t0)
 {
-    int best;
+    int best, late = 0;
+    for (int d = 1; d < eng.nslack; d++) {
+        if (eng.slack[d] > eng.slack[late]) {
+            late = d; /* (against the likeliest of them) */
+        }
+    }
+    eng.reply_at = eng.free - 1 + late;
     eng.nlines = 0;
     eng.connected = 0;
     eng.budget = eng.spent + ORACLE_BUDGET;
@@ -3100,6 +3138,30 @@ const char* host_engine_begin(const char* line)
     eng.connected = 0;
     eng.reply = -1;
     eng.oracle = 0;
+    eng.nslack = 0;
+    {
+        const char* w = strstr(line, " slack=");
+        const char* p = w != NULL ? w + 7 : "1";
+        float sum = 0.0F, v;
+        int len = 0;
+        while (eng.nslack < SLACK_MAX && sscanf(p, "%f%n", &v, &len) == 1) {
+            v = v > 0.0F ? v : 0.0F;
+            eng.slack[eng.nslack++] = v;
+            sum += v;
+            p += len;
+            if (*p != ',') {
+                break;
+            }
+            p++;
+        }
+        if (!(sum > 0.0F)) {
+            return "slack=W,W,...: how likely a reply 0, 1, ... frames late "
+                   "is";
+        }
+        for (int i = 0; i < eng.nslack; i++) {
+            eng.slack[i] /= sum;
+        }
+    }
     eng.tree = (int) parse_weight(line, "tree", 0.0F);
     eng.free = (int) parse_weight(line, "free", 0.0F);
     if (eng.tree > TREE_LINES) {

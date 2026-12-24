@@ -58,7 +58,8 @@ look into like the search tree"). Where no answer is sure, the player can
 act before it lands, so what they then do is searched too: the answers that
 could land are each played against each thing the player can do on their
 first free frame (a jump, a spot dodge, a roll, a shine...), and since
-neither sees the other's choice in time the outcomes are a matrix game,
+neither sees the other's choice in time the outcomes (over a reply on time
+or a few frames late, as people's are) are a matrix game,
 solved (the engine's `tree=`, src/host/nash.c): how often to give each
 answer, and the `chance` that catches them whatever they do. Above it the
 stances against the player's options are a game too (`choose`): how often to
@@ -102,7 +103,9 @@ SURE, LATE = 1.0, 0.3         # what a cover is worth (LATE: one whose
 # the player's replies to an answer that is not sure (engine.c, `tree=`):
 # at most this many answers in the game, and while a person plays this long
 # (ms) for one
-TREE = dict(tree=6)
+# (`slack`: how likely their reply is to begin 0, 1, 2, 3 frames after the
+# first it could: a practised player's hands, a guess and not measured)
+TREE = dict(tree=6, slack="0.3,0.4,0,0.3")
 TREE_MS = 150
 HOPE, ROUNDS = 0.6, 2         # `refine`
 PATIENT = 120                 # seconds a copy may take over one search
