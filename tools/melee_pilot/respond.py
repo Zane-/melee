@@ -106,12 +106,14 @@ def moments(pilot, other, table, strength, seed, want, log=print):
 def summary(rows, rng=np.random.default_rng(0)):
     x = np.array([[r["hold"], r["go"], r["None"]] for r in rows], float)
     b = x[rng.integers(0, len(x), (2000, len(x)))].mean(1)
-    r = b[:, 1] / np.maximum(b[:, 0], 1e-9)
+    # told hold it never attacked: no ratio to give (None)
+    r = b[b[:, 0] > 0]
+    r = r[:, 1] / r[:, 0]
     h, g, n = x.mean(0)
     return dict(moments=len(x), hold=round(h, 4), go=round(g, 4),
-                blank=round(n, 4), ratio=round(g / max(h, 1e-9), 3),
-                ratio95=[round(float(v), 3)
-                         for v in np.percentile(r, [2.5, 97.5])])
+                blank=round(n, 4), ratio=round(float(g / h), 3) if h else None,
+                ratio95=[round(float(v), 3) for v in np.percentile(
+                    r, [2.5, 97.5])] if len(r) else None)
 
 
 def main():

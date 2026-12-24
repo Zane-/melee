@@ -31,6 +31,7 @@ MOVES = ("nair", "aerial", "grab", "up_smash", "dash_attack", "shine",
 GO = 45                    # frames "go" has to start an attack in
 HOLD = 60                  # frames without one that make a "hold"
 LONGEST = 180              # a segment, at most
+KEEP = 20.0                # a distance kept: it changes by no more
 GAP, STANCE, COMMIT, MOVE, AGE = 0, 3, 8, 11, 19
 DIM = 20
 SCALE = 50.0
@@ -129,6 +130,25 @@ class Events:
         k = np.searchsorted(out, np.arange(n))
         self.until = np.append(out, n)[k]     # first frame out of neutral
         self.runs = self._runs(a, me["bits"] & 1)
+        self.keeps = self._keeps()
+
+    def _keeps(self):
+        """[(first, one past the last)]: 45 frames of neutral or more in
+        which the distance changes by KEEP units at most, one after
+        another."""
+        out = []
+        for a, b in spans(self.neutral):
+            i = a
+            while b - i >= 45:
+                d = self.gap[i:min(b, i + LONGEST)]
+                wide = np.maximum.accumulate(d) - np.minimum.accumulate(d)
+                n = int(np.searchsorted(wide, KEEP, "right"))
+                if n >= 45:
+                    out.append((i, i + n))
+                    i += n
+                else:
+                    i += 5
+        return out
 
     def _runs(self, a, facing):
         """[(stance, first frame, one past the last)], 25 frames or more."""
@@ -167,7 +187,8 @@ def label(ev, rng, blanks=True, out=None):
     out: float32 [n, DIM]. `out`: a list to be given each segment as
     (first, one past the last, goal, attack frame or None, gap's first)."""
     g = blank(ev.n)
-    e, k = 0, 0
+    e, k, q = 0, 0, 0
+    keeps = ev.keeps
     runs = [r for r in ev.runs if STANCES[r[0]] not in DROPPED]
     while True:
         e += int(rng.integers(1, 20))
@@ -184,7 +205,7 @@ def label(ev, rng, blanks=True, out=None):
         while k < len(runs) and runs[k][2] - e < 25:
             k += 1
         stance = None
-        if k < len(runs) and runs[k][1] - e < 40 and rng.random() < 0.6:
+        if k < len(runs) and runs[k][1] - e < 40 and rng.random() < 0.9:
             # a stance coming up: begin at most 15 frames before it (a
             # person needs some to get into it), or inside it
             s0, s1 = runs[k][1], runs[k][2]
@@ -193,7 +214,23 @@ def label(ev, rng, blanks=True, out=None):
             if not ev.free[e]:
                 continue
             stance = runs[k][0]
-        end = min(ev.until[e], ev.n, e + int(rng.integers(30, LONGEST + 1)))
+        keep = None
+        while q < len(keeps) and keeps[q][1] - e < 45:
+            q += 1
+        if stance is None and q < len(keeps) and keeps[q][0] - e < 60 \
+                and rng.random() < 0.7:
+            # a distance about to be kept: begin at most 45 frames before
+            # it (getting there), or inside it
+            s0, s1 = keeps[q]
+            f = max(e, int(rng.integers(max(e, s0 - 45),
+                                        max(e, s1 - 45) + 1)))
+            if ev.free[f] and ev.until[f] >= s1:
+                e, keep = f, (max(f, s0), s1)
+        end = min(ev.until[e], ev.n, e + (
+            int(rng.integers(30, LONGEST + 1))
+            if stance is None and keep is None else LONGEST))
+        if keep is not None:
+            end = min(end, keep[1])
         if stance is not None:
             if ev.until[e] < runs[k][2]:
                 stance = None
@@ -202,7 +239,9 @@ def label(ev, rng, blanks=True, out=None):
         i = ev.next[e + 1]
         s = int(ev.starts[i]) if i < len(ev.starts) else 1 << 30
         commit = move = None
-        if s < end:
+        if s < end and keep is not None and rng.random() < 0.7:
+            pass                 # the distance alone, attacks and all
+        elif s < end:
             if s - e <= GO:
                 commit, move, end = 1, int(ev.moves[i]), s + 1
             else:
@@ -219,10 +258,13 @@ def label(ev, rng, blanks=True, out=None):
         t0 = e + int(rng.integers(0, 46))
         if end - t0 < 20:
             t0 = e
+        if keep is not None and end - keep[0] >= 20:
+            t0 = keep[0]
         d = ev.gap[t0:end][ev.free[t0:end]]
         if len(d) >= 10:
-            lo = max(0.0, float(d.min()) - rng.uniform(0, 8))
-            hi = float(d.max()) + rng.uniform(0, 8)
+            slack = 8 if keep is None else 3
+            lo = max(0.0, float(d.min()) - rng.uniform(0, slack))
+            hi = float(d.max()) + rng.uniform(0, slack)
             v[GAP:GAP + 3] = 1, lo / SCALE, hi / SCALE
         for at, x in ((STANCE, stance), (COMMIT, commit), (MOVE, move)):
             if x is not None:

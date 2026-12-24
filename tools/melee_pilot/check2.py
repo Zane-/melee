@@ -79,11 +79,12 @@ def main():
         timeout=240)
     lines = p.stdout.strip().split("\n")
     say("end_to_end", dict(ok=lines[-1] == "OK", said=lines[-2:]))
-    g = out["losses"]["goal_frames"]
+    g, told = out["losses"]["goal_frames"], out["told"][best]
     say("passed", dict(
         right_goals_help=g["right_minus_blank"] < 0 and g["right95"][1] < 0,
         scrambled_do_not=g["scrambled_minus_blank"] >= 0,
-        go_twice_hold=out["told"][best]["ratio"] >= 2,
+        go_twice_hold=bool(told["go"] > 0 and
+                           told["go"] >= 2 * told["hold"]),
         end_to_end=out["end_to_end"]["ok"]))
     d = os.path.join(paths.HOME, "checks")
     os.makedirs(d, exist_ok=True)
