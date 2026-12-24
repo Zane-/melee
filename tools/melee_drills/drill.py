@@ -12,9 +12,11 @@ The parts: the drill teaches one part at a time (`part`); a part passed
 `streak` times in a row opens the next. A result says which part it was,
 whether it was passed, and which comes next.
 """
+import json
 import math
+import random
 
-from melee_course.engine import (Drill, Entry, Ref, Row, STICK_SMASH,
+from melee_course.engine import (HELPLESS, Drill, Entry, Ref, Row, STICK_SMASH,
                                  SWITCH_MANUAL)
 
 from melee_drills import format as F
@@ -399,6 +401,7 @@ class JsonDrill(Drill):
     # ---- the course runtime's hooks ------------------------------------------------
 
     def setup(self, c):
+        self.tech = self.di_was = None      # (the last try's)
         if c.entry is not None:         # (the deck's: a part's list)
             self.scenario_at = c.entry.data
         sc = self.scenario()
@@ -717,12 +720,105 @@ class JsonDrill(Drill):
     def settle(self, c):
         """After a judged try, until the reset (Session.settle): the
         scripted opponent plays on (a combo on the player plays out), the
-        shield kept full in a shield drill."""
+        shield kept full in a shield drill; hit or thrown, it DIs
+        (_settle_di), and knocked off its feet it techs or gets up
+        (_settle_tech)."""
         if self.spec.get("shield") == "infinite":
             c.n.shield(c.s.person, 60.0)
         self._withhold(c, False)
         if self.op_script is not None:
             self._opponent(c)
+        if c.cpu is None or c.cpu.state not in HELPLESS or \
+                '"recover"' in self._script_text():
+            # its script has it in hand; one that recovers has its own way
+            # with a hit
+            self.tech = self.di_was = None
+            return
+        # (what its script would do goes on under it: a walk in, held through
+        # a throw, was the same DI every time)
+        c._pad.update(dict.fromkeys(c._pad, 0))
+        if not self._settle_tech(c):
+            self._settle_di(c)
+        elif c.cpu.hitlag <= 0:
+            self.di_was = None      # out of that hit or throw: the next one
+            #                         has a DI of its own (a chain grab's)
+
+    def _script_text(self):
+        op = self.scenario().get("opponent")
+        return json.dumps(op.get("script", "")) if isinstance(op, dict) \
+            else ""
+
+    tech = None             # its way off the floor, for the hit it is in
+    tech_hit = None         # its damage when that was drawn
+
+    def _settle_tech(self, c):
+        """The opponent off its feet while a punish plays out: it techs in
+        place, toward the player or away, or misses the tech and stands,
+        rolls or attacks after a moment (melee_engine.behave.Tech, all drawn
+        for each hit), so that a knockdown is a tech chase. True on a frame
+        it presses L or R or a button: nothing else is pressed then."""
+        op = c.cpu
+        if op is None:
+            return False
+        off = op.airborne and op.state in self.HURT or \
+            op.state in F.STATES["down"]
+        if off and (self.tech is None or op.percent > self.tech_hit):
+            from melee_engine import behave
+            self.tech = behave.Tech(behave.Ctx(
+                None, c.s.cpu_port, c.s.person, None, rng=self.di_rng), {})
+            self.tech_hit = op.percent
+        if self.tech is None:
+            return False
+        from melee_course.react import put_raw
+        raw = self.tech.pad(c.n.state())
+        if self.tech.done or op.state in self.THROWN:
+            self.tech = None
+            return False
+        if raw[0] == 0 and op.hitlag > 0:
+            return False                # (its DI)
+        put_raw(c, raw)
+        return raw[0] != 0 or op.hitlag <= 0
+
+    # an opponent's DI: (away from the player, up), each -1 to 1: none and
+    # the eight ways, each as likely; all of them come before one comes
+    # again (a bag, not a draw: "random DI would be better", of a draw that
+    # was weighted away from the player)
+    DI = ((0.0, 0.0), (1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0),
+          (0.7, 0.7), (-0.7, 0.7), (0.7, -0.7), (-0.7, -0.7))
+    di_bag = ()
+    HURT = tuple(range(75, 92))         # DamageHi1 to DamageFlyRoll
+    THROWN = F.STATES["thrown"]
+    di_rng = random.Random()
+    di_was = None       # (percent, thrown) at the draw; None: not hit
+    di = (0, 0)
+
+    def _settle_di(self, c):
+        """The opponent's DI while a punish plays out after the verdict
+        (2026-12-24): drawn anew for each hit and each throw, held while it
+        is frozen in the hit or in the throw, and a frame past it (the frame
+        that reads it), whatever its script would hold (settle). Never in a
+        try that is still judged: the checks and the examples are proven
+        against an opponent that does not."""
+        op = c.cpu
+        thrown = op is not None and op.state in self.THROWN
+        stuck = thrown or op is not None and op.state in self.HURT and \
+            op.hitlag > 0
+        if not stuck:
+            if self.di_was is None:
+                return
+            self.di_was = None
+        else:
+            now = (None if thrown else op.percent, thrown)
+            if now != self.di_was:
+                self.di_was = now
+                if not self.di_bag:
+                    self.di_bag = self.di_rng.sample(self.DI, len(self.DI))
+                away, up = self.di_bag.pop()
+                side = 1 if op.pos[0] >= c.me.pos[0] else -1
+                self.di = (int(round(127 * away)) * side,
+                           int(round(127 * up)))
+        if self.di != (0, 0):
+            c.cpu_press(0, self.di[0], self.di[1])
 
     def _opponent(self, c):
         """The opponent's inputs this frame: its script's pad, or its

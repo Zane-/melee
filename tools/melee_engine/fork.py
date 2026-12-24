@@ -37,7 +37,11 @@ class Fork:
     contracts.py ask of a game (`_cmd`, `_reply`, `state`, `fighter`) it
     answers."""
 
-    def __init__(self, n, timeout=10.0):
+    def __init__(self, n, timeout=10.0, state=None):
+        """`state` (Windows): the name of a state already taken with
+        `take_state`: nothing is asked of `n` then, so that the copy can be
+        started in a thread of its own while `n` plays on. Who took it
+        releases it."""
         self.timeout = timeout
         self.log = []
         self._state = None
@@ -45,7 +49,7 @@ class Fork:
         self._chunks = None
         self.p = None
         if sys.platform == "win32":
-            self._start_win32(n)
+            self._start_win32(n, state)
             return
         base = "/dev/shm" if os.path.isdir("/dev/shm") else None
         self._dir = tempfile.mkdtemp(prefix="melee-fork-", dir=base)
@@ -69,7 +73,13 @@ class Fork:
             shutil.rmtree(self._dir, ignore_errors=True)
         self.frame = None
 
-    def _start_win32(self, n):
+    @staticmethod
+    def take_state(n):
+        """Windows: the game's state at this frame, left in a named section
+        for a copy to load."""
+        return n._cmd("engine fork-state").split()[1]
+
+    def _start_win32(self, n, state=None):
         """Windows has no fork(): the game leaves its state in a named
         section ("engine fork-state"), and the copy is this program again,
         started with `--fork-child NAME`, which loads it at its first frame
@@ -79,7 +89,7 @@ class Fork:
         import subprocess
         from native import die_with_parent_win32
 
-        name = n._cmd("engine fork-state").split()[1]
+        name = state or self.take_state(n)
         self.p = subprocess.Popen(
             [str(n.exe), "--disc", str(n.disc), "--fork-child", name],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -113,10 +123,11 @@ class Fork:
             raise
         finally:
             # loaded (or failed): the section is no longer needed
-            try:
-                n._cmd("engine fork-release " + name)
-            except NativeError:
-                pass
+            if state is None:
+                try:
+                    n._cmd("engine fork-release " + name)
+                except NativeError:
+                    pass
         self.frame = None
 
     def _line(self):
@@ -241,6 +252,7 @@ class InFork:
         self.errors = []          # decisions that raised: tracebacks
         self.said = set()         # the faults already said
         self.forgotten = set()    # decisions no longer wanted
+        self.used = []            # Windows: states loaded, to be released
 
     def realtime(self):
         """Whether the frames are a person's to watch, at the console's
@@ -256,30 +268,55 @@ class InFork:
         with self.lock:
             return self.leads.get(kind, self.lead)
 
-    def submit(self, tag, fn, kind="any"):
-        if not self.realtime():
-            out = None
-            try:
-                out = fn(self.n)
-            except Exception:
-                self._fault()
-            with self.lock:
-                self.results[tag] = out
-            return
-        child = Fork(self.n)
-        t = threading.Thread(target=self._run, args=(tag, fn, child, kind),
-                             daemon=True)
-        t.start()
-
-    def _run(self, tag, fn, child, kind):
-        t0 = time.time()
+    def at_once(self, tag, fn):
+        """A decision made in the game itself, on this frame: one that is
+        known to be short."""
         out = None
         try:
+            out = fn(self.n)
+        except Exception:
+            self._fault()
+        with self.lock:
+            self.results[tag] = out
+
+    def submit(self, tag, fn, kind="any"):
+        if not self.realtime():
+            self.at_once(tag, fn)
+            return
+        t0 = time.time()
+        if sys.platform == "win32":
+            # A copy there is a program started and loaded, 110 ms: that is
+            # waited for in the decision's thread. The frame pays only for
+            # the state taken (4 ms). The states loaded since are released
+            # here, by the thread that talks to the game.
+            with self.lock:
+                used, self.used = self.used, []
+            for name in used:
+                try:
+                    self.n._cmd("engine fork-release " + name)
+                except NativeError:
+                    pass
+            child, state = None, Fork.take_state(self.n)
+        else:
+            child, state = Fork(self.n), None
+        t = threading.Thread(target=self._run, daemon=True,
+                             args=(tag, fn, child, kind, t0, state))
+        t.start()
+
+    def _run(self, tag, fn, child, kind, t0, state=None):
+        out = None
+        try:
+            if child is None:
+                child = Fork(self.n, state=state)
             out = fn(child)
         except Exception:                # reported, and nothing decided
             self._fault()
         finally:
-            child.close()
+            if child is not None:
+                child.close()
+            if state is not None:
+                with self.lock:
+                    self.used.append(state)
         took = time.time() - t0
         with self.lock:
             if tag in self.forgotten:

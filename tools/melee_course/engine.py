@@ -256,7 +256,8 @@ DEMO_OFF, DEMO_ONCE, DEMO_ALWAYS = range(3)
 
 # The reset after a judged try (Session.reset_rule, settle): in a person's
 # session with an opponent in play the game plays on until neither fighter
-# has taken damage for the quiet time (RESET_QUIET: a punish's follow-ups
+# has taken damage for the quiet time, the opponent on its feet and able to
+# act (RESET_QUIET: a punish's follow-ups
 # and a combo on the player play out), or resets when judged (RESET_JUDGED:
 # after the client's moment to read the verdict), or only when the player
 # asks (RESET_HAND: D-pad down, the pause menu's Restart). A KO or a fighter
@@ -268,6 +269,11 @@ RESETS = (RESET_QUIET, RESET_JUDGED, RESET_HAND)
 QUIET_SECONDS = 3
 SETTLE_CAP = 20 * 60
 KO_STATES = 13            # DeadDown to RebirthWait (ftCo_MS_*): a KO
+# the opponent cannot act and a punish may go on: hurt or tumbling, lying or
+# getting up, teching, held or thrown (DamageHi1 to DamageFall; DownBoundU to
+# PassiveCeil; CapturePulledHi to CaptureWaitLw; ThrownF to ThrownLwWomen)
+HELPLESS = frozenset(range(75, 92)) | {38} | frozenset(range(183, 205)) | \
+    frozenset(range(223, 233)) | frozenset(range(239, 244))
 UNDER = -10.0             # a fighter this far under the stage's floor
 
 # ---- a deck of opponents ------------------------------------------------------------
@@ -1069,7 +1075,8 @@ class Session:
         """After a judged try, before the reset: the game plays on (the
         player's pad theirs, the opponent's the drill's: Drill.settle) until
         reset_rule's moment: neither fighter damaged for the quiet time,
-        counted from the verdict or the last damage, whichever is later; at
+        counted from the verdict, the last damage or the opponent's being
+        able to act again (HELPLESS), whichever is the latest; at
         once on a KO or a fighter fallen UNDER the stage; SETTLE_CAP frames
         at most. By hand, until `each_frame` raises the player's reset.
         Nothing here is judged or counted. Returns why it ended."""
@@ -1086,7 +1093,10 @@ class Session:
             if mine is None or theirs is None:
                 return "gone"
             now = (mine["percent"], theirs["percent"])
-            if last is not None and (now[0] > last[0] or now[1] > last[1]):
+            if last is not None and (now[0] > last[0] or now[1] > last[1]) \
+                    or theirs["state"] in HELPLESS:
+                # (a knockdown is no dropped punish: a tech chase may
+                # follow it)
                 calm = 0
             last = now
             if any(f["state"] <= KO_STATES or f["y"] < UNDER

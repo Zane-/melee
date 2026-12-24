@@ -14,7 +14,7 @@
  },
  "tutorial": {
   "what": "Hit the floor, pick any way up, and make the first thing {char} does after it a dash or a jump.",
-  "expect": "Fox throws {char} at the floor. Tech in place, tech roll, or miss the tech and get up, roll or attack: your choice every time. The first thing {char} does once free is what is judged: a shield, a shine or an attack fails the try. In the last part he comes after your tech with a grab.",
+  "expect": "Fox throws {char} at the floor. Tech in place, tech roll, or miss the tech and get up, roll or attack: your choice every time. The first thing {char} does once free is what is judged: a shield, a shine or an attack fails the try. In the last part he comes after you with a grab.",
   "example": [
    {
     "press": "R",
@@ -455,45 +455,35 @@
      },
      {
       "if": {
-       "state": "tech_in_place"
+       "state": "tech"
       },
       "then": [
        {
-        "do": "press",
-        "inputs": [
-         {
-          "press": "Z",
-          "frame": 16,
-          "hold": 2
-         }
-        ]
+        "do": "follow_grab",
+        "after": 12
        }
       ],
       "else": [
        {
-        "if": {
-         "state": "tech_roll"
-        },
-        "then": [
-         {
-          "do": "press",
-          "inputs": [
-           {
-            "stick": [
-             1,
-             0
-            ],
-            "frame": 1,
-            "hold": 11
-           },
-           {
-            "press": "Z",
-            "frame": 30,
-            "hold": 2
-           }
-          ]
-         }
-        ]
+        "do": "hold",
+        "pad": "crouch",
+        "until": {
+         "any": [
+          {
+           "state": "getup_stand"
+          },
+          {
+           "state": "getup_roll"
+          },
+          {
+           "state": "getup_attack"
+          }
+         ]
+        }
+       },
+       {
+        "do": "follow_grab",
+        "after": 12
        }
       ]
      },
@@ -545,11 +535,6 @@
   "missed": "Not counted: the throw did not come."
  },
  "measures": {
-  "teched": {
-   "happened": {
-    "enters": "tech"
-   }
-  },
   "acted": {
    "happened": [
     {
@@ -590,7 +575,17 @@
   },
   "punished": {
    "happened": [
-    "connects",
+    {
+     "is": "connects",
+     "after": [
+      {
+       "enters": "dash"
+      },
+      {
+       "enters": "jump_squat"
+      }
+     ]
+    },
     {
      "enters": "holding"
     }
@@ -638,14 +633,6 @@
   }
  },
  "checks": {
-  "teched": {
-   "measure": "teched",
-   "equals": true,
-   "expect": "A tech as {char} lands",
-   "words": "no tech: {char} bounced off the floor",
-   "headline": "Missed tech",
-   "fix": "This part starts from a tech. Press L or R once, within 20 frames of the floor."
-  },
   "shielded": {
    "measure": "shielded",
    "equals": false,
@@ -684,7 +671,7 @@
    "expect": "Out of his grab",
    "words": "his grab caught {char}",
    "headline": "Grabbed",
-   "fix": "Dash away from him or jump within 3 frames of being free. A shield or standing still is what his grab beats: it is out 11 frames after {char} can act."
+   "fix": "Dash away from him or jump within 3 frames of being free. A shield or standing still is what his grab beats: it is out about 12 frames after {char} can act."
   },
   "left": {
    "measure": "first",
@@ -784,7 +771,7 @@
   },
   {
    "name": "Punish the grab",
-   "teach": "Now Fox goes to your tech and grabs. Dash away from him or jump, and the grab misses. Then hit him or grab him before he can act again.",
+   "teach": "Now Fox follows you and grabs, whichever way up you pick. Dash away from him or jump, and the grab misses. Then hit him or grab him before he can act again.",
    "example": [
     {
      "press": "R",
@@ -870,7 +857,6 @@
     }
    ],
    "checks": [
-    "teched",
     "not caught",
     "left",
     "in time",
@@ -881,7 +867,17 @@
    "success": "Out of the grab, and punished.",
    "attempt": {
     "judge": [
-     "connects",
+     {
+      "is": "connects",
+      "after": [
+       {
+        "enters": "dash"
+       },
+       {
+        "enters": "jump_squat"
+       }
+      ]
+     },
      {
       "enters": "holding"
      },
@@ -889,35 +885,15 @@
       "enters": "grabbed"
      },
      {
-      "enters": "missed_tech"
-     },
-     {
       "is": "they_recover",
       "after": "their_attack"
      }
     ],
-    "limit": 130
+    "limit": 300
    }
   }
  ],
  "mistakes": [
-  {
-   "name": "no tech",
-   "inputs": [
-    {
-     "stick": [
-      0,
-      0
-     ],
-     "frame": 1,
-     "hold": 1,
-     "from": {
-      "enters": "thrown"
-     }
-    }
-   ],
-   "fails": "teched"
-  },
   {
    "name": "L or R held through the tech",
    "inputs": [
@@ -1225,6 +1201,62 @@
     }
    ],
    "fails": "attacked"
+  },
+  {
+   "name": "standing still after a missed tech and a getup",
+   "inputs": [
+    {
+     "stick": [
+      0,
+      1
+     ],
+     "frame": "LF+22",
+     "hold": 6,
+     "from": {
+      "enters": "thrown"
+     }
+    }
+   ],
+   "fails": "not caught"
+  },
+  {
+   "name": "a shield after a getup roll",
+   "inputs": [
+    {
+     "stick": [
+      1,
+      0
+     ],
+     "frame": "LF+22",
+     "hold": 6,
+     "from": {
+      "enters": "thrown"
+     }
+    },
+    {
+     "press": "R",
+     "frame": "LF+55",
+     "hold": 60,
+     "from": {
+      "enters": "thrown"
+     }
+    }
+   ],
+   "fails": "not caught"
+  },
+  {
+   "name": "standing still after a getup attack",
+   "inputs": [
+    {
+     "press": "A",
+     "frame": "LF+27",
+     "hold": 3,
+     "from": {
+      "enters": "thrown"
+     }
+    }
+   ],
+   "fails": "not caught"
   }
  ],
  "coach": {

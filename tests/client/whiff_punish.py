@@ -17,10 +17,10 @@ exchange (the session numbers its tries, and each draws its own opponent's
 choices). Tries:
 
 1. the punish: a success; after the verdict it pummels and throws, and the
-   reset waits until 3 seconds after that damage (Reset: After damage
-   stops, the default);
+   reset waits until 1 second after the opponent can act again (Reset:
+   After damage stops, the default);
 2. the dash in only once the opponent can act again: "Too late"; with no
-   damage after it, the reset comes 3 seconds after the verdict;
+   damage after it, the reset comes 1 second after the verdict;
 3. a walk in and on into the opponent, let go next to it: caught, a
    failure saying so, and the coach's card after this second miss
    (Settings: 2);
@@ -46,6 +46,7 @@ import client  # noqa: E402
 import courses  # noqa: E402
 import window  # noqa: E402
 from melee_drills import format as F  # noqa: E402
+from melee_course.engine import HELPLESS  # noqa: E402
 from melee_engine.sense import FREE, WAIT  # noqa: E402
 from pausekeys import Chooser  # noqa: E402
 
@@ -53,7 +54,7 @@ DRILL = "fox-whiff-punish"
 KEYS = ("c", "x", "z", "s", "d", "h", "f", "t", "g", "Down", "Left",
         "Right", "Shift_L", "Return")
 DASH = 20
-QUIET = 180                  # 3 seconds
+QUIET = 60                   # 1 second (the drill's "reset")
 SEEN = 16                    # frames: its 15 of reaction, and its start seen
 NEXT_TO = 12                 # units: standing next to the opponent
 EDGE = 12                    # units past its farthest attack's distance
@@ -121,7 +122,8 @@ class Player:
         self.skipped = []
         self.told = 0                 # verdicts seen
         self.gaps = []                # per verdict: (frames to reset,
-        self.gap = None               # the last damage's frame), as counted
+        self.gap = None               # the last frame of damage or of
+        #                               the opponent helpless), as counted
         self.pause_rows = None
 
     def tap(self, game, key, frames=2):
@@ -207,6 +209,8 @@ class Player:
         both = (game.fighter(0).percent, game.fighter(1).percent)
         if g[2] is not None and (both[0] > g[2][0] or both[1] > g[2][1]):
             g[1] = g[0]
+        if game.fighter(1).state in HELPLESS:
+            g[1] = g[0]             # (held, thrown, down: no dropped punish)
         g[2] = both
         if g[0] == 2:
             for key in KEYS:
@@ -459,22 +463,22 @@ def main():
               "; ".join(s.replace("\n", " ") for s in subs))
         words = [r["words"] for r in told]
         gaps = p.gaps
-        print("   between verdict and reset (frames, last damage): %s" %
-              gaps, file=sys.stderr, flush=True)
+        print("   between verdict and reset (frames, last damaged or "
+              "helpless): %s" % gaps, file=sys.stderr, flush=True)
         check("the punish: dash back as it swings, dash in and grab: a "
               "success", len(told) >= 1 and told[0]["success"] and
               told[0].get("part") == "Punish the whiff",
               words[0] if words else "")
         g = gaps[0] if gaps else (0, 0)
-        check("after it a pummel and a throw: the reset waits 3 seconds "
-              "from that damage", g[1] > 0 and
+        check("after it a pummel and a throw: the reset waits until 1 "
+              "second after the opponent can act again", g[1] > 0 and
               QUIET - 2 <= g[0] - g[1] <= QUIET + 6, str(g))
         check("the dash in once it can act again: judged late",
               len(told) >= 2 and not told[1]["success"] and
               words[1].startswith("Too late:"), words[1] if len(words) > 1
               else "")
         g = gaps[1] if len(gaps) > 1 else (0, 0)
-        check("no damage after the verdict: the reset 3 seconds later",
+        check("no damage after the verdict: the reset 1 second later",
               g[1] == 0 and QUIET - 2 <= g[0] <= QUIET + 6, str(g))
         check("dashing in and standing next to it: caught, a failure saying "
               "so", len(told) >= 3 and not told[2]["success"] and
@@ -492,7 +496,7 @@ def main():
         rows = p.pause_rows or []
         check("the pause menu's Reset and Quiet time say what Settings "
               "says", [r[2] for r in rows] == ["After damage stops",
-                                               "3 seconds"],
+                                               "1 second"],
               str(rows))
         check("every try counted", not p.skipped, str(p.skipped))
         bad = [line.strip()[:160] for line in w.log

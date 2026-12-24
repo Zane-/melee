@@ -631,15 +631,25 @@ typedef struct ForkHeader {
     uint32_t aram_used;
 } ForkHeader;
 
+/* A section is kept once released, for the next state: a new one's pages
+   are made and zeroed as they are first written, in the frame a person is
+   watching. The first FORK_VIEWS stay mapped too: mapped anew, their 20000
+   pages are each a fault again (80 MB: 20 ms, where the copy itself is 5).
+   No more than that: this is a 32-bit program. */
+#define FORK_VIEWS 2
+#define FORK_ROOM ((size_t) 8 << 20) /* over the state's size: its heap grows */
 static struct {
     void* blob;
+    uint8_t* view; /* where it is mapped, if it stays so */
+    size_t size;
+    int busy;
     char name[64];
 } fork_states[FORKS_MAX];
 static unsigned fork_counter;
 
 /// "engine fork-state": this game's state into a new named section; "@ ok
 /// NAME". It is kept until "engine fork-release NAME", or until FORKS_MAX
-/// newer ones have been made.
+/// more are taken and none released.
 static const char* engine_fork_state(void)
 {
     static char reply[96];
@@ -649,26 +659,58 @@ static const char* engine_fork_state(void)
     size_t total;
     uint8_t* view;
     ForkHeader* head;
-    int slot = (int) (fork_counter % FORKS_MAX);
+    int slot = -1;
 
     /* A forked game forks too, as on Linux (tests/native/rollback.py: a
        copy of a copy). Its own rollback, if running, is its process's own
        (the copy is another process: it makes its own mirror). */
-    if (fork_states[slot].blob != NULL) {
-        host_win32_blob_free(fork_states[slot].blob);
-        fork_states[slot].blob = NULL;
-    }
     host_aram_extent(&aram, &aram_used);
     total = sizeof(ForkHeader) + state_size + aram_used;
-    snprintf(fork_states[slot].name, sizeof fork_states[slot].name,
-             "Local\\melee-fork-%lu-%u", host_win32_pid(), fork_counter++);
-    fork_states[slot].blob =
-        host_win32_blob_new_named(fork_states[slot].name, total);
+    for (int i = 0; i < FORKS_MAX && slot < 0; i++) {
+        if (fork_states[i].blob != NULL && !fork_states[i].busy &&
+            fork_states[i].size >= total)
+        {
+            slot = i;
+        }
+    }
+    if (slot < 0) {
+        for (int i = 0; i < FORKS_MAX && slot < 0; i++) {
+            if (!fork_states[i].busy) {
+                slot = i;
+            }
+        }
+        if (slot < 0) { /* all taken and never released: the oldest */
+            slot = (int) (fork_counter % FORKS_MAX);
+        }
+        if (fork_states[slot].view != NULL) {
+            host_win32_blob_unmap(fork_states[slot].view);
+            fork_states[slot].view = NULL;
+        }
+        if (fork_states[slot].blob != NULL) {
+            host_win32_blob_free(fork_states[slot].blob);
+        }
+        snprintf(fork_states[slot].name, sizeof fork_states[slot].name,
+                 "Local\\melee-fork-%lu-%u", host_win32_pid(),
+                 fork_counter++);
+        fork_states[slot].size = total + FORK_ROOM;
+        fork_states[slot].blob = host_win32_blob_new_named(
+            fork_states[slot].name, fork_states[slot].size);
+    }
     if (fork_states[slot].blob == NULL) {
+        fork_states[slot].busy = 0;
         return "no memory for a forked game's state";
     }
-    view = host_win32_blob_map(fork_states[slot].blob, total);
+    fork_states[slot].busy = 1;
+    view = fork_states[slot].view;
     if (view == NULL) {
+        view = host_win32_blob_map(fork_states[slot].blob,
+                                   fork_states[slot].size);
+        if (slot < FORK_VIEWS) {
+            fork_states[slot].view = view;
+        }
+    }
+    if (view == NULL) {
+        fork_states[slot].busy = 0;
         return "cannot map a forked game's state";
     }
     head = (ForkHeader*) view;
@@ -679,7 +721,9 @@ static const char* engine_fork_state(void)
     if (aram_used != 0) {
         memcpy(view + sizeof *head + state_size, aram, aram_used);
     }
-    host_win32_blob_unmap(view);
+    if (fork_states[slot].view == NULL) {
+        host_win32_blob_unmap(view);
+    }
     snprintf(reply, sizeof reply, "@ ok %s\n", fork_states[slot].name);
     fputs(reply, stdout);
     return "";
@@ -693,8 +737,7 @@ static const char* engine_fork_release(const char* line)
         if (fork_states[i].blob != NULL &&
             strcmp(fork_states[i].name, name) == 0)
         {
-            host_win32_blob_free(fork_states[i].blob);
-            fork_states[i].blob = NULL;
+            fork_states[i].busy = 0;
         }
     }
     return NULL;

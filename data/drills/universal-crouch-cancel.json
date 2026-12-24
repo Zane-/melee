@@ -34,6 +34,7 @@
  "why": "A hit taken crouching has two thirds of its knockback, and with the stick held down {char} is back on the floor as its freeze ends, while the attacker is still in its move. Coming into an opponent's reach crouching turns its attack into {char}'s punish. How much damage that holds to depends on the attack: past it, the hit knocks {char} down all the same.",
  "switch": "every",
  "shield": "infinite",
+ "reset": {"after": "quiet", "seconds": 1},
  "tutorial": {
   "what": "Come into the opponent's reach and hold the stick down before it attacks. Keep it down through the hit's freeze: {char} stays on the floor. Then the C-stick down, A or Z.",
   "expect": "The opponent moves about and attacks when {char} comes in, or comes in itself: another opponent, attack and damage every try. A try begins when its attack hits and is judged when {char}'s punish lands or the opponent can act again: whether {char} was crouching, stayed on the floor, and punished.",

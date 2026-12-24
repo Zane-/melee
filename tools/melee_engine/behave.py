@@ -281,6 +281,98 @@ class Press(Behaviour):
         return [NONE] * k
 
 
+class FollowGrab(Behaviour):
+    """Goes after a player coming off the floor (a tech, a tech roll, a
+    getup) to where they are now, and grabs so that the grab is out `after`
+    frames after they can act: it sets off in time for a dash grab, or grabs
+    standing when it is there already. Farther than it can get to by then,
+    it grabs late. A getup attack it crouch cancels first. Its timing is Fox's (his
+    grab is out 6 frames after the press, his dash grab 11)."""
+    name = "follow_grab"
+    # how long each way up lasts: Passive, PassiveStandF and B, then
+    # DownStand, DownAttack, DownFoward, DownBack
+    LASTS = {199: 26, 200: 40, 201: 40, 186: 30, 194: 30, 187: 49, 195: 49,
+             188: 35, 189: 35, 196: 35, 197: 35}
+    ATTACKS, CLEAR, HITS = (187, 195), 27, 32.0     # a getup attack: over
+    #                               after its last hit; how far it hits
+    STAND, DASH = 7, 11             # a press to its grab being out
+    PACE = 1.2                      # units a frame, walking
+    CLOSE, WALK = 10.0, 20.0        # units: a standing grab's reach; the
+    #                               farthest it walks into it from
+    SLIDE, REACH = 22.0, 22.0       # where it aims to dash grab from, and the
+    #                               most it catches from
+    SPEED, LEAD = 2.3, 4            # units a frame; how far ahead of a
+    #                               roll it aims, in frames
+    GIVE_UP = 40
+
+    def __init__(self, ctx, spec):
+        super().__init__(ctx, spec)
+        self.after = spec.get("after", 11)
+        self.left = None        # frames until the player can act
+        self.was = None         # where the player was the frame before
+        self.pressed = False
+
+    def step(self, st):
+        me, them = st["p"][self.ctx.port], st["p"][self.ctx.target]
+        if me is None or them is None or self.pressed:
+            self.done = True
+            return NONE
+        lasts = self.LASTS.get(them["state"])
+        if lasts is not None:
+            self.left = lasts - them["frame"]
+        elif self.left is None:
+            self.done = True
+            return NONE
+        else:
+            self.left -= 1
+        due = self.left + self.after    # frames until the grab is to be out
+        if due < -self.GIVE_UP:
+            self.done = True
+            return NONE
+        # (what they do once free it has not seen yet: it goes on to where
+        # they got up)
+        moved = 0.0 if self.was is None or lasts is None else \
+            them["x"] - self.was
+        if lasts is not None or self.was is None:
+            self.was = them["x"]
+        gap = abs(self.was - me["x"])
+        if them["state"] in self.ATTACKS and them["frame"] < self.CLEAR \
+                and gap < self.HITS:
+            return CROUCH
+        aim = self.was + moved * self.LEAD - me["x"]
+        way = 1 if aim >= 0 else -1
+        far = abs(aim)
+        going = me["state"] in (S.DASH, S.RUN)
+        run = (0, 127 * way, 0, 0, 0, 0, 0)
+        if going and me["facing"] == way:
+            if due > self.DASH or gap > self.REACH:
+                return run
+            self.pressed = True
+            return (0x10, 127 * way, 0, 0, 0, 0, 0)
+        if not S.free(me) or me["state"] == S.GUARD_OFF:
+            return NONE         # (a stick held out of a hit or a shield
+            #                     only walks)
+        if me["state"] in S.SQUATS and me["facing"] != way:
+            return NONE         # (up out of the crouch, then the turn)
+        if self.CLOSE < far <= self.WALK and (
+                far - self.CLOSE) / self.PACE <= due - self.STAND + 3:
+            return (0, 50 * way, 0, 0, 0, 0, 0)     # a dash grab from
+            #               here would follow a dash away and catch it
+        if far > self.CLOSE:
+            if me["state"] in S.WALKS and far > self.WALK:
+                return NONE     # (a dash is a new push of the stick)
+            turn = 0 if me["facing"] == way else 1
+            start = self.DASH + 1 + turn + \
+                max(0.0, far - self.SLIDE) / self.SPEED
+            return run if due <= start else NONE
+        if me["facing"] != way:
+            return (0, 50 * way, 0, 0, 0, 0, 0)     # a turn, not a dash
+        if due <= self.STAND and not going:
+            self.pressed = True
+            return (0x10, 0, 0, 0, 0, 0, 0)
+        return NONE
+
+
 class Jump(Behaviour):
     """Presses jump now, the stick held (`stick`: [toward the player, up],
     [-1, 0] by default: away): a jump from the ground, a double jump in the
@@ -1180,6 +1272,9 @@ class Driven(Behaviour):
     kind = "drive"
     idle = NONE
     RETRY = 3                 # frames held before looking again
+    # a search short enough for the frame it is asked on (a few ms): made
+    # in the game itself, there and then, with no copy of it
+    quick = False
 
     def __init__(self, ctx, spec):
         super().__init__(ctx, spec)
@@ -1223,7 +1318,7 @@ class Driven(Behaviour):
         think = self.ctx.think
         self._collect()
         if self.pending is None and not self.finished:
-            lead = think.lead_for(self.kind)
+            lead = 0 if self.quick else think.lead_for(self.kind)
             if len(self.queue) <= lead:
                 pre = (self.queue + [self.idle] * lead)[:lead]
                 fn = self.job(st, pre)
@@ -1231,7 +1326,10 @@ class Driven(Behaviour):
                     self.tag += 1
                     tag = ("drive", id(self), self.tag)
                     self.pending = (tag, self.frame, self.frame + lead)
-                    think.submit(tag, fn, self.kind)
+                    if self.quick and hasattr(think, "at_once"):
+                        think.at_once(tag, fn)
+                    else:
+                        think.submit(tag, fn, self.kind)
                     self._collect()
         return self.queue.pop(0) if self.queue else self.idle
 
@@ -1254,8 +1352,12 @@ class Move(Driven):
     fighter's state does not allow it). An aerial is L-cancelled unless
     `lcancel` is false: then it lands with its whole landing lag, as from
     an opponent who misses the L-cancel (an approach that can be punished
-    on landing)."""
+    on landing). One move is played ahead, 3 to 4 ms in the window build
+    on the graphics card, so it is done on the frame (`quick`): a copy of
+    the game for it stood the game still for 141 ms at every attack on
+    Windows (measured 2026-12-24, `fox-whiff-punish`)."""
     name = "move"
+    quick = True
 
     def job(self, st, pre):
         self.finished = True
@@ -2007,7 +2109,8 @@ class Recover(Behaviour):
 # ---- the table --------------------------------------------------------------
 
 BEHAVIOURS = {
-    "hold": Hold, "jump": Jump, "press": Press, "oos": Oos, "tech": Tech,
+    "hold": Hold, "jump": Jump, "press": Press,
+    "follow_grab": FollowGrab, "oos": Oos, "tech": Tech,
     "footsies": Footsies,
     "retreat": Retreat,
     "approach": Approach, "move": Move, "punish": Punish,
@@ -2049,6 +2152,9 @@ PARAMS = {
     "press": {"inputs": (_presses, "inputs by frame: press A B X Y or Z, "
                                    "stick or cstick [toward the player, "
                                    "up], frame from 1, hold")},
+    "follow_grab": {"after": (lambda v: isinstance(v, int) and
+                              not isinstance(v, bool) and 0 <= v <= 60,
+                              "frames, 0 to 60")},
     "hold": {"pad": (lambda v: v in Hold.PADS, "stand, shield or crouch"),
              "near": (lambda v: isinstance(v, (int, float)) and
                       not isinstance(v, bool) and v >= 0, "units"),

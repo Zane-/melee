@@ -84,7 +84,7 @@ in `src/host/win32/`, Winsock, and these link options:
 | `sigaction` crash handler (`main.c`) | unhandled-exception filter (`compat.c`); prints the faulting instruction and callers for `addr2line` | none |
 | stdout line-buffered | unbuffered (Windows' C library has no line buffering) | none for readers of lines |
 | `fork()` snapshots (`control.c`) | the whole state copied into a page-file section, outside the 32-bit address space (`compat.c` blobs) | none for the game's state; the host's own side goes on, as with `load` |
-| `engine fork` (`engine.c`) | `engine fork-state` + another process of the program, `--fork-child NAME`, loaded at its first frame boundary (`tools/melee_engine/fork.py`) | none |
+| `engine fork` (`engine.c`) | `engine fork-state` + another process of the program, `--fork-child NAME`, loaded at its first frame boundary (`tools/melee_engine/fork.py`); the game goes on while it loads (110 ms), and pays 4 ms for the state (80 MB, into a section kept mapped; 141 ms in all until 2026-12-24, at every attack of a scripted opponent) | none |
 | linker script gathering the game's statics | `.data$gs*` section names, sorted by the PE linker (`native_build.py` `gather_win32`) | none |
 | written pages by userfaultfd and the pagemap's scan, or soft-dirty (`rollback.c`) | `MEM_WRITE_WATCH` / `GetWriteWatch` on the fixed mappings; the statics compared page by page with the mirror | none |
 | `-mms-bitfields` (MinGW's default) | `-mno-ms-bitfields` | the Linux build's struct layout |

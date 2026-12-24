@@ -93,6 +93,10 @@ STATES = {
     "throw": (219, 220, 221, 222), "up_throw": 221,
     "tech": (199, 200, 201), "tech_in_place": 199, "tech_roll": (200, 201),
     "missed_tech": (183, 191), "down": tuple(range(183, 199)),
+    # the ways up off the floor: DownStand, DownAttack, DownFoward and
+    # DownBack (face up, then face down)
+    "getup_stand": (186, 194), "getup_attack": (187, 195),
+    "getup_roll": (188, 189, 196, 197),
     "air_dodge": 236, "platform_drop": 244, "teeter": (245, 246),
     "roll": (233, 234), "spot_dodge": 235,
     # the shield's own (in "shield" too): stun after a hit on it,

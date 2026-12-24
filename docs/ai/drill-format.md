@@ -429,7 +429,8 @@ its proof, never written into one drill's file.
   `up_throw` (2026-11-25: `fox-uthrow-uair` begins its try on it);
   `thrown` (in the opponent's throw, until it lets go) and, on the floor after
   it, `tech` (`tech_in_place`, `tech_roll`: its rolls), `missed_tech` (the bounce) and
-  `down` (lying there, getting up). Measured (`tests/native/engine_first_frame.py`, the drill's probes): the
+  `down` (lying there, getting up; the ways up: `getup_stand`, `getup_roll`,
+  `getup_attack`). Measured (`tests/native/engine_first_frame.py`, the drill's probes): the
   frame shield stun's animation ends is the first a new X or Y works on (Guard reads it on
   that frame), and the record of that frame is the first that has left `shield_stun`.
 - **Events** (when something happens, frame by frame): `start`, `end`, `airborne`, `lands`,
@@ -530,8 +531,12 @@ its proof, never written into one drill's file.
   done for 3 seconds ... test out follow ups from punishes and such much more
   naturally"). In the client, a drill with an opponent plays on after the verdict, the
   player's pad theirs and the opponent's script running (`Drill.settle`), and resets once
-  neither fighter has taken damage for 3 seconds, counted from the verdict or the last
-  damage (`Session.settle`, `reset_rule` in `tools/melee_course/engine.py`); a KO or a
+  neither fighter has taken damage for 3 seconds, counted from the verdict, the last damage or
+  the opponent being able to act again: hit, held, thrown, lying or teching it is still being
+  punished (`engine.HELPLESS`). Hit or thrown there it DIs, none or one of eight ways, all before one comes again,
+  and off its feet it techs in place, rolls, or misses the tech and gets up, drawn for each hit
+  (`JsonDrill._settle_di`, `_settle_tech`, 2026-12-24)
+  (`Session.settle`, `reset_rule` in `tools/melee_course/engine.py`); a KO or a
   fighter 10 units under the stage's floor resets at once, and it waits 20 seconds at
   most. Nothing after the verdict changes it or the stats; the next try starts after the
   reset. A drill without an opponent, or one that does not reset (`flow`), is as before.
