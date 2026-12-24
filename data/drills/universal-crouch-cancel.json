@@ -8499,7 +8499,7 @@
        },
        {
         "weight": 2,
-        "steps": [{"do": "tech", "option": "none", "getup": "attack", "near": 16, "wait": [70, 100]}]
+        "steps": [{"do": "tech", "option": "none", "getup": "attack", "near": 16, "wait": [60, 80]}]
        }
       ]
      },
@@ -8800,7 +8800,7 @@
        },
        {
         "weight": 2,
-        "steps": [{"do": "tech", "option": "none", "getup": "attack", "near": 16, "wait": [70, 100]}]
+        "steps": [{"do": "tech", "option": "none", "getup": "attack", "near": 16, "wait": [60, 80]}]
        }
       ]
      },
@@ -9101,7 +9101,7 @@
        },
        {
         "weight": 2,
-        "steps": [{"do": "tech", "option": "none", "getup": "attack", "near": 16, "wait": [70, 100]}]
+        "steps": [{"do": "tech", "option": "none", "getup": "attack", "near": 16, "wait": [60, 80]}]
        }
       ]
      },
@@ -9402,7 +9402,7 @@
        },
        {
         "weight": 2,
-        "steps": [{"do": "tech", "option": "none", "getup": "attack", "near": 16, "wait": [70, 100]}]
+        "steps": [{"do": "tech", "option": "none", "getup": "attack", "near": 16, "wait": [60, 80]}]
        }
       ]
      },
@@ -9703,7 +9703,7 @@
        },
        {
         "weight": 2,
-        "steps": [{"do": "tech", "option": "none", "getup": "attack", "near": 16, "wait": [70, 100]}]
+        "steps": [{"do": "tech", "option": "none", "getup": "attack", "near": 16, "wait": [60, 80]}]
        }
       ]
      },
@@ -10004,7 +10004,7 @@
        },
        {
         "weight": 2,
-        "steps": [{"do": "tech", "option": "none", "getup": "attack", "near": 16, "wait": [70, 100]}]
+        "steps": [{"do": "tech", "option": "none", "getup": "attack", "near": 16, "wait": [60, 80]}]
        }
       ]
      },
@@ -10305,7 +10305,7 @@
        },
        {
         "weight": 2,
-        "steps": [{"do": "tech", "option": "none", "getup": "attack", "near": 16, "wait": [70, 100]}]
+        "steps": [{"do": "tech", "option": "none", "getup": "attack", "near": 16, "wait": [60, 80]}]
        }
       ]
      },

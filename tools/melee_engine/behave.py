@@ -446,7 +446,8 @@ class Tech(Behaviour):
     OPTIONS = ("in_place", "toward", "away", "none", "mix")
     GETUPS = ("stand", "toward", "away", "attack", "mix")
     REACH = 12          # frames ahead the floor is looked for
-    ALONE = 240         # frames it lies there for a player who stays away
+    ALONE = 90          # frames it lies there for a player who stays away (the
+                        # game stands it up by itself before long)
     # frames of the hit's freeze left when it may press: measured (Fox's
     # shine on Falco, who meets the floor on the first frame after it), a
     # press with 1 or 2 left techs, with 3 or more it does not
