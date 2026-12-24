@@ -200,7 +200,7 @@ DIRECTIONS = ("up", "down", "forward", "back", "neutral")
 EVENTS = SIMPLE_EVENTS + EVENT_KINDS
 MEASURES = ("jump_kind", "held", "frames", "frame_of", "happened", "count",
             "value", "distance", "frames_while", "angle", "max_gap",
-            "moved_while")
+            "moved_while", "answered")
 # what a "value" measure reads at an event: dx, dy from the attempt's first
 # frame (dx toward where the player faced then)
 FIELDS = ("x", "y", "dx", "dy", "vx", "vy", "percent", "state", "facing",
@@ -1034,6 +1034,11 @@ def _problems(spec):
                      'last: true (frames: from the last [0] before [1])')
         elif k in ("frame_of", "happened", "count", "max_gap"):
             event(m[k], w)
+        elif k == "answered":
+            # frames from the opponent setting off (an approach) to the
+            # player entering STATE, as the hit ("at") finds them in it
+            state(m[k], w)
+            event(m.get("at", "hit"), w + ".at")
         elif k == "moved_while":
             need(m[k] in CONDITIONS, w, "moved_while: one of %s" %
                  ", ".join(CONDITIONS))

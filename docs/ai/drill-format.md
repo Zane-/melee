@@ -374,6 +374,7 @@ and `tests/engine/crouch.py` are to pass before it counts as done.
 |-|-|
 | A drill | `data/drills/<id>.json`: nothing but the words below |
 | The words, the checking of a file | `tools/melee_drills/format.py` |
+| Does it reward the skill, and only that? | `python tools/melee_drills/standin.py <id> --part N --who react` (moves about, sees the game 15 frames late, crouches when the opponent has come in, is fooled by fakes) and `--who hold` (sits in a crouch). Crouch cancel's "Any attack", 2026-12-24: 54 tries: the first crouched in time through 22 of 39 attacks and was grabbed 14 times, the second was grabbed 27 times of 27. "The getup attack": covering it and answering what is seen, 55 right of 84; only holding down, 0 of 42 |
 | Its example against the opponent a person plays | `python tools/melee_drills/check_play.py <id>`: `check.py` proves an example against the demonstration's opponent, which does one thing; this plays it against the scenario's own script, several runs a scenario, each with a seed of its own, and says how often the part's checks pass. `--follow`: until the try begins the example's left and right follow the side the opponent is on (one that plays footsies can cross over; a person turns to it). A scenario that never passes is one the drill teaches wrongly, where the opponent's action sets the situation; against an opponent that roams or thinks it says where the example is rigid ("Every drill with a scripted opponent, checked in play") |
 | Pictures of a drill's tutorial cards | `python -u tests/client/drill_smoke.py <id> --shots build/shots/cards/<id> --frames 1,2,5`: each card that plays an example, paused on each frame named (stepped to with the D-pad), for a person to read the caption and the cue on that frame. Not into the repository |
 | The damage a part's example holds at | `python tools/melee_drills/percent_range.py <id> [--part N] [--lo A] [--hi B] [--step N]`: per scenario and character, the range around the scenario's own damage in which the example still passes the part's checks (a binary search each way; `--step 1` tries every percent, for a multi-hit attack). A drill draws a try's damage inside it: `"percent": [LO, "TOP"]`, `TOP` a number of the scenario and, per character, of its `numbers_for` |
@@ -483,7 +484,10 @@ its proof, never written into one drill's file.
   next time; `"last": true`: from the last E1 before E2), `{"frame_of": E}`,
   `{"happened": E}`, `{"count": E}`, `{"value": F, "at": E}` (F: `x y dx dy vx vy percent
   state facing hitlag turned`; dx, dy from frame 1, dx toward where the fighter faced),
-  `{"distance": [E1, E2], "axis": "x"|"y"|"xy"}`, `{"frames_while": C, "from": E}` (C:
+  `{"distance": [E1, E2], "axis": "x"|"y"|"xy"}`, `{"answered": STATE}` (frames from the opponent setting off, an approach
+  committed to or a demonstration's walk in, to the player entering STATE, for a hit taken in
+  STATE; 0 or less: they were in it already; none if not in it. Crouch cancel: a crouch held
+  before the approach is not an answer to it), `{"frames_while": C, "from": E}` (C:
   `invulnerable airborne grounded hitlag` or `{"in": S}`: consecutive frames from E),
   `{"max_gap": E}` (the most frames between two of it in a row: a multishine's slowest),
   `{"moved_while": C}` (distance moved on frames that, with the one before, meet C: in

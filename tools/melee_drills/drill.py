@@ -667,6 +667,40 @@ class JsonDrill(Drill):
                 c.timer > F.HELD_MOST):
             self._withhold(c, False)
 
+    def _going(self):
+        """The scripted opponent is on its way in: an approach committed
+        to, or (a demonstration's opponent) walking or running up to a
+        distance, or its named move."""
+        o = self.op_script
+        b = getattr(o, "cur", None)
+        if b is None:
+            return False
+        if hasattr(b, "committed"):
+            return b.committed is not None
+        s = o.cur_spec or {}
+        if s.get("do") == "hold" and s.get("pad") == "stand" and \
+                s.get("for", 99) <= 10 and "until" not in s:
+            # (come in, and settling for a moment before its move)
+            return self.v.get("ages", {}).get("go", 0) > 0
+        return s.get("do") == "move" or (
+            s.get("do") == "hold" and "near" in s and
+            (s.get("stick") or [0])[0] > 0)
+
+    def _ages(self, c):
+        """Frames the opponent has been on its way in ("go"), and the
+        player in each state an "answered" measure names, both up to this
+        frame (0: not now): kept while a try has not begun, so that what
+        began first is known when the hit starts it."""
+        was = self.v.get("ages", {})
+        out = {"go": was.get("go", 0) + 1 if self._going() else 0}
+        for m in self.spec["measures"].values():
+            if isinstance(m, dict) and "answered" in m:
+                k = m["answered"]
+                out[k] = was.get(k, 0) + 1 \
+                    if _in(c.me.state, k, c.fd.id) else 0
+        self.v["ages"] = out
+        return out
+
     def _frame(self, c):
         """This frame as the events and measures read it."""
         me = c.me
@@ -683,7 +717,7 @@ class JsonDrill(Drill):
                     lx=log.get("lx", 0), ly=log.get("ly", 0),
                     cx=log.get("cx", 0), cy=log.get("cy", 0),
                     p=self.v.get("last"), i=-1, nums=self.v.get("nums"),
-                    gf=c.n.state().get("frame"),
+                    gf=c.n.state().get("frame"), ages=self._ages(c),
                     opp_percent=c.cpu.percent if c.cpu is not None
                     else None,
                     opp_state=c.cpu.state if c.cpu is not None else None,
@@ -1139,6 +1173,15 @@ class JsonDrill(Drill):
         if "frame_of" in m:
             k = self._index(m["frame_of"], rec, fd)
             return None if k is None else k + 1
+        if "answered" in m:
+            # on the frame before the hit (the event "at"): how long after
+            # the opponent set off the player entered the state they were
+            # hit in (0 or less: they were in it already)
+            k = self._index(m.get("at", "hit"), rec, fd)
+            f = None if k is None else rec[k]["p"] or rec[k]
+            ages = (f or {}).get("ages", {})
+            go, held = ages.get("go", 0), ages.get(m["answered"], 0)
+            return go - held if go and held else None
         if "happened" in m:
             return self._index(m["happened"], rec, fd) is not None
         if "count" in m:

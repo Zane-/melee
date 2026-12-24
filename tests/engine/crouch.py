@@ -15,6 +15,7 @@ opponent grabs more a player who crouches at every attack.
 On the game: the opponent commits, crouched through every time, and the
 punish the contract found lands when it is played.
 """
+import json
 import os
 import sys
 
@@ -141,24 +142,81 @@ def reads():
     k = d["parts"][-1]["scenario"][0]
     op = d["scenarios"][k]["opponent"]
 
-    def grabs(habits, seeds=300):
-        n = 0
-        for seed in range(seeds):
-            o = Opponent(None, 1, 0, op, seed=seed, half=FD_HALF,
-                         memory=dict(habits=habits))
-            o.pad(dict(p=[f(), f(x=60.0)]))
-            steps = o.steps[0]
-            while "if" in steps:
-                ok = o.sense.test(steps["if"])
-                steps = steps["then" if ok else "else"][0]
-            chosen = steps["mix"][o.choices[0]]["steps"]
-            n += '"grab,' in __import__("json").dumps(chosen)
-        return n / float(seeds)
-    crouch, away = grabs(["crouch"] * 4), grabs(["away"] * 4)
-    check("the drill's last opponent grabs a player who always crouches "
-          "about 3 times in 4, one who keeps away 1 in 5",
-          0.67 <= crouch <= 0.83 and 0.13 <= away <= 0.27,
+    def grabs(habits):
+        """The share of grabs among what it goes in with, from the branch
+        it takes; and whether a crouch it sees is always grabbed."""
+        o = Opponent(None, 1, 0, op, seed=0, half=FD_HALF,
+                     memory=dict(habits=habits))
+        o.pad(dict(p=[f(), f(x=60.0)]))
+        steps = o.steps
+        while "if" in steps[0]:
+            steps = steps[0]["then" if o.sense.test(steps[0]["if"])
+                             else "else"]
+        last = steps[-1]
+        words = json.dumps
+        mix = [m for m in last["else"][0]["mix"]]
+        total = float(sum(m["weight"] for m in mix))
+        return sum(m["weight"] for m in mix
+                   if '"dash_grab' in words(m["steps"])) / total, \
+            last["if"] == {"state": "squat"} and \
+            all('"dash_grab' in words(x) for x in last["then"])
+    (crouch, seen), (away, seen2) = grabs(["crouch"] * 4), \
+        grabs(["away"] * 4)
+    check("the drill's last opponent grabs a player who crouches a lot more "
+          "than one who keeps away, and always a crouch it sees",
+          crouch >= 0.5 and away <= 0.2 and seen and seen2,
           "%.0f%%, %.0f%%" % (crouch * 100, away * 100))
+
+
+def blind():
+    """An approach with a "tell" does not look at a crouch or a shield."""
+    c = B.Commit("sh_nair", answer="dsmash", taken="crouch", tell=24)
+    check("an approach to be read is aimed the same at a player who "
+          "crouches, shields or stands, and is never given up",
+          c._their(CROUCH, 4) == c._their(SHIELD, 4) == c._their(NONE, 4) and
+          c._their((0, 127, 0, 0, 0, 0, 0), 4)[0] ==
+          (3, (0, 127, 0, 0, 0, 0, 0)) and not c.reacts)
+
+
+def tell(n):
+    """Against a player who stands and one who holds a crouch: the same
+    attack chosen, run in at least 24 frames before it hits."""
+    same, frames, lines = 0, [], []
+    restart(n, "fox", "falco")
+    for seed in range(24):
+        got = []
+        for pad in (NONE, CROUCH):
+            place(n, -22, 22, pct=10.0)
+            put(n, 0, pad)
+            n.step(10)
+            opp = Opponent(Here(n), 1, 0, dict(react=15, script=[
+                {"do": "approach", "moves": "sh_nair,sh_bair,jc_usmash,"
+                 "dash_attack", "lands": "hit", "tell": 24,
+                 "contract": CONTRACT, "body": "stand"}]), seed=seed,
+                half=FD_HALF)
+            b = []
+
+            def until(k, st):
+                if not b and opp.cur is not None:
+                    b.append(opp.cur)
+                return st["p"][0]["percent"] > 10.0
+            k, _ = drive(n, opp, lambda i, st: pad, 200, until=until,
+                         what="the hit")
+            o = b[0].opp
+            got.append(o.line.names if o.line else None)
+            if n.state()["p"][0]["percent"] > 10.0:
+                frames.append(k - 1 - o.committed)
+        # (the move: the frame its run in ends on may differ by one or two,
+        # a crouching body stands up first)
+        same += None not in got and \
+            got[0].split("+")[-1] == got[1].split("+")[-1]
+        lines.append(got)
+    check("the same attack is chosen for a standing and a crouching player "
+          "(at least 22 of 24), and none hits sooner than 24 frames after it sets off",
+          same >= 22 and frames and min(frames) >= 24,
+          "%d; least %s of %d hits; %s" % (
+              same, min(frames or [0]), len(frames), [
+                  g for g in lines if g[0] != g[1]]))
 
 
 def contract(n):
@@ -207,13 +265,14 @@ def contract(n):
 
 
 def main():
-    for test in (posture, through, habit, reads):
+    for test in (posture, through, habit, reads, blind):
         test()
     if "--offline" not in sys.argv:
         from native import Native
         with Native() as n:
             restart(n, "fox", "fox")
             contract(n)
+            tell(n)
     return done()
 
 
