@@ -105,6 +105,8 @@ SURE, LATE = 1.0, 0.3         # what a cover is worth (LATE: one whose
 TREE = dict(tree=6)
 TREE_MS = 150
 HOPE, ROUNDS = 0.6, 3         # `refine`
+PATIENT = 120                 # seconds a copy may take over one search
+#                               where nothing waits for the table
 # how far what the player did before is trusted: at most `TRUST`, half of
 # it once `TRUST_AT` options have been seen; each new one makes those
 # before it count `FADE` as much
@@ -488,16 +490,17 @@ def answer(c, rng):
 
 
 def refine(n, tab, games, cpu, player, moves, holds, prior=None,
-           until=None):
+           until=None, dead=None):
     """The player's replies searched where it matters: the table's late
     covers that a mix of its stances would lean on if they were as good as
     `HOPE`, side by side in `games`, then again with what they came to,
     `ROUNDS` times at most or until `until`. (Most never matter: a stance
     that another beats, an option another covers surely.) What a missed
     tech or lying there leaves is a stage of its own (`getup_options`):
-    not searched here. How many were."""
+    not searched here. `dead`: copies not to be used, one that fails a
+    search added to them. How many were."""
     from melee_engine.recover import Team
-    team = Team(n, 0, games)
+    dead = [] if dead is None else dead
     by = {o["name"]: o for o in tab["options"]}
     done = 0
     for _ in range(ROUNDS):
@@ -511,13 +514,34 @@ def refine(n, tab, games, cpu, player, moves, holds, prior=None,
         if not cells:
             break
 
+        alive = [g for g in games if g not in dead]
+        if games and not alive:
+            break
+        team = Team(n, 0, alive)
+
         def one(game, cell):
             s, o, _ = cell
+            if game in dead:
+                return None
             ms = None if until is None else \
                 max(10.0, min(TREE_MS, (until - time.time()) * 1000.0))
-            return cover(game, cpu, player, s["pads"], o, moves, holds,
-                         replies=True, ms=ms)
-        for (_, _, c), got in zip(cells, team.map(one, cells, until)):
+            try:
+                return cover(game, cpu, player, s["pads"], o, moves, holds,
+                             replies=True, ms=ms)
+            except Exception:
+                if game is n:
+                    raise
+                dead.append(game)
+                return None
+        gots = team.map(one, cells, until)
+        missed = [i for i, got in enumerate(gots) if got is None]
+        alive = [g for g in games if g not in dead]
+        if missed and until is None and alive:
+            # (their copies failed: once more, in others)
+            again = Team(n, 0, alive).map(one, [cells[i] for i in missed])
+            for i, got in zip(missed, again):
+                gots[i] = got
+        for (_, _, c), got in zip(cells, gots):
             if got is not None and "chance" in got:
                 done += 1
                 for k in ("chance", "mix", "replies"):
@@ -543,7 +567,7 @@ def table(n, cpu, player, react, moves=MOVES, holds=HOLDS, workers=16,
     option is seen: land + react), start, options, stances: [dict(name,
     pads, covers: {option name: cover}, read: the option it reads, if it
     is one)], ms (searching, summed), wall, searches, partial, stopped,
-    times).
+    times, lost: copies that failed a search and were left out).
 
     The searches are one list in the order they matter, worked through
     side by side in `workers` copies of the game: the standing row
@@ -576,6 +600,10 @@ def table(n, cpu, player, react, moves=MOVES, holds=HOLDS, workers=16,
     t0 = time.time()
     until = None if deadline is None else t0 + max(0.0, deadline)
     games = copies(n, workers) if workers >= 2 else []
+    if until is None:
+        # (nothing waits for it: a busy machine makes a copy slow, not lost)
+        for g in games:
+            g.timeout = max(g.timeout, PATIENT)
     times = dict(copies=(time.time() - t0) * 1000.0)
     try:
         sit = tech_options(n, cpu, player, games=games, throw=throw) or \
@@ -617,7 +645,8 @@ def table(n, cpu, player, react, moves=MOVES, holds=HOLDS, workers=16,
         for i in range(1, len(todo)):
             for j, o in enumerate(options):
                 queue.append((("s", i, j), todo[i][1], o))
-        found = {}
+        # (dead: copies that failed a search; again: those searches)
+        found, dead, again = {}, [], set()
         lock = threading.Condition()
         box = dict(running=0, stop=False, late=False, errors=[], ms=0.0,
                    count=0, lines=False)
@@ -698,20 +727,31 @@ def table(n, cpu, player, react, moves=MOVES, holds=HOLDS, workers=16,
                         box["late"] = True
                         continue          # out of time: left out
                     box["running"] += 1
-                c = None
+                c, lost = None, False
                 try:
                     c = cover(game, cpu, player, pads, o, moves, holds,
                               scan=LINE if key[0] == "line" else None)
                 except Exception as e:
+                    # (its reply may still come, and would be read as the
+                    # answer to the next question: it is asked nothing more,
+                    # and another copy does this search)
                     box["errors"].append(e)
+                    lost = game is not n
                 with lock:
                     box["running"] -= 1
+                    if lost:
+                        dead.append(game)
+                        if key not in again:
+                            again.add(key)
+                            queue.appendleft((key, pads, o))
                     if c is not None:
                         found[key] = c
                         box["ms"] += c["ms"]
                         box["count"] += 1
                         got(key)
                     lock.notify_all()
+                if lost:
+                    return
         if len(games) >= 2:
             threads = [threading.Thread(target=work, args=(g,), daemon=True)
                        for g in games]
@@ -747,7 +787,7 @@ def table(n, cpu, player, react, moves=MOVES, holds=HOLDS, workers=16,
         refined = 0
         if out and not box["stop"]:
             refined = refine(n, dict(options=options, stances=out), games,
-                             cpu, player, moves, holds, prior, until)
+                             cpu, player, moves, holds, prior, until, dead)
         times["replies"] = (time.time() - t0) * 1000.0
     finally:
         for g in games:
@@ -755,6 +795,7 @@ def table(n, cpu, player, react, moves=MOVES, holds=HOLDS, workers=16,
     return dict(sit, see=see, react=react, start=start, stances=out,
                 ms=box["ms"], wall=(time.time() - t0) * 1000.0,
                 searches=box["count"] + refined, partial=box["late"],
+                lost=len(dead),
                 stopped=box["stop"], times=times)
 
 
