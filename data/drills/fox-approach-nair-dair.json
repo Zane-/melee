@@ -13,6 +13,7 @@
   "after": "quiet",
   "seconds": 1
  },
+ "stages": ["final-destination", "battlefield", "yoshis-story", "fountain-of-dreams", "dream-land", "pokemon-stadium"],
  "tutorial": {
   "what": "The opponent moves about and takes a stance when Fox comes close: standing, crouching or shielding. Look at it before Fox commits. Then open it up: a neutral air into shine, a down air into shine, or a grab.",
   "expect": "Each try begins with Fox's jump, grab or shine next to it and is judged when he has a grab, when his shine hits, or when the opponent hits or grabs him.",

@@ -13,6 +13,7 @@
   "after": "quiet",
   "seconds": 1
  },
+ "stages": ["final-destination", "yoshis-story", "fountain-of-dreams", "pokemon-stadium"],
  "tutorial": {
   "what": "Grab with Z, press up to throw, and as soon as Fox can act jump after the opponent and press the C-stick up.",
   "expect": "A try begins with the up throw and is judged when the up air hits or when the opponent has acted: it double jumps away on the first frame its hitstun is over. The opponent stays until D-pad left or right turns to another; where it has more than one DI, its DI changes after each success.",

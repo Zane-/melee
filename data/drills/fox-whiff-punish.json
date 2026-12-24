@@ -9,6 +9,7 @@
  "why": "An attack that misses leaves its user in its recovery, unable to act. Coming in to the edge of its range draws it out; out of reach as it swings, Fox dashes in and grabs before it recovers. Smashes and slow tilts leave the most time.",
  "switch": "success",
  "reset": {"after": "quiet", "seconds": 1},
+ "stages": ["final-destination", "battlefield", "yoshis-story", "fountain-of-dreams", "dream-land", "pokemon-stadium"],
  "tutorial": {
   "what": "Come in to the edge of its range. When it attacks, dash back out; once its hitbox is gone, dash in and grab: X or Y, then Z in the jump squat.",
   "expect": "Each attack is judged when your grab or hit lands, when you are hit, or when it can act again: whether it missed, and whether the punish came in time. The opponents attack with {attacks}.",

@@ -12,6 +12,7 @@
   "after": "quiet",
   "seconds": 1
  },
+ "stages": ["final-destination", "battlefield", "yoshis-story", "fountain-of-dreams", "dream-land", "pokemon-stadium"],
  "tutorial": {
   "what": "Run at the opponent and press down-B on top of it. X or Y on frame {JC} of the shine, an air dodge toward it as Fox leaves the ground, and the C-stick up as he can act.",
   "expect": "A try begins when the shine hits and is judged when the up smash lands or the opponent can act: it shields the moment its stun is over. In the last part it moves about; these are the opponents that slide from the shine and do not fall.",

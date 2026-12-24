@@ -792,6 +792,15 @@ class Native:
         while)."""
         self._cmd("rebirth %d %.9g %.9g" % (port, x, y))
 
+    def hold_stadium(self, frames=36000):
+        """Pokemon Stadium stays as it begins for that many frames (ten
+        minutes): asked for again before they are over, it never changes.
+        On another stage, or by then changing: nothing."""
+        try:
+            self._cmd("stadium %d" % frames)
+        except NativeError:
+            pass
+
     def shield(self, port, health=60.0, keep=None):
         """Set a fighter's shield health (60 is full). `keep` True: the game
         keeps it there at every frame boundary, the frames searches and

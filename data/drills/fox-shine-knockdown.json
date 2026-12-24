@@ -12,6 +12,7 @@
   "after": "quiet",
   "seconds": 1
  },
+ "stages": ["final-destination", "battlefield", "yoshis-story", "fountain-of-dreams", "dream-land", "pokemon-stadium"],
  "tutorial": {
   "what": "Run at the opponent and shine it. Jump out of the shine and wavedash so Fox can act early. Watch which way it goes, follow, and grab or up smash it as its tech ends.",
   "expect": "A try begins when the shine hits and is judged when Fox grabs or hits the opponent again, when it hits him, or when it stands free. It moves about until the shine catches it, and which tech it picks changes every try.",

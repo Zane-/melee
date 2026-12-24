@@ -12,6 +12,7 @@
   "after": "quiet",
   "seconds": 1
  },
+ "stages": ["final-destination", "battlefield", "fountain-of-dreams", "dream-land", "pokemon-stadium"],
  "tutorial": {
   "what": "Hit the floor, pick any way up, and make the first thing {char} does after it a dash or a jump.",
   "expect": "Fox throws {char} at the floor. Tech in place, tech roll, or miss the tech and get up, roll or attack: your choice every time. The first thing {char} does once free is what is judged: a shield, a shine or an attack fails the try. In the last part he comes after you with a grab.",

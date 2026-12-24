@@ -12,6 +12,7 @@
   "after": "quiet",
   "seconds": 1
  },
+ "stages": ["final-destination", "battlefield", "yoshis-story", "fountain-of-dreams", "dream-land", "pokemon-stadium"],
  "tutorial": {
   "what": "Hold the stick toward the opponent to run, and press down and B as Fox reaches it. Do not stop first.",
   "expect": "A try begins with the shine and is judged at once: it hit, or it did not reach. In the second part the opponent dashes about and jumps: it does not attack.",

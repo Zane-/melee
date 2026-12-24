@@ -9,6 +9,7 @@
   "why": "An attack on your shield leaves its attacker in its recovery after your shield stun ends. Fox's jump out of the shield and down-B on his first frame in the air hits on frame 4 out of shield, sooner than most attacks recover: it punishes aerials that hit the shield early, tilts, smashes and dash attacks that end close.",
   "switch": "success",
   "reset": {"after": "quiet", "seconds": 1},
+  "stages": ["final-destination", "battlefield", "yoshis-story", "fountain-of-dreams", "dream-land", "pokemon-stadium"],
   "tutorial": {
     "what": "Out of shield, X or Y with the shield held jumps on frame 1; down-B on frame {J+1}, the first frame in the air, is the shine, its hitbox out at once.",
     "expect": "Each attack is judged when the shine comes out, or at a spot dodge, a roll, a dropped shield, or frame 20 out of shield: the frame you jumped on, the frame of the shine, and whether it hit. An attack that misses your shield is not counted.",

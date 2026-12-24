@@ -12,6 +12,7 @@
   "after": "quiet",
   "seconds": 1
  },
+ "stages": ["final-destination", "battlefield", "fountain-of-dreams", "dream-land", "pokemon-stadium"],
  "tutorial": {
   "what": "Step into its range, or shield there: it runs in and grabs. Dash back out of its reach as it comes, or spot dodge where Fox stands: shield and down together.",
   "expect": "The opponent moves about and holds its ground when Fox comes near. It grabs when it sees him step into its range or shield there, a quarter of a second after he does. A try begins with its grab and is judged when it has Fox, or when the grab has missed and it can act again.",

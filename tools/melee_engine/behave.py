@@ -399,6 +399,21 @@ class Jump(Behaviour):
         return [NONE] * k
 
 
+# the legal stages' platforms: (height, left end, right end), measured in the
+# game by putting a fighter down every half unit. Not Fountain of Dreams' side
+# ones, which move.
+PLATFORMS = {
+    "battlefield": ((27.2, -57.5, -20.0), (27.2, 20.0, 57.5),
+                    (54.4, -18.5, 18.5)),
+    "yoshis-story": ((23.5, -59.5, -28.0), (23.5, 28.0, 59.5),
+                     (42.0, -15.5, 15.5)),
+    "fountain-of-dreams": ((42.8, -14.0, 14.0),),
+    "dream-land": ((30.1, -61.0, -32.0), (30.2, 32.0, 63.0),
+                   (51.4, -19.0, 19.0)),
+    "pokemon-stadium": ((25.0, -55.0, -25.0), (25.0, 25.0, 55.0)),
+}
+
+
 class Tech(Behaviour):
     """Knocked off its feet, it techs the floor (`option`: "in_place",
     "toward" the player, "away", or "none": it misses the tech, lies there
@@ -407,7 +422,8 @@ class Tech(Behaviour):
     hit). A body, not a search: L or R is pressed once, when its flight
     would meet the floor within REACH frames (its height, its fall speed
     with the knockback's, and the gravity seen between two frames; the
-    main floor at height 0: not a platform), with the stick held for the
+    main floor at height 0, and `platforms` where it is given them), with
+    the stick held for the
     roll; a press sooner than 20 frames before the floor is no tech, and a
     second press within 40 is none either. A hit that puts it on the floor
     as its freeze ends (Fox's shine) is teched in the freeze's last two
@@ -425,6 +441,7 @@ class Tech(Behaviour):
     FLOOR = 0.0
     DAMAGE = (75, 91)
     LYING = (184, 192)      # DownWait, face up and face down
+    platforms = ()
 
     def __init__(self, ctx, spec):
         super().__init__(ctx, spec)
@@ -454,10 +471,12 @@ class Tech(Behaviour):
         # (kvy: the knockback's own speed, there from the hit on, through
         # its freeze: a hit that sends it up is not a floor to tech yet)
         y, v = me["y"] - self.FLOOR, me["vy"] + me.get("kvy", 0.0)
+        x, vx = me["x"], me["vx"] + me.get("kvx", 0.0)
         for k in range(1, self.REACH + 1):
             v -= g
-            y += v
-            if y <= 0.0:
+            was, y, x = y, y + v, x + vx
+            if y <= 0.0 or any(y <= top <= was and lo <= x <= hi
+                               for top, lo, hi in self.platforms):
                 return k
         return None
 

@@ -207,6 +207,7 @@ class JsonDrill(Drill):
         # the opponent's character (loaded with the match), or None
         self.cpu = op["character"] if isinstance(op, dict) else None
         self.stage = sc.get("stage", "final-destination")
+        self.stages = tuple(spec["stages"]) if spec.get("stages") else None
         chars = spec.get("characters", "all")
         self.characters = None if chars == "all" else tuple(chars)
         # a tech drill alone on the ground: the player sets the pace,
@@ -402,6 +403,9 @@ class JsonDrill(Drill):
 
     def setup(self, c):
         self.tech = self.di_was = None      # (the last try's)
+        if self.stage == "pokemon-stadium" and \
+                hasattr(c.n, "hold_stadium"):
+            c.n.hold_stadium()          # (its floors: a scenario needs them)
         if c.entry is not None:         # (the deck's: a part's list)
             self.scenario_at = c.entry.data
         sc = self.scenario()
@@ -766,6 +770,9 @@ class JsonDrill(Drill):
             from melee_engine import behave
             self.tech = behave.Tech(behave.Ctx(
                 None, c.s.cpu_port, c.s.person, None, rng=self.di_rng), {})
+            # (the stage played now: another may be chosen for the next try)
+            info = getattr(c.n, "match_info", None) or {}
+            self.tech.platforms = behave.PLATFORMS.get(info.get("stage"), ())
             self.tech_hit = op.percent
         if self.tech is None:
             return False

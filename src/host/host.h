@@ -190,6 +190,7 @@ void host_audio_quiet(int on);
 const char* host_sleep(int slot);
 const char* host_place(int slot, float x, float y, float facing, int air,
                        float percent);
+const char* host_stadium_hold(int frames);
 const char* host_launch(int slot, float x, float y, float percent, float kb,
                         int angle, float dir, int jumps);
 /// The control protocol (control.c), when enabled.

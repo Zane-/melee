@@ -12,6 +12,7 @@
   "after": "quiet",
   "seconds": 1
  },
+ "stages": ["final-destination", "battlefield", "yoshis-story", "fountain-of-dreams", "dream-land", "pokemon-stadium"],
  "tutorial": {
   "what": "The opponent is knocked off the stage and has one aim: to stand on it again. Take its stock first.",
   "expect": "A try runs until the opponent loses its stock, or stands on the stage again, free to act, or Fox is lost. The ledge is not the end: from it the opponent still has to get up past you, and a hit sends it out to start again. It picks its way from where it is, stalls and waits, and takes another way when it sees what you commit to, its reaction time after you do.",

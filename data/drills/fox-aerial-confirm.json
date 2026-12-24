@@ -12,6 +12,7 @@
   "after": "quiet",
   "seconds": 1
  },
+ "stages": ["final-destination", "battlefield", "yoshis-story", "fountain-of-dreams", "dream-land", "pokemon-stadium"],
  "tutorial": {
   "what": "Short hop next to the opponent, drift in, press A late in the hop and L before landing. Watch the hit: if the opponent flinches, down-B as Fox can act; if it stays crouched, Z.",
   "expect": "A try begins when the aerial hits and is judged when the shine or a grab lands, when Fox is hit or grabbed, or a second later. The opponent moves about. Some crouch as Fox's aerial comes down: whether it crouch cancelled shows only at the hit.",

@@ -3,7 +3,7 @@ course and played without a person or a desktop: keys on a virtual
 display.
 
     python -u tests/client/drill_smoke.py DRILL [--tries N] [--keys K,K]
-        [--hold K,K] [--come D] [--part N] [--paced]
+        [--hold K,K] [--come D] [--part N] [--stage S] [--paced]
 
 The drill is found in its part of the course and opened. On first open the
 tutorial: every lesson the file has, then the card of the part it opens on
@@ -76,6 +76,7 @@ class Player:
         self.leaving = None
         self.skipped = []
         self.started = False
+        self.pick, self.before, self.after = False, None, None
 
     def tap(self, game, key, frames=2):
         game.key(key)
@@ -99,6 +100,18 @@ class Player:
         c = self.c
         if self.leaving is not None:
             self.leaving(game)
+            return
+        if self.pick and len(c.results_now()) >= 2:
+            # the pause menu's Pick a random stage, once; then out of the menu (B)
+            if self.pick is True:
+                self.pick = Chooser(c, "stagernd")
+                self.before = c.session.d.stage
+            if self.pick(game):
+                if c.pause_open:
+                    self.tap(game, "z")
+                else:
+                    self.pick = None
+                    self.after = c.session.d.stage
             return
         here = (frame, id(c.tutorial_now) if frame == -6 else
                 id(c.coach_now) if frame == -4 else None)
@@ -214,6 +227,11 @@ def main():
     ap.add_argument("--part", type=int, default=0,
                     help="the part the drill opens on (from 0: as a "
                          "player who had passed the ones before it)")
+    ap.add_argument("--stage", help="the stage chosen for it, or random "
+                                    "(a drill with \"stages\")")
+    ap.add_argument("--random-stage", action="store_true",
+                    help="after two tries, the pause menu's Pick a random "
+                         "stage: every try after it on the one drawn")
     ap.add_argument("--shots", help="a directory for pictures of the "
                                     "tutorial's cards (not the repository)")
     ap.add_argument("--frames", default="1,2",
@@ -253,6 +271,9 @@ def main():
         if args.part:
             c.progress.drill(args.drill)["part"] = args.part
             c.progress.save()
+        if args.stage:
+            c.progress.drill(args.drill)["stage"] = args.stage
+            c.progress.save()
         w.delay(0)
         w.pace(args.paced)
         frames(6)
@@ -289,6 +310,7 @@ def main():
         p = Player(c, w, args.tries, [k for k in args.keys.split(",") if k],
                    [k for k in args.hold.split(",") if k], args.come,
                    args.shots, [int(f) for f in args.frames.split(",") if f])
+        p.pick = args.random_stage
         told = []
         show, say = c.show_result, c.banner_say
 
@@ -334,6 +356,13 @@ def main():
               all(a == b for a, b in got),
               "; ".join("%s%s" % (a, "" if a == b else ", wanted %s" % b)
                         for a, b in got) if got else "no pictures")
+        if args.random_stage:
+            kept = c.progress.drill(args.drill).get("stage")
+            now = (w.match_info or {}).get("stage")
+            check("Random stage: another, played from then on and kept",
+                  p.after not in (None, p.before) and
+                  p.after == kept == now, "%s to %s; the match %s, kept %s"
+                  % (p.before, p.after, now, kept))
         check("%d tries, each judged or not counted" % args.tries,
               len(told) + len(p.skipped) >= args.tries,
               "%d judged, %d not counted" % (len(told), len(p.skipped)))

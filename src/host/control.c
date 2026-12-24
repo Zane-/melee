@@ -961,6 +961,18 @@ static void command(char* line)
         } else {
             printf("@ ok\n");
         }
+    } else if (strcmp(cmd, "stadium") == 0) {
+        /* "stadium FRAMES": Pokemon Stadium does not change for that long
+           (setup.c) */
+        int frames = 36000;
+        const char* why;
+        sscanf(line, "%d", &frames);
+        why = host_stadium_hold(frames);
+        if (why != NULL) {
+            printf("@ error %s\n", why);
+        } else {
+            printf("@ ok\n");
+        }
     } else if (strcmp(cmd, "shield") == 0) {
         int p = 0, keep = -1;
         float health = 60.0F;

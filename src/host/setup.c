@@ -31,6 +31,10 @@
 #include <melee/ft/kinds/ftCommon/ftCo_Fall.h>
 #include <melee/ft/kinds/ftCommon/ftCo_Throw.h>
 #include <melee/ft/types.h>
+#include <melee/gr/ground.h>
+#include <melee/gr/inlines.h>
+#include <melee/gr/stage.h>
+#include <melee/gr/types.h>
 #include <melee/if/ifstatus.h>
 #include <melee/if/types.h>
 #include <melee/it/forward.h>
@@ -264,6 +268,30 @@ static HSD_GObj* partner_of(HSD_GObj* leader)
         return NULL;
     }
     return gobj;
+}
+
+/// Pokemon Stadium held as it begins, for the next `frames` frames: the
+/// countdown to its next transformation put back (grStadium_801D4548 in
+/// gr/grpstadium.c; asked for again before it is over, it never changes).
+/// NULL, or why not: it is changing already, or it is another stage.
+const char* host_stadium_hold(int frames)
+{
+    Ground_GObj* gobj;
+    Ground* gp;
+
+    if (Stage_80225194() != St_Kind_PStadium) {
+        return "not Pokemon Stadium";
+    }
+    gobj = Ground_GetMapGObj(2);
+    gp = gobj != NULL ? GET_GROUND(gobj) : NULL;
+    if (gp == NULL) {
+        return "its floor is not there";
+    }
+    if (gp->u.stadium.xDC != 0) {
+        return "it is changing already";
+    }
+    gp->u.stadium.xD8 = frames;
+    return NULL;
 }
 
 /// The partner, standing on the floor under (x, y) no more than `reach`

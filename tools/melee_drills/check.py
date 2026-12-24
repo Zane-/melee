@@ -6,6 +6,9 @@
 For every character the drill allows (or those named), headless:
 - the tutorial's example and each part's example pass that part's checks;
 - each mistake fails, on the check it names;
+- on every other stage it can be played on (`"stages"`), each part's
+  example is played in every scenario of its list, and passes in nine of
+  ten or more (it is inputs written for the drill's own stage);
 - each lesson's example passes the checks the lesson names (`"checks"`),
   played as the tutorial plays it: in the lesson's own scenario, against
   that scenario's opponent;
@@ -198,6 +201,34 @@ def main():
                 say(what, "%-34s %s%s" % (
                     what, r["words"], " | fix: " + r["fix"]
                     if r.get("fix") else ""))
+            # the other stages it can be played on: each part's example, in
+            # every scenario of its list
+            for stage in (spec.get("stages") or [])[1:]:
+                s.set_stage(stage)
+                played, lost = 0, []
+                for i, p in enumerate(spec["parts"]):
+                    sc = p.get("scenario")
+                    for k in sc if isinstance(sc, list) else [None]:
+                        total += 1
+                        what = "%s: part %d example%s" % (
+                            stage, i + 1, ", " + spec["scenarios"][k]["name"]
+                            if k is not None else "")
+                        r = play(s, drill, F.pick(p, "example", ch), i,
+                                 False, k)
+                        played += 1
+                        if not r["success"]:
+                            lost.append("%s, %s: %s" % (ch, what,
+                                                        r["words"]))
+                        say(what, "%-34s %s" % (what, r["words"]))
+                # an example is inputs written for the drill's own stage: on
+                # another a few may not hold (said), but not one in ten
+                if len(lost) * 10 > played:
+                    problems += lost
+                else:
+                    for x in lost:
+                        print("      note: the example does not hold: " + x)
+            if spec.get("stages"):
+                s.set_stage(spec["stages"][0])
             for li, le in enumerate(spec["tutorial"].get("lessons", [])):
                 if "checks" not in le:
                     continue

@@ -227,13 +227,19 @@ TOP = {
     "checks": dict, "verdict": dict, "parts": list, "coach": dict,
 }
 OPTIONAL = {"characters": (str, list), "mistakes": list, "switch": str,
-            "shield": str, "reset": dict, "keep": str}
+            "shield": str, "reset": dict, "keep": str,
+            "stages": list}
 # a drill's "keep": "opponent": what its parts' lists turn to by
 # themselves ("switch") is another scenario of the opponent played now, and
 # D-pad left and right turn to another opponent: a deck with several
 # scenarios an opponent (its DI, its damage), where the opponent is the
 # player's to choose
 KEEPS = ("opponent",)
+# a drill's "stages": the stages the player may choose (the pause menu),
+# the scenarios' own first; check.py plays every part's example on each
+# (Pokemon Stadium is held as it begins: drill.py's setup)
+STAGES = ("final-destination", "battlefield", "yoshis-story",
+          "fountain-of-dreams", "dream-land", "pokemon-stadium")
 # a drill's "reset": its own default for the reset after a judged try (the
 # player's choice in Settings and the pause menu overrides it): "after"
 # "quiet" (once neither fighter has taken damage for "seconds"), "judged"
@@ -647,6 +653,15 @@ def _problems(spec):
     if "keep" in spec:
         need(spec["keep"] in KEEPS, "drill.keep",
              "one of %s" % ", ".join(KEEPS))
+    if isinstance(spec.get("stages"), list):
+        own = spec["scenarios"][0].get("stage", "final-destination") \
+            if isinstance(spec.get("scenarios"), list) and \
+            spec["scenarios"] else None
+        st = spec["stages"]
+        need(len(st) > 1 and all(x in STAGES for x in st) and
+             len(set(st)) == len(st) and st[0] == own, "drill.stages",
+             "two or more of %s, the scenarios' own (%s) first" % (
+                 ", ".join(STAGES), own))
     if isinstance(spec.get("reset"), dict):
         r = spec["reset"]
         need(set(r) <= {"after", "seconds"} and

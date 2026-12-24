@@ -12,6 +12,7 @@
   "after": "quiet",
   "seconds": 1
  },
+ "stages": ["final-destination", "battlefield", "yoshis-story", "dream-land", "pokemon-stadium"],
  "tutorial": {
   "what": "When the opponent jumps at Fox: X or Y, then R with the stick back and a little down as he leaves the ground. As its aerial misses, dash in: X or Y and then Z, the jump-cancelled grab.",
   "expect": "The opponent plays footsies, comes to its distance and jumps in: another opponent and aerial every try. A try begins when it starts its aerial and is judged when Fox grabs or hits it, when it hits Fox or his shield, or when it can act again.",

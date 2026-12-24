@@ -10,6 +10,7 @@
  "why": "Fox does not have to beat an approach: shielding it and shining out of the shield turns it into his combo. A shield does not stop a grab, though, so an opponent that runs up without attacking has to be answered another way: a spot dodge out of the shield lets the grab pass through him.",
  "switch": "success",
  "reset": {"after": "quiet", "seconds": 1},
+ "stages": ["final-destination", "battlefield", "yoshis-story", "fountain-of-dreams", "dream-land", "pokemon-stadium"],
  "tutorial": {
   "what": "Hold L or R. Against an attack: on the first frame after shield stun, X or Y with the shield held and down-B as Fox leaves the ground. Against a grab: down on the stick as it reaches.",
   "expect": "A try begins when the opponent starts its attack or its grab and is judged when Fox hits or grabs it, when it hits or grabs him, or when it can act again. An attack has to be punished; a grab only avoided.",

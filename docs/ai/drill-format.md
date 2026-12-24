@@ -527,6 +527,15 @@ its proof, never written into one drill's file.
   (entered from anything but S: a SHFFL's next jump, not the jump out of the shine). In a
   drill that does not reset (`flow`) the next try starts on the frame the last was judged
   on, read against the frame before it: an event on it can start the try.
+- **Stages** (`"stages"`, 2026-12-24): the legal stages a drill can be played on, the
+  scenarios' own first (`format.STAGES`), for drills whose punish or edgeguard is another
+  one with platforms. The player chooses in the pause menu (Stage: one of them, or Random
+  each try; Pick a random stage draws one and stays on it; L or R held 5 seconds), kept for
+  the drill. `check.py` plays every part's example on each: inputs written for the drill's
+  own stage, so nine in ten must hold there, and the others are said. Pokemon Stadium is
+  held as it begins (`stadium FRAMES`, `src/host/setup.c`), and an opponent techs on the
+  platforms (`behave.PLATFORMS`; not Fountain of Dreams' moving ones). Left out:
+  `fox-kill-confirm` and `fox-uthrow-chaingrab`, measured on Final Destination.
 - **Reset** (after a judged try; the owner, 2026-11-15: "only reset if no damage has been
   done for 3 seconds ... test out follow ups from punishes and such much more
   naturally"). In the client, a drill with an opponent plays on after the verdict, the

@@ -266,6 +266,7 @@ DEMO_OFF, DEMO_ONCE, DEMO_ALWAYS = range(3)
 # runs) reset when judged, as before.
 RESET_QUIET, RESET_JUDGED, RESET_HAND = "quiet", "judged", "hand"
 RESETS = (RESET_QUIET, RESET_JUDGED, RESET_HAND)
+RANDALL = 1200            # frames of the cloud's round on Yoshi's Story
 QUIET_SECONDS = 3
 SETTLE_CAP = 20 * 60
 KO_STATES = 13            # DeadDown to RebirthWait (ftCo_MS_*): a KO
@@ -813,6 +814,11 @@ class Session:
             def go():
                 n.start(self.char, versus, self.d.stage, self.seed,
                         preload=others)
+                if self.live and self.d.stage == "yoshis-story":
+                    # Randall goes round by the match's clock: a match just
+                    # loaded has him in one place, so some of a round is
+                    # played unseen (1200 frames, 46 ms)
+                    n.step(1 + random.randrange(RANDALL))
             self.on_load(go)
             self.swappable = tuple(n.loaded()) if cpu is not None else ()
             # the scenarios drawn from now on are those of this match

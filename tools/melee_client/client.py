@@ -914,8 +914,10 @@ class Client:
                 # an opponent that thinks: how fast it reacts
                 rows += self.react_rows(icons=True)
             if s.d.stages:
-                rows.append(("stage", "Stage", s.d.stage.replace(
-                    "-", " ").title(), "stage"))
+                rows.append(("stage", "Stage", self.stage_words(s.d),
+                             "stage"))
+                rows.append(("stagernd", "Pick a random stage", None,
+                             "stage"))
         if course:
             rows.append(("coach", "Coach", self.coach_words(), "coach"))
             rows.append(("timing", "Timing", self.timing_words(), "options"))
@@ -996,11 +998,7 @@ class Client:
             s.common[course_engine.OPT_SIDE] = \
                 (s.common[course_engine.OPT_SIDE] + step) % 3
         elif ident == "stage":
-            i = s.d.stages.index(s.d.stage)
-            s.set_stage(s.d.stages[(i + step) % len(s.d.stages)])
-            if self.has_cover:
-                self.w.ui("text stage Stage: " + screens.esc(
-                    s.d.stage.replace("-", " ").title()))
+            self.stage_change(s, step)
         elif ident == "tol":
             s.tolerance = max(0, min(6, s.tolerance + step))
         else:
@@ -1119,6 +1117,13 @@ class Client:
                         return done
                     if ident == "column":
                         self.toggle_column()
+                        rows = self.pause_rows(kind, tab)
+                        draw()
+                        continue
+                    if ident == "stagernd":
+                        # (drawn, and shown on the Stage line above)
+                        self.stage_change(self.session)
+                        changed = True
                         rows = self.pause_rows(kind, tab)
                         draw()
                         continue
@@ -3282,6 +3287,7 @@ class Client:
             raise Leave()
         # the timing it holds the player to (Settings: lenient or strict)
         drill.strict = self.settings.get("timing") == "strict"
+        self.stage_kept(drill)
         self.let_match()            # (a drill may play in the match held)
         session = course_engine.Session(
             drill, self.w, person=self.port, character=self.c["id"],
@@ -3300,7 +3306,7 @@ class Client:
             d["goal"]
         self.in_match("drill", screens.drill_rail(
             self.c, d, self.course, about, stages=drill.stages and
-            [drill.stage]), START | DPAD)
+            [self.stage_words(drill)]), START | DPAD)
         self.w.capture(False)
         demo = False
         self.status_text = None
@@ -3367,6 +3373,7 @@ class Client:
                     except Abandon as a:
                         demo = self.course_abandon(a, drill, session)
                         continue
+                self.stage_next(session)
             # a moment to read the verdict (the C engine's reset delay),
             # except where the drill carries on from where you stand. The
             # D-pad and the pause menu work here as in an attempt: what they
@@ -3399,13 +3406,54 @@ class Client:
         elif a.what == "demo":
             return True
         elif a.what == "stage":
-            i = drill.stages.index(drill.stage)
-            session.set_stage(drill.stages[(i + a.step) %
-                                           len(drill.stages)])
-            self.w.ui("text stage Stage: " + screens.esc(
-                drill.stage.replace("-", " ").title()))
-            self.banner_say("Stage", drill.stage.replace("-", " ").title())
+            self.stage_change(session, a.step)
+            self.banner_say("Stage", self.stage_words(drill))
         return False
+
+    # a drill with "stages": the player's choice, kept for the drill
+    # ("stage" in its progress): one of them, or "random", another at every
+    # try
+    stage_random = False
+
+    def stage_words(self, drill):
+        return "Random each try" if self.stage_random else \
+            drill.stage.replace("-", " ").title()
+
+    def stage_kept(self, drill):
+        """The stage last chosen for a drill just made, before its match."""
+        kept = self.progress.drill(drill.id).get("stage")
+        self.stage_random = bool(drill.stages) and kept == "random"
+        if self.stage_random:
+            drill.stage = random.choice(drill.stages)
+        elif drill.stages and kept in drill.stages:
+            drill.stage = kept
+
+    def stage_change(self, session, step=None):
+        """The stage before or after, "random" one of them (the pause menu,
+        L or R held); or one drawn, every try from the next on played there
+        (`step` None: the pause menu's Pick a random stage)."""
+        d = session.d
+        every = tuple(d.stages) + ("random",)
+        new = random.choice([x for x in d.stages if x != d.stage]) \
+            if step is None else every[(every.index(
+                "random" if self.stage_random else d.stage) + step) %
+                len(every)]
+        self.stage_random = new == "random"
+        if self.stage_random:
+            self.stage_next(session)
+        else:
+            session.set_stage(new)
+        self.progress.drill(d.id)["stage"] = new
+        self.progress.save()
+        if self.has_cover:
+            self.w.ui("text stage Stage: " +
+                      screens.esc(self.stage_words(d)))
+
+    def stage_next(self, session):
+        """On "random": another stage for the next try."""
+        if self.stage_random:
+            session.set_stage(random.choice(
+                [x for x in session.d.stages if x != session.d.stage]))
 
     def course_guide(self, drill, session):
         """The guide, in the column, until D-pad up or B (go on) or right
