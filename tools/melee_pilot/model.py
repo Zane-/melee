@@ -33,9 +33,21 @@ BASE = os.path.join(paths.HOME, "models", "fox_d18_imitation_v3.jax")
 WIDTH = 128
 
 
+def where(state, g):
+    """What a distance asked for means here: how far too near and too far,
+    each also by side (the opponent's: + right), and that side. Zeros where
+    no distance is asked for."""
+    dx = state.p1.x - state.p0.x
+    d, side = jnp.abs(dx) / goals.SCALE, jnp.where(dx >= 0, 1.0, -1.0)
+    near = jnp.maximum(0, g[..., goals.GAP + 1] - d)
+    far = jnp.maximum(0, d - g[..., goals.GAP + 2])
+    return jnp.stack([near, far, near * side, far * side, side],
+                     -1) * g[..., goals.GAP:goals.GAP + 1]
+
+
 class Goal(nnx.Module):
     def __init__(self, rngs, inputs, outputs):
-        self.a = nnx.Linear(goals.DIM, WIDTH, rngs=rngs)
+        self.a = nnx.Linear(goals.DIM + 5, WIDTH, rngs=rngs)
         self.b = nnx.Linear(WIDTH, WIDTH, rngs=rngs)
         zero = nnx.initializers.zeros_init()
         self.to_input = nnx.Linear(WIDTH, inputs, use_bias=False,
@@ -43,10 +55,11 @@ class Goal(nnx.Module):
         self.to_head = nnx.Linear(WIDTH, outputs, use_bias=False,
                                   kernel_init=zero, rngs=rngs)
 
-    def __call__(self, g):
+    def __call__(self, g, state):
         # a blank goal adds nothing at all: the network alone
         on = jnp.any(g != 0, axis=-1, keepdims=True)
-        x = nnx.gelu(self.b(nnx.gelu(self.a(g)))) * on
+        x = nnx.gelu(self.b(nnx.gelu(self.a(
+            jnp.concatenate([g, where(state, g)], -1))))) * on
         return self.to_input(x), self.to_head(x)
 
 
@@ -76,7 +89,7 @@ class Pilot(nnx.Module):
         name = jnp.full(state.stage.shape, NAME, jnp.int32)
         x = self.policy.network._embed(types.StateAction(
             state=state, action=[prev], name=name, rating=()))
-        a, b = self.goal(goal)
+        a, b = self.goal(goal, state)
         return x + a, b
 
     def sample(self, key, state, prev, goal, strength, reset, hidden):
