@@ -354,8 +354,10 @@ walked on in.
 
 `universal-crouch-cancel`, three parts more (2026-12-24; the owner: "guide the user through
 learning specific things while feeling realistic (no hard-coded scripts)"). Its first four
-parts are as they were: one measured attack a scenario, and an opponent that does the same
-whether the player crouches or not. Then "Any attack": nine opponents, each choosing among
+parts are one measured attack a scenario. Playing them, Zane found the opponent "very
+rigid": out of its dash dance it walked in with the stick half over to a fixed distance and
+attacked. It now approaches with that attack (`approach`, held in parts 1 and 4 to the
+contract below), from its dash dance, where the engine finds it lands. Then "Any attack": nine opponents, each choosing among
 all its ground attacks and short hop aerials one that lands and that can be crouched
 through and punished now (the contract `"taken": "crouch"`, `opponent-vocabulary.md`).
 "Should you crouch?": five opponents that attack or grab, the player's damage drawn from 0%
