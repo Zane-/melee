@@ -50,11 +50,7 @@ class Line:
         self.contact_air = v[11] == "1"
         self.contact_state = int(v[12])
         self.names = v[13]
-        self.segments = []
-        for seg in (v[14].split(",") if len(v) > 14 and v[14] else []):
-            w = seg.split()
-            self.segments.append((int(w[0]), int(w[1], 16)) +
-                                 tuple(int(x) for x in w[2:8]))
+        self.segments = _segments(v[14] if len(v) > 14 else "")
 
     @property
     def moves(self):
@@ -85,7 +81,51 @@ class Line:
             " KO" if self.ko > 0 else "", self.len)
 
 
+def _segments(text):
+    """"N BUTTONS LX LY CX CY L R,..." as [(frames, buttons, ...)]."""
+    out = []
+    for seg in text.split(",") if text else []:
+        w = seg.split()
+        out.append((int(w[0]), int(w[1], 16)) +
+                   tuple(int(x) for x in w[2:8]))
+    return out
+
+
+class Answer:
+    """One line of the tree (`tree=`): how often to play it (`share`), what
+    it came to against each reply (`outcomes`: {reply: 1 caught, 0 got
+    away, -0.5 hit first}), its `names` and raw pads."""
+
+    __slots__ = ("share", "outcomes", "names", "segments")
+
+    def __init__(self, text, replies):
+        share, us, names, pads = (text.split(" ", 3) + [""])[:4]
+        self.share, self.names = float(share), names
+        self.outcomes = dict(zip(replies, (float(u) for u in us.split(","))))
+        self.segments = _segments(pads)
+
+    raw = Line.raw
+
+
+class Tree:
+    """The target's choices searched too (engine.c, `tree=`): `value`, what
+    the mix of `answers` is worth at worst; `gap`, how far it is from the
+    equilibrium; `replies` {name: share of the target's best mix}."""
+
+    def __init__(self, text):
+        value, gap, ms, frames, replies = text.split()
+        self.value, self.gap = float(value), float(gap)
+        self.ms, self.frames = float(ms), int(frames)
+        self.replies = {}
+        for r in replies.split(","):
+            name, share = r.split(":")
+            self.replies[name] = float(share)
+        self.answers = []
+
+
 class Result:
+    tree = None               # a Tree, with tree= and no line that is sure
+
     def __init__(self, head, lines):
         w = head.split()
         self.ms, self.trials, self.frames = float(w[1]), int(w[2]), int(w[3])
@@ -109,15 +149,34 @@ def search(n, port, target, horizon=60, budget=4000, depth=3, **weights):
                      for k, v in weights.items())
     head = n._cmd("search %d %d %d %d %d %s" % (port, target, horizon,
                                                 budget, depth, extra))
-    lines = []
+    lines, tree = [], None
     while True:
         reply = n._reply()
         if reply == "end":
             break
         if reply.startswith("line "):
             lines.append(Line(reply[5:]))
+        elif reply.startswith("tree "):
+            tree = Tree(reply[5:])
+        elif reply.startswith("answer "):
+            tree.answers.append(Answer(reply[7:], list(tree.replies)))
     n._state = state                       # nothing changed
-    return Result(head, lines)
+    out = Result(head, lines)
+    out.tree = tree
+    return out
+
+
+def solve(n, u):
+    """A matrix game (nash.c): `u[row][column]` what the rows' side gets,
+    neither seeing the other's choice. (value, the rows' mix, the
+    columns')."""
+    state = n._state
+    w = n._cmd("engine solve %d %d %s" % (
+        len(u), len(u[0]), " ".join("%.5f" % x for r in u for x in r)))
+    n._state = state                       # nothing changed
+    _, value, _, rows, cols = w.split()
+    return (float(value), [float(x) for x in rows.split(",")],
+            [float(x) for x in cols.split(",")])
 
 
 def preroll(n, raws):

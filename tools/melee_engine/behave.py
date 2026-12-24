@@ -1771,7 +1771,7 @@ class Chase(Punish):
             at = tab["throw_at"]
             played = [] if k is None else \
                 list(tab["lead"]) + [NONE] * (k - at)
-        stance = CH.choose(tab, played, dict(prior), self.rng)
+        stance = CH.choose(think.n, tab, played, dict(prior), self.rng)
         if stance is None:
             return g["stance"] is not None
         g["stance"] = stance
@@ -1796,7 +1796,7 @@ class Chase(Punish):
         g["shown"] = self.frame
         seen = self.ctx.memory.setdefault("chase", {}).setdefault(
             g["tab"]["kind"], {})
-        seen[o["name"]] = seen.get(o["name"], 0) + 1
+        CH.noted(seen, o["name"])
         return o
 
     def _table(self, st):
@@ -1885,10 +1885,11 @@ class Chase(Punish):
                         self.log.append((self.frame, "%s seen: no answer "
                                          "ready" % o["name"]))
                         return None
-                    g["answer"], g["cover"] = list(c["pads"]), c["kind"]
+                    line, pads = CH.answer(c, self.rng)
+                    g["answer"], g["cover"] = list(pads), c["kind"]
                     g["seen_at"] = k
                     self.log.append((self.frame, "%s seen: %s (%s, on "
-                                     "frame %s)" % (o["name"], c["line"],
+                                     "frame %s)" % (o["name"], line,
                                                     c["kind"], c["at"])))
                 elif k >= see + self.GIVE_UP + g["patience"]:
                     return None       # they did something else

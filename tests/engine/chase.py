@@ -28,9 +28,15 @@ hitstun), on the headless game.
   again for it, and the chase still catches;
 - a missed tech is chased as a second stage, its table of getups asked
   for when the bounce is seen: a roll away from it is caught;
+- a matrix game is solved: rock, paper, scissors evenly, and a game with
+  a known mix;
+- where no answer is sure the player's replies are searched too, and
+  every outcome the tree names is the game's: each answer played frame by
+  frame against each reply comes to what the tree said;
 - what the player chose before weighs the stance: against one who always
   techs in place, with a reaction too slow to cover that by reacting, the
-  read of it; against one who has shown nothing, hardly ever;
+  read of it; against one who has shown nothing a mix, which catches more
+  at worst than any one stance does;
 - the same seed chases the same way;
 - a script's `chase` step and the `chain_grab` step's `chase` are checked
   by the format.
@@ -47,6 +53,7 @@ from melee_engine import chase as C  # noqa: E402
 from melee_engine import chases as CS  # noqa: E402
 from melee_engine import script as SC  # noqa: E402
 from melee_engine import sense as S  # noqa: E402
+from melee_engine.search import solve  # noqa: E402
 
 STICK = {"dthrow": (0, -127), "fthrow": (127, 0), "bthrow": (-127, 0),
          "uthrow": (0, 127)}
@@ -97,6 +104,87 @@ def kinds(row):
 def sure_all(tab):
     return [s["name"] for s in tab["stances"]
             if all(c["kind"] == "sure" for c in s["covers"].values())]
+
+
+def reply_raw(name, k, side):
+    """The player's pad `k` frames into a reply, as the tree plays it
+    (engine.c, reply_pad), the opponent on their `side`."""
+    p = k < 3
+    return {
+        "shield": (0x20, 0, 0, 0, 0, 0, 255),
+        "spotdodge": (0x20, 0, -127, 0, 0, 0, 255) if p else NONE,
+        "roll_in": (0x20, 127 * side, 0, 0, 0, 0, 255) if p else NONE,
+        "roll_away": (0x20, -127 * side, 0, 0, 0, 0, 255) if p else NONE,
+        "jump_in": (0x400 if k < 8 else 0, 127 * side, 0, 0, 0, 0, 0),
+        "jump_away": (0x400 if k < 8 else 0, -127 * side, 0, 0, 0, 0, 0),
+        "down_b": (0x200, 0, -127, 0, 0, 0, 0) if p else NONE,
+        "jab": (0x100, 0, 0, 0, 0, 0, 0) if p else NONE,
+        "grab": (0x10, 0, 0, 0, 0, 0, 0) if p else NONE}.get(name, NONE)
+
+
+def tree_against_game(n, tab, cells=3):
+    """Some of the table's covers that are not sure, their answers played
+    for real against each reply from the throw's first frame: (how many,
+    those that came to something else, what was tried)."""
+    tried, wrong, room = 0, [], []
+    for s in tab["stances"]:
+        for o in tab["options"]:
+            c = s["covers"].get(o["name"])
+            if not c or "chance" not in c or len(room) >= cells:
+                continue
+            to_throw(n)
+            C.preroll(n, s["pads"])
+            r = C.searched(n, 1, 0, o["their"], len(s["pads"]) + C.AFTER,
+                           then=C.MOVES, hold=C.HOLDS, stop=1, hit=10,
+                           held=50, fresh=1, free=o["free"],
+                           **dict(C.SEARCH, **C.TREE))
+            if r.tree is None:
+                continue
+            room.append("%s/%s %.2f (%.0f ms, %d frames)" % (
+                s["name"], o["name"], r.tree.value, r.tree.ms,
+                r.tree.frames))
+            for a in r.tree.answers:
+                for name, u in a.outcomes.items():
+                    got = play_out(n, s["pads"] + a.raw(),
+                                   len(s["pads"]), o, name)
+                    tried += 1
+                    if got != u:
+                        wrong.append("%s/%s %s against %s: %.1f, the tree "
+                                     "%.1f" % (s["name"], o["name"],
+                                               a.names, name, got, u))
+    return tried, wrong, ", ".join(room)
+
+
+def play_out(n, raws, wait, option, name):
+    """The opponent's `raws` from the throw's first frame (the first `wait`
+    its stance, the throw's damage in them) against the player's `option`
+    and then the reply `name`: 1 caught, -0.5 hit first, 0 neither within
+    the frames the tree follows."""
+    to_throw(n)
+    their = [raw for k, raw in option["their"] for _ in range(k)]
+    st = n.state()
+    cpu, base = st["p"][1]["percent"], None
+    side = 1
+    free = option["free"]
+    for f in range(free + 32):
+        st = n.state()
+        me, it = st["p"][0], st["p"][1]
+        if base is None and f >= wait:
+            base = me["percent"]
+        if base is not None:
+            if me["percent"] > base or me["state"] in S.CAPTURED:
+                return 1.0
+            if it["percent"] > cpu:
+                return -0.5
+        if f == free - 1:
+            side = 1 if it["x"] >= me["x"] else -1
+        put(n, 1, raws[f] if f < len(raws) else NONE)
+        put(n, 0, reply_raw(name, f - free + 1, side) if f >= free - 1
+            else their[f] if f < len(their) else their[-1])
+        n.step()
+    me, it = n.state()["p"][0], n.state()["p"][1]
+    return 1.0 if me["percent"] > base or me["state"] in S.CAPTURED else \
+        -0.5 if it["percent"] > cpu else 0.0
 
 
 def main():
@@ -175,13 +263,33 @@ def main():
         # -- what the player chose before -------------------------------------
         picks = {}
         for name, prior in (("habit", {"in place": 8}), ("none", {})):
-            got = [C.choose(slow, [], prior, random.Random(seed))["name"]
+            got = [C.choose(n, slow, [], prior, random.Random(seed))["name"]
                    for seed in range(40)]
             picks[name] = got.count("read in place")
+        value, _ = C.mixture(n, slow)
+        alone = max(min(C.worth(s["covers"][k]) for k in four)
+                    for s in slow["stances"])
         check("against a player who always techs in place she reads it "
               "(its cover begun before it is seen); against one who has "
-              "shown nothing, hardly ever",
-              picks["habit"] >= 30 and picks["none"] <= 8, str(picks))
+              "shown nothing she mixes, and catches at least as much at "
+              "worst as with any one stance",
+              picks["habit"] >= 30 and picks["none"] < picks["habit"] and
+              value >= alone - 0.01,
+              "%s; at worst %.2f, one stance %.2f" % (picks, value, alone))
+        # -- the tree ---------------------------------------------------------
+        rps, p, _ = solve(n, [[0, -1, 1], [1, 0, -1], [-1, 1, 0]])
+        toy, q, _ = solve(n, [[1, 1, 1, 0], [.3, .3, .3, 1]])
+        check("a matrix game solved: rock, paper, scissors evenly; one "
+              "whose best mix is 7 in 17 and 10 in 17",
+              abs(rps) < 0.01 and max(p) - min(p) < 0.02 and
+              abs(toy - 10 / 17) < 0.01 and abs(q[0] - 7 / 17) < 0.02,
+              "%.3f %s; %.3f %s" % (rps, p, toy, q))
+        tried, wrong, room = tree_against_game(n, slow)
+        check("the player's replies searched: every outcome the tree names "
+              "is what the game does, played frame by frame",
+              tried >= 30 and not wrong,
+              "%d played, %d wrong; %s %s" % (
+                  tried, len(wrong), room, "; ".join(wrong[:4])))
         # -- the chase, frame by frame ----------------------------------------
         new = {k: CS.chase_once(n, k, "jump", react=15, seed=3)
                for k in four}

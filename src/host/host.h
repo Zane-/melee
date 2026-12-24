@@ -371,6 +371,11 @@ int host_ahead_boundary(void);
 void host_frame_tick_rest(void);
 void host_control_resume(void);
 int host_predicting(void);
+
+/* nash.c: matrix games (both sides choose at once) */
+#define HOST_NASH_MAX 32
+float host_nash(const float* u, int rows, int cols, int rounds, float eps,
+                float* p, float* q, float* gap);
 /* engine.c: the search engine */
 /* camera.c: the match camera, as a drill sets it */
 const char* host_camera_command(const char* line);

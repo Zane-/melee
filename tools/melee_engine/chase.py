@@ -27,7 +27,7 @@ the game's, not a table's. Then, three levels:
    it connects only if they do nothing in time.
 
     tab = table(n, cpu=1, player=0, react=15)   # the game untouched
-    s = choose(tab, played=[], prior={}, rng=random.Random(1))
+    s = choose(n, tab, played=[], prior={}, rng=random.Random(1))
     s["pads"]                    # what to press until the option is seen
     s["covers"]["away"]["pads"]  # and from the frame it is seen on
 
@@ -53,11 +53,24 @@ there the player gets up, rolls either way, attacks, or stays; each begun
 on the first frame it can be, and the answers hold for a later one while
 the opponent stands waiting.
 
-What the player has done before weighs the choice of stance (`prior`:
-counts of their options): against one who always techs away, the stance
-that covers away; and where no stance covers an option by reacting (Sheik
-at a reaction of 24 cannot reach a tech in place), a read of it, which
-loses to the others: a player who mixes is not read.
+Both sides have choices (2026-12-24; the owner: "we definitely want to
+look into like the search tree"). Where no answer is sure, the player can
+act before it lands, so what they then do is searched too: the answers that
+could land are each played against each thing the player can do on their
+first free frame (a jump, a spot dodge, a roll, a shine...), and since
+neither sees the other's choice in time the outcomes are a matrix game,
+solved (the engine's `tree=`, src/host/nash.c): how often to give each
+answer, and the `chance` that catches them whatever they do. Above it the
+stances against the player's options are a game too (`choose`): how often to
+wait each way so that no option is safe. Until then a late cover was worth
+a constant, and the best stance on average was taken nearly always: a
+player who knew it had an option that always worked.
+
+What the player has done before leans that mix (`prior`: how often they
+took each option, the latest most): the opponent plays as if they repeat
+themselves with a probability that grows with what it has seen (`TRUST` at
+most), and as if they know its mix otherwise. So a habit is read, and
+reading it never leaves much open to a player who changes.
 """
 import collections
 import math
@@ -69,7 +82,7 @@ from melee_actor.ahead import look
 from melee_engine import sense as S
 from melee_engine.contracts import searched
 from melee_engine.drill import NONE
-from melee_engine.search import preroll
+from melee_engine.search import preroll, solve
 
 RB = 0x20                     # R: the tech's button
 AB = 0x100                    # A: the getup attack's
@@ -85,7 +98,16 @@ TECH_STATES = (199, 200, 201)
 # getting up from lying there: DownStand, DownAttack, DownFoward, DownBack
 # (face up: 186 to 189; face down: 194 to 197)
 GETUPS = (186, 187, 188, 189, 194, 195, 196, 197)
-SURE, LATE = 1.0, 0.3         # what a cover is worth (LATE: if they dawdle)
+SURE, LATE = 1.0, 0.3         # what a cover is worth (LATE: one whose
+#                               player's replies were not searched)
+# the player's replies to an answer that is not sure (engine.c, `tree=`):
+# this many answers played against them, of the first `wide` that would
+# land on a player who does nothing
+TREE = dict(tree=3, wide=10)
+# how far what the player did before is trusted: at most `TRUST`, half of
+# it once `TRUST_AT` options have been seen; each new one makes those
+# before it count `FADE` as much
+TRUST, TRUST_AT, FADE = 0.7, 3.0, 0.85
 # the timing scan of an answer (engine.c): every frame of the hold a
 # branch, pressed only within `near` of them, stopped once `enough` lines
 # connect
@@ -102,10 +124,10 @@ LINE = dict(SEARCH, scan=2, enough=2)
 # A read is searched only where it could be the way to wait: what it can
 # be worth at most (the option it reads sure, the others late, by how
 # often this player chose each) against the best of the stances that
-# react. At once from `EAGER` on; else once those are all known, within
-# `CLOSE` of the best (the choice is a softmax: a stance further behind is
-# never taken).
-EAGER, CLOSE = 0.6, 0.15
+# react. At once from `EAGER` on; else once those are all known, for each
+# option none of them is worth `OPEN` against: there the player has a way
+# out that only a read closes.
+EAGER, OPEN = 0.6, 0.9
 PULL = 48                     # frames looked ahead for the grab to settle
 # frames looked ahead past the floor for a tech to be over (a roll: 40),
 # and past the first frame a getup can begin (its attack: about 50)
@@ -406,10 +428,13 @@ def cover(game, cpu, player, pads, option, moves=MOVES, holds=HOLDS,
     stance until it has seen the option: as many frames as that takes):
     the engine's timing scan from there (a hold, then one of `moves`), the
     player doing the option and then nothing. dict(kind: "sure" (it
-    connects before they can act again), "late" (after: only if they do
-    nothing in time) or None, at (the frame it connects, from the start),
-    contact ("grab" or "hit"), line, pads (from the frame after `pads`),
-    value, ms)."""
+    connects before they can act again), "late" (after) or None, at (the
+    frame it connects, from the start), contact ("grab" or "hit"), line,
+    pads (from the frame after `pads`), value, ms; and of a late one whose
+    player's replies were searched: chance (how often it catches them at
+    worst, its answers mixed), mix [(share, line, pads)], replies (their
+    best mix)). A missed tech's getup is a stage of its own: no replies
+    are searched there."""
     if pads:
         preroll(game, pads)
     # (no further than a little past the frame they are free: a cover
@@ -417,9 +442,12 @@ def cover(game, cpu, player, pads, option, moves=MOVES, holds=HOLDS,
     horizon = max(len(pads) + 12, min(len(pads) + after,
                                       option["free"] + LATE_ROOM))
     # (fresh: the throw the stance begins in is no contact of the answer's)
+    kw = dict(scan or SEARCH)
+    if scan is None and option["name"] not in ("none", "stay"):
+        kw.update(TREE, free=option["free"])
     r = searched(game, cpu, player, option["their"], horizon,
                  then=moves, hold=holds, stop=1, hit=10, held=50, fresh=1,
-                 **(scan or SEARCH))
+                 **kw)
     good = [l for l in r.lines if l.contact in ("grab", "hit") and
             l.taken == 0]
     sure = [l for l in good if l.contact_at < option["free"]]
@@ -427,15 +455,31 @@ def cover(game, cpu, player, pads, option, moves=MOVES, holds=HOLDS,
     if best is None:
         return dict(kind=None, ms=r.ms, at=None, pads=None, line=None,
                     contact=None, value=0.0)
-    return dict(kind="sure" if sure else "late", at=best.contact_at,
-                contact=best.contact, line=best.names, pads=best.raw(),
-                value=best.value, ms=r.ms)
+    out = dict(kind="sure" if sure else "late", at=best.contact_at,
+               contact=best.contact, line=best.names, pads=best.raw(),
+               value=best.value, ms=r.ms)
+    if not sure and r.tree is not None:
+        out.update(chance=max(0.0, r.tree.value), replies=r.tree.replies,
+                   mix=[(a.share, a.names, a.raw())
+                        for a in r.tree.answers])
+    return out
 
 
 def worth(c):
-    """What a cover is worth to a stance: `SURE`, `LATE` or nothing."""
-    return SURE if c and c["kind"] == "sure" else \
-        LATE if c and c["kind"] == "late" else 0.0
+    """What a cover is worth to a stance: `SURE`, the `chance` of a late
+    one (`LATE` where the replies to it were not searched) or nothing."""
+    if not c or c["kind"] is None:
+        return 0.0
+    return SURE if c["kind"] == "sure" else c.get("chance", LATE)
+
+
+def answer(c, rng):
+    """(line, pads) of a cover to play now: its mix's, by their shares."""
+    mix = [m for m in c.get("mix") or [] if m[0] > 0.02]
+    if not mix:
+        return c["line"], c["pads"]
+    _, line, pads = rng.choices(mix, weights=[m[0] for m in mix])[0]
+    return line, pads
 
 
 def lead_pads(prefix, start):
@@ -478,7 +522,7 @@ def table(n, cpu, player, react, moves=MOVES, holds=HOLDS, workers=16,
     rest is still searched (a table made beside a game a person plays
     comes when it comes). `prior`: how often this player chose each
     option before ({name: times}): a read is searched only where that
-    could make it the way to wait (`EAGER`, `CLOSE`; `every`: all of
+    could make it a way to wait (`EAGER`, `OPEN`; `every`: all of
     them). `start`: the first frame a stance may differ
     from standing on (the frame the table is expected back by, while a
     person plays; never before the opponent can act). `prefix`: the pads
@@ -556,19 +600,17 @@ def table(n, cpu, player, react, moves=MOVES, holds=HOLDS, workers=16,
                                       for o, c in zip(options, r)})])
 
         def more_lines():
-            """(Under the lock.) Every stance that reacts is known: the
-            reads that could still be the way to wait, their lines first
-            in the queue (the reads wait for them)."""
+            """(Under the lock.) Every stance that reacts is known: a read
+            of each option that none of them covers well, their lines
+            first in the queue (the reads wait for them)."""
             rows = [row(i) for i in range(len(todo))]
             if not reads or box["lines"] or \
                     any(c is None for r in rows for c in r):
                 return
             box["lines"] = True
-            best = max(sum((counts.get(o["name"], 0) + 1.0) / total *
-                           worth(c) for o, c in zip(options, r))
-                       for r in rows)
             for j in range(k - 1, -1, -1):
-                if j not in lined and bound[j] >= best - CLOSE:
+                if j not in lined and \
+                        max(worth(r[j]) for r in rows) < OPEN:
                     lined.add(j)
                     queue.appendleft((("line", j),
                                       lead_pads(prefix, start), options[j]))
@@ -666,21 +708,47 @@ def table(n, cpu, player, react, moves=MOVES, holds=HOLDS, workers=16,
                 stopped=box["stop"], times=times)
 
 
-def expected(stance, options, prior):
-    """What a stance is worth against a player who chooses as `prior`
-    counts say ({option name: times}; one more for each, so that nothing
-    is ever ruled out)."""
-    total = sum(prior.get(o["name"], 0) + 1.0 for o in options)
-    return sum((prior.get(o["name"], 0) + 1.0) / total *
-               worth(stance["covers"].get(o["name"])) for o in options)
+def lean(prior):
+    """How far `prior` is trusted: 0 with nothing seen, `TRUST` at most."""
+    seen = sum(prior.values())
+    return TRUST * seen / (seen + TRUST_AT)
 
 
-def choose(tab, played=(), prior=None, rng=None, temperature=0.06):
-    """One of the table's stances whose first pads are the ones already
-    played (`played`: raw pads since the table was asked for), by a softmax
-    over what each is worth against this player (`expected`): the best
-    most often, never one only. None if none fits."""
+def noted(seen, name):
+    """The player took option `name`: `seen` ({option: weight}) with it,
+    what came before fading (`FADE`)."""
+    for k in seen:
+        seen[k] *= FADE
+    seen[name] = seen.get(name, 0) + 1
+
+
+def mixture(n, tab, prior=None, fit=None):
+    """How often to take each of the table's stances (`fit`: of these):
+    (value, shares). The game of stances against options, solved in `n`
+    (`search.solve`; nothing played): with nothing known of the player, the
+    mix that catches the most whatever they choose. With `prior`, `lean` of
+    it is played as if they choose as they did, the rest as if they know
+    the mix (a restricted Nash response): a habit is punished, and the mix
+    still holds against a player who drops it."""
     prior = prior or {}
+    fit = tab["stances"] if fit is None else fit
+    names = [o["name"] for o in tab["options"]]
+    u = [[worth(s["covers"].get(x)) for x in names] for s in fit]
+    total = sum(prior.get(x, 0) for x in names)
+    if total > 0:
+        by = lean({x: prior.get(x, 0) for x in names})
+        for r in u:
+            habit = sum(prior.get(x, 0) / total * v
+                        for x, v in zip(names, r))
+            r[:] = [by * habit + (1.0 - by) * v for v in r]
+    value, shares, _ = solve(n, u)
+    return value, shares
+
+
+def choose(n, tab, played=(), prior=None, rng=None):
+    """One of the table's stances whose first pads are the ones already
+    played (`played`: raw pads since the table was asked for), drawn by
+    `mixture`'s shares. None if none fits."""
     rng = rng or random.Random(0)
     played = [tuple(p) for p in played]
     fit = [s for s in tab["stances"]
@@ -688,11 +756,9 @@ def choose(tab, played=(), prior=None, rng=None, temperature=0.06):
            played[:len(s["pads"])]]
     if not fit:
         return None
-    vals = [expected(s, tab["options"], prior) for s in fit]
-    best = max(vals)
-    w = [math.exp((v - best) / max(temperature, 1e-6)) for v in vals]
-    s = rng.choices(fit, weights=w)[0]
-    return dict(s, worth=vals[fit.index(s)], best=best)
+    value, shares = mixture(n, tab, prior, fit)
+    i = rng.choices(range(len(fit)), weights=shares)[0]
+    return dict(fit[i], worth=value, share=shares[i])
 
 
 def option_of(tab, state):
@@ -734,8 +800,9 @@ def describe(tab):
             c = s["covers"].get(o["name"])
             cells.append("%-24s" % (
                 "%s %s %s" % (c["kind"].upper() if c["kind"] == "sure"
-                              else c["kind"], (c["line"] or "").replace(
-                                  "hold_", "")[:13], c["at"])
+                              else "%.2f" % worth(c),
+                              (c["line"] or "").replace("hold_", "")[:13],
+                              c["at"])
                 if c and c["kind"] else "nothing"))
         out.append("%-16s %s" % (s["name"], "  ".join(cells)))
     return out
