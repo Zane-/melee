@@ -57,7 +57,7 @@ def moments(pilot, other, table, strength, seed, want, log=print):
     import arena
     n = len(table.g)
     me = arena.Agent(pilot, n, strength=strength, seed=seed)
-    you = arena.Agent(other, n, seed=seed + 1)
+    you = arena.Agent(other, n, seed=seed + 1, strength=None)
     got, differ, rng = [], 0, np.random.default_rng(seed)
 
     def frame(goal=None):

@@ -81,7 +81,13 @@ class Pilot(nnx.Module):
 
     def sample(self, key, state, prev, goal, strength, reset, hidden):
         """One frame, batch B. `hidden`: a state for 2B rows (with the goal,
-        then without). -> (controller, hidden)."""
+        then without). strength None: no goal and none of that, B rows
+        once. -> (controller, hidden)."""
+        if strength is None:
+            x, y = self._embed(state, prev, goal * 0)
+            out, hidden = self.policy.network._network.step_with_reset(
+                x, reset, hidden)
+            return self._head(key, out, prev, None), hidden
         two = lambda x: jnp.concatenate([x, x])
         s, p = jax.tree.map(two, state), jax.tree.map(two, prev)
         g = jnp.concatenate([goal, jnp.zeros_like(goal)])
@@ -95,18 +101,21 @@ class Pilot(nnx.Module):
         part drawn once for both rows."""
         head = self.policy.controller_head
         res = head.to_residual(out)
-        n = out.shape[0] // 2
+        n = out.shape[0] // (1 if strength is None else 2)
         got = []
         for block, q in zip(head.res_blocks,
                             head.embed_controller.flatten(prev)):
             e = block.embedder
             logits = block._encoder(jnp.concatenate([res, e(q)], -1))
-            w = strength.reshape((n,) + (1,) * (logits.ndim - 1))
-            mixed = logits[n:] + w * (logits[:n] - logits[n:])
             key, k = jax.random.split(key)
-            v = e.sample(k, mixed)
+            if strength is None:
+                v = both = e.sample(k, logits)
+            else:
+                w = strength.reshape((n,) + (1,) * (logits.ndim - 1))
+                v = e.sample(k, logits[n:] + w * (logits[:n] - logits[n:]))
+                both = jnp.concatenate([v, v])
             got.append(v)
-            res = res + block.decoder(e(jnp.concatenate([v, v])))
+            res = res + block.decoder(e(both))
         return head.embed_controller.unflatten(iter(got))
 
 

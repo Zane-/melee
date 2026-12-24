@@ -102,11 +102,20 @@ left out if that is under half its length; how many were is reported.
 | Hold | stretches of 180 frames with no attack, grab or special begun | 90% |
 | Go | one begun within 45 frames | 80% |
 | Move | told go and a move: the first attack begun within 45 frames is it | 75% |
-| Sequence | dash dance outside 35 units for 60 frames or more with no attack; then, when the opponent begins an attack or comes within 35 units, nair as the first attack within 45 frames | 60%, and 20 points above the baseline |
-| Contact | an attack begun hits or is shielded within 30 frames, by distance (10 unit bins) against people's in the validation split | within 10 points |
-| Human or model | a classifier on 3 s of both fighters' movement, trained on half, tested on the other | 70% right or less |
+| Sequence | from 40 units or more: dash dance with no attack until the opening, the first frame the opponent begins an attack or comes within 35 units; then nair as the first attack, within 45 frames of when it can be. An opening in the first 25 frames of the dash dance, or none in 240, does not count as an attempt | 60%, and 20 points above the baseline |
+| Contact | an attack begun hits or is shielded within 30 frames, told go: the share, against people's in the validation split from the same distances (10 unit bins, weighted as the pilot's attacks fall) | within 10 points |
+| Human or model | a classifier on 3 s of Fox's movement and the distance to the opponent, on Final Destination, trained on half of the games, tested on the other; the pilot is told the goals of people's games | 70% right or less |
 | Strength | games of 4 stocks won of 200 against fox_d18_imitation_v3, no goals | 40% |
 | Time | 99th percentile of a decision, one game at 60 fps, 5 minutes | 8 ms |
+
+(Sequence, Contact and Human or model were made exact later the same day,
+before any run counted: an opponent that is a model gives a clip away, so
+its own movement is left out, and one that comes in at once leaves no dash
+dance to judge.)
+
+Code: `accept.py` (the goal rows), `players.py` (the pilot told, the steered
+baseline: 16 futures, chosen again every 10 frames), `likeness.py` (contact,
+human or model, strength), `tests/pilot/script_goals.py --seconds 300` (time).
 
 "No worse on other rows": the pilot's share on every other goal row is at
 or above the baseline's. Every row is reported with its raw counts, and a

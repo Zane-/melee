@@ -2,7 +2,7 @@
 console's speed: check 2's third part.
 
     python -u tests/pilot/script_goals.py RUN.pkl [--seconds 60] [--fast]
-        [--strength S] [--against MODEL]
+        [--strength S] [--time]
 
 The project's Python; the pilot in slippi-ai's, through policy_server.py.
 Fox (port 1) is the pilot, played by script.Opponent: dash dance out of
@@ -14,6 +14,7 @@ import argparse
 import collections
 import json
 import os
+import select
 import sys
 import time
 
@@ -39,6 +40,8 @@ def main():
     a.add_argument("--seconds", type=float, default=60)
     a.add_argument("--fast", action="store_true")
     a.add_argument("--strength", type=float)
+    a.add_argument("--time", action="store_true",
+                   help="time each decision, from asked to answered")
     o = a.parse_args()
     assert problems(SPEC) == [], problems(SPEC)
     home = os.path.expanduser("~/melee-training/bin/melee_headless")
@@ -51,6 +54,7 @@ def main():
         body = Pilot(o.model, port=1, target=0, strength=o.strength)
         opp = Opponent(None, 1, 0, SPEC, seed=1, pilot=body)
         assert opp.sense.react == 0, "the script still waits to react"
+        answered = []
         frames, late, took, states = int(o.seconds * 60), 0, [], \
             collections.Counter()
         t0 = time.perf_counter()
@@ -63,6 +67,16 @@ def main():
             s = time.perf_counter()
             body.wait = 0.0 if f > 60 and not o.fast else 1.0
             raw = opp.pad(n.state())
+            if o.time:
+                # until the answer to this frame's question is here
+                q = time.perf_counter()
+                body.bot._buf = body.bot._buf or b""
+                while b"\n" not in body.bot._buf:
+                    line = select.select([body.bot.p.stdout], [], [], 1)[0]
+                    assert line, "no answer in a second"
+                    body.bot._buf += os.read(body.bot.p.stdout.fileno(),
+                                             65536)
+                answered.append(time.perf_counter() - q)
             p = n.h.pads[1]
             p["buttons"], p["lx"], p["ly"], p["cx"], p["cy"], p["lt"], \
                 p["rt"] = raw
@@ -82,6 +96,11 @@ def main():
                        w for _, w in opp.trace if w.startswith("do"))),
                    goes=opp.begun // 2, different_states=len(states),
                    most=states.most_common(8))
+        if answered:
+            z = sorted(answered[60:])
+            out["decision_ms"] = {k: round(z[int(len(z) * q)] * 1000, 2)
+                                  for k, q in (("half", .5), ("p99", .99),
+                                               ("p999", .999))}
         print(json.dumps(out))
         assert opp.begun >= frames // 300, "the script did not go on"
         assert len(states) >= 10, "Fox hardly moved"

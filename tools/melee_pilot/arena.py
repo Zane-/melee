@@ -64,14 +64,16 @@ def seen(p, out):
 
 class Agent:
     """A model.Pilot playing one side of `rows` games. strength: of the
-    goal (model.py), one number or one a row. late: frames an answer is
+    goal (model.py), one number or one a row; None: it is never told one,
+    and runs in half the time. late: frames an answer is
     late by where it is played (the client's 1)."""
 
     def __init__(self, pilot, rows, strength=1.0, seed=0, late=0):
         import model as M
         self.graph, self.params = nnx.split(pilot)
         self.rows = rows
-        self.strength = np.broadcast_to(np.float32(strength), (rows,))
+        self.strength = None if strength is None else np.broadcast_to(
+            np.float32(strength), (rows,))
         head = pilot.policy.controller_head
         self.key = jax.random.key(seed)
         rest = types.Controller(
@@ -81,7 +83,8 @@ class Agent:
             types.Buttons(*[np.zeros(rows, bool)] * 8))
         self.prev = jax.device_put(jax.tree.map(
             jnp.asarray, head.embed_controller.from_state(rest)))
-        self.hidden = pilot.initial_state(2 * rows)
+        self.hidden = pilot.initial_state(
+            rows if strength is None else 2 * rows)
         self.fresh = np.ones(rows, bool)
         self.queue = collections.deque(
             [np.zeros(rows, RAW)] * (G.DELAY - late))
@@ -141,21 +144,25 @@ def raw(axes, buttons):
 
 
 class Table:
-    """`n` native games side by side, each a process, stepped together."""
+    """`n` native games side by side, each a process, stepped together.
+    copies: of each, the same game again (the same seed: told the same, it
+    plays the same); copy c of game i is number c * n + i."""
 
     def __init__(self, n, p1="fox", p2="fox", stage="final-destination",
-                 seed=1, stocks=0, p2_human=True, levels=(9, 9)):
+                 seed=1, stocks=0, p2_human=True, levels=(9, 9),
+                 copies=1):
         from concurrent.futures import ThreadPoolExecutor
         from native import Native
         exe = os.environ.get("MELEE_HEADLESS", GAME[0])
         disc = os.environ.get("MELEE_DISC", GAME[1])
 
+        self.n, n = n, n * copies
         # made here, not by the threads: a game ends with the thread that
         # started it (die_with_parent)
         self.g = [Native(exe=exe, disc=disc) for _ in range(n)]
 
         def begin(i):
-            self.g[i].start(p1, p2, stage, seed=seed + i, stocks=stocks,
+            self.g[i].start(p1, p2, stage, seed=seed + i % self.n, stocks=stocks,
                             p2_human=p2_human, levels=levels)
         with ThreadPoolExecutor(8) as ex:
             list(ex.map(begin, range(n)))
