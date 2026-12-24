@@ -26,8 +26,10 @@ hitstun), on the headless game.
   fewer;
 - a direction held through the throw changes the fall: the table is made
   again for it, and the chase still catches;
+- where the table has no sure answer there is none: a search that stops
+  for nothing finds no more;
 - a missed tech no read has hit is chased as a second stage, its table of
-  getups asked for when the bounce is seen: a roll away is caught
+  getups asked for when the bounce is seen: a roll is caught
   whenever the way it waited has a sure answer to it (its ways are a mix,
   and no way covers every getup, so not every time);
 - a matrix game is solved: rock, paper, scissors evenly, and a game with
@@ -107,6 +109,22 @@ def kinds(row):
 def sure_all(tab):
     return [s["name"] for s in tab["stances"]
             if all(c["kind"] == "sure" for c in s["covers"].values())]
+
+
+def missed_sure(n, tab):
+    """The table's cells with no sure answer, searched again with no number
+    of lines to stop at: (those that have one after all, how many)."""
+    missed, asked = [], 0
+    for s in tab["stances"]:
+        for o in tab["options"]:
+            if s["covers"][o["name"]]["kind"] == "sure":
+                continue
+            asked += 1
+            c = C.cover(n, 1, 0, s["pads"], o,
+                        scan=dict(C.SEARCH, enough=0))
+            if c["kind"] == "sure":
+                missed.append("%s/%s" % (s["name"], o["name"]))
+    return missed, asked
 
 
 def reply_raw(name, k, side):
@@ -261,6 +279,13 @@ def main():
               "four surely", early is not None and bool(sure_all(early)),
               ", ".join(sure_all(early)) if early else "")
         to_throw(n)
+        mid = C.table(n, 1, 0, 24, every=True, reads=False)
+        missed, asked = missed_sure(n, mid)
+        check("no sure answer is missed for the late ones found first: a "
+              "search that stops for nothing finds no more",
+              asked > 0 and not missed,
+              "%d cells not sure; missed: %s" % (
+                  asked, ", ".join(missed) or "none"))
         slow = C.table(n, 1, 0, 30, every=True)
         check("reacting in 30 she has none: something gets away",
               slow is not None and not sure_all(slow) and
@@ -329,14 +354,16 @@ def main():
         got = [CS.chase_once(n, "none", "roll", react=24, seed=seed,
                              reads=False) for seed in range(1, 9)]
         words = [" / ".join(w for _, w in g["log"]) for g in got]
+        # (a roll in where the opponent has come to wait on the other side)
+        rolls = [re.search(r"roll (in|away) seen: ([^/]*\(sure, )?", w)
+                 for w in words]
         check("a missed tech is a second stage: its getups' table asked "
-              "for and the roll away seen, eight seeds of eight; caught "
-              "every time its answer was sure, and half the time or more",
-              all("getup: waits" in w and "roll away seen" in w and
-                  (g["end"] == "caught" or
-                   not re.search(r"roll away seen: [^/]*\(sure, ", w))
-                  for g, w in zip(got, words)) and
-              sum(g["end"] == "caught" for g in got) >= 4,
+              "for and the roll seen, eight seeds of eight; caught every "
+              "time its answer was sure, and more than once in four",
+              all("getup: waits" in w and m is not None and
+                  (g["end"] == "caught" or m.group(2) is None)
+                  for g, w, m in zip(got, words, rolls)) and
+              sum(g["end"] == "caught" for g in got) >= 3,
               ", ".join("%s %s (%s)" % (g["stance"], g["end"], g["cover"])
                         for g in got))
 

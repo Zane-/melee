@@ -821,6 +821,24 @@ not sure the player can act before it lands, and what they then do is a further 
   probability that grows with what it has seen (`TRUST` at most), and as if they know its
   mix otherwise. A habit is read; a player who changes finds little left open.
 
+- **Sure answers first** (`sure=F`): the scan used to stop at three answers that connect,
+  even all late with a sure one still to come (7 of 99 cells). Past three it now goes on
+  with only what can still land before the player is free.
+
+Reaction 24, 20 chases each of 18 pairs of an option and what the player does next (a
+frame late), nothing remembered (`--forget`): the lowest pair, which is what a player who
+knows the opponent gets, and all 360:
+
+| | Before | Now |
+|-|-|-|
+| Sheik | 0 / 280 | 15 / 290 |
+| Captain Falcon | 0 / 232 | 4 / 170 |
+| Sheik, remembering | 18 / 352 | 18 / 341 |
+| Captain Falcon, remembering | 18 / 350 | 18 / 349 |
+
+Captain Falcon has no way to wait that covers a tech in place by reacting in 24 frames, so
+he guesses: fewer catches in all, and no option that always escapes.
+
 The game's own code is untouched. A search without `tree=` answers as it did before.
 `chases.py --forget` keeps no memory: its lowest row is what a player who knows the
 opponent would do. `--late N` or `--late 0-3` is how late the stand-in replies.
