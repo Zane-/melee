@@ -1,0 +1,133 @@
+# The Fox pilot: a Fox that can be told what to do
+
+A policy for the native build (10.7M parameters, slippi-ai's network and
+controller head, delay 18) that plays Fox from human replays and takes a
+goal each frame: how far to stay, how to move, whether to attack, with what.
+A script, the engine or a coach's words choose the goal; the pilot presses
+the buttons. Code: `tools/melee_pilot/`, tests: `tests/pilot/`. Data,
+weights and logs are outside git, in `~/melee-training/`.
+
+Status is at the end. **The definitions below were written on 2026-12-24
+before any training run counted; a threshold is not loosened and a measure
+not changed after its result is seen.**
+
+## The goal
+
+`goals.py`; each part can be given or left out.
+
+| Part | Values |
+|-|-|
+| gap | least and most horizontal distance, units |
+| stance | dash_dance, stand, crouch, shield |
+| commit | hold (no attack, grab or special), go (start one within 45 frames) |
+| move | nair, aerial (any other), grab, up_smash, dash_attack, shine, other |
+| age | frames since the goal was given |
+
+Labels are hindsight: a segment starts on a frame both are in neutral and
+Fox is free to act, and its goal is what Fox went on to do. Shown to the
+network 19 frames before the action it is about (delay 18 and one), as in
+play. Each part is left out 30% of the time, all of them 12.5% more.
+
+## Data
+
+`erickfm/slippi-public-dataset-v3.7` on Hugging Face (CC0), its Fox files:
+55,846 files, 45,852 of them different. Split by the replay's MD5: 5% test,
+5% validation, 90% training. All replays sampled (600) are Slippi 2.0.1:
+older than slippi-ai's own minimum (2.1.0) by one field, whether a fighter
+is invulnerable. The pilot is never told it, in training or in play.
+
+## Playing it
+
+`play.py`: `Agent` (a batch of games), `Table` (games side by side).
+Guidance: the network runs with the goal and without, and each part of the
+controller is drawn from `without + strength * (with - without)`. The
+strength is tuned on tuning seeds and the validation split only.
+
+## Check 1: the labels
+
+- `audit.py --n 100 --seed 1` on all the data: 100 labels judged against the
+  parquet files by code that shares nothing with the labeller. **Pass: 95
+  right or more.** `tests/pilot/audit_catches.py` shows it can say no.
+- **Every value of every part has 10,000 examples or more** (an example: a
+  labelled segment in the training split in one pass, before parts are left
+  out at random). One with fewer is merged or dropped, and named.
+
+## Check 2: two runs, up to 2 h each
+
+One from nothing, one going on from `fox_d18_imitation_v3`; the last
+weights of each, not the best. A run passes if all three hold:
+
+1. `losses.py --sides 1024` (validation split, whole games, a memory for each
+   condition). On frames with a goal: right goals' loss below blank's, with
+   the 95% interval of the difference (resampling replays) below 0; another
+   segment's goal: loss not below blank's.
+2. `respond.py --seed 5000 --moments 200`: 200 moments or more against each
+   of fox_d18_imitation_v3 and marth_d18_vs_fox_v3.1, each played on told
+   hold and told go from the same state with the same random keys. **Go
+   starts an attack in the 45 frames at least twice as often as hold**, both
+   opponents together. At the strength of 1, 1.5, 2 and 3 with the largest
+   go minus hold on seed 1000; strength 1 is reported too.
+3. End to end: the policy server plays it in the native build at 60 frames a
+   second, a script's goals reaching it, for a minute, no frame's answer
+   missing after the first ones.
+
+The run that goes on is the one that passes; if both do, the one with the
+lower validation loss with right goals, unless its go / hold is under half
+the other's.
+
+## Acceptance, after the long run
+
+Final Destination, against Fox and Marth (the two opponents above), 200
+attempts or more a row, seeds from 9000, which nothing was tuned on. The
+pilot, and the steered baseline: `fox_d18_imitation_v3` unchanged, many
+futures of it played ahead in the game and the one that fits the goal best
+kept. The engine is off.
+
+An attempt starts at a moment as in check 2 (both in neutral, Fox free). The
+19 frames already decided when a goal is given are not scored. An attempt
+Fox is hit, grabbed or knocked off its feet in is scored up to there, and
+left out if that is under half its length; how many were is reported.
+"Free" frames: both in neutral, Fox free to act.
+
+| Row | What is counted | Pass |
+|-|-|-|
+| Gap | free frames within 5 units of a band 15 wide asked for, bands from 15 to 70, after 60 frames to get there | 75% |
+| Stance | stretches of 120 frames: stand, crouch, shield: in it 80% of the frames; dash dance: two or more turns of direction and dashing, turning or running 70% | 80% of stretches |
+| Hold | stretches of 180 frames with no attack, grab or special begun | 90% |
+| Go | one begun within 45 frames | 80% |
+| Move | told go and a move: the first attack begun within 45 frames is it | 75% |
+| Sequence | dash dance outside 35 units for 60 frames or more with no attack; then, when the opponent begins an attack or comes within 35 units, nair as the first attack within 45 frames | 60%, and 20 points above the baseline |
+| Contact | an attack begun hits or is shielded within 30 frames, by distance (10 unit bins) against people's in the validation split | within 10 points |
+| Human or model | a classifier on 3 s of both fighters' movement, trained on half, tested on the other | 70% right or less |
+| Strength | games of 4 stocks won of 200 against fox_d18_imitation_v3, no goals | 40% |
+| Time | 99th percentile of a decision, one game at 60 fps, 5 minutes | 8 ms |
+
+"No worse on other rows": the pilot's share on every other goal row is at
+or above the baseline's. Every row is reported with its raw counts, and a
+row not run is reported as not run.
+
+## Running it
+
+```sh
+P=~/Games/Melee/slippi-ai/venv/bin/python     # only read
+$P -I tools/melee_pilot/fetch.py batch_00     # then pack.py, verify.py
+$P -I tools/melee_pilot/audit.py --n 100 --seed 1
+~/melee-training/bin/fpjob NAME $P -I tools/melee_pilot/train.py NAME --start v3 --hours 2
+~/melee-training/bin/pause                    # and resume: everything of it
+```
+
+A job is a systemd user unit in `foxpilot.slice` (4 cores and 8 GB or more
+left to the rest of the computer, low priority): `logs/NAME.log`, and
+`logs/NAME.status`, which ends as DONE or FAILED. Training goes on from
+`runs/NAME/latest.pkl` when run again.
+
+## Status
+
+Written as it happens; a number here was measured.
+
+- 2026-12-24: 238,658 frames a second on an RTX 3090, 7.29 GB of its memory
+  at the peak, 0.6% of the time waiting on data.
+- The converted fox_d18_imitation_v3 agrees with the original within 0.00004
+  on every logit (`tests/pilot/convert.py`).
+- Controls: with a goal encoder that has learned nothing, right, blank and
+  scrambled losses are the same number, and go / hold is exactly 1.

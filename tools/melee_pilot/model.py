@@ -129,6 +129,25 @@ def build(start="scratch", seed=0):
     return p
 
 
+def load(what):
+    """A pilot to play: "v3" or another converted slippi-ai checkpoint's
+    name in models/ (no goals: its own play), or a run's file (best.pkl,
+    latest.pkl)."""
+    if what.endswith(".pkl"):
+        p = build()
+        z = pickle.load(open(what, "rb"))
+        nnx.update(p, jax.tree.map(jnp.asarray, z["params"]))
+        return p
+    path = BASE if what == "v3" else os.path.join(
+        paths.HOME, "models", what + ".jax")
+    st = saving.load_state_from_disk(path)
+    p = Pilot(st["config"])
+    params = st["state"]["policy"]
+    saving.upgrade_policy(params)
+    jax_utils.set_module_state(p.policy, jax.tree.map(jnp.asarray, params))
+    return p
+
+
 def count(p):
     return sum(np.size(x) for x in jax.tree.leaves(nnx.state(p, nnx.Param)))
 
