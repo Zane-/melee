@@ -214,7 +214,10 @@ class Window(Native):
             / "tmp" / "melee-window-xdg"
         state.mkdir(parents=True, exist_ok=True)
         env = {k: v for k, v in os.environ.items()
-               if k not in ("WAYLAND_DISPLAY", "XAUTHORITY")}
+               if k not in ("WAYLAND_DISPLAY", "XAUTHORITY",
+                            # a desktop that sets it to "wayland": Mesa
+                            # then crashes on the X display
+                            "EGL_PLATFORM")}
         env.update(DISPLAY=self.display, SDL_VIDEODRIVER="x11",
                    # off screen is off the speakers too
                    SDL_AUDIO_DRIVER="dummy",
