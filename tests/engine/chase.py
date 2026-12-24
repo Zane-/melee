@@ -26,8 +26,9 @@ hitstun), on the headless game.
   fewer;
 - a direction held through the throw changes the fall: the table is made
   again for it, and the chase still catches;
-- a missed tech is chased as a second stage, its table of getups asked
-  for when the bounce is seen: a roll away from it is caught;
+- a missed tech no read has hit is chased as a second stage, its table of
+  getups asked for when the bounce is seen: a roll away is caught by every
+  way to wait that has an answer to it;
 - a matrix game is solved: rock, paper, scissors evenly, and a game with
   a known mix;
 - where no answer is sure the player's replies are searched too, and
@@ -315,12 +316,26 @@ def main():
               "%s, %s after %d frames" % (again["stance"],
                                           again["how"], again["frames"]))
         # -- a missed tech: the getups ----------------------------------------
+        # (with reads she may have hit him on the floor already, a read of
+        # the missed tech: the getups are a stage only without one. And how
+        # she waits for them is a mix, which can leave the roll away open:
+        # then nothing is ready for it, and it is not what is tested here)
         r = CS.chase_once(n, "none", "roll", react=24, seed=5)
-        words = " / ".join(w for _, w in r["log"])
-        check("a missed tech is a second stage: its getups' table asked "
-              "for, and a roll away caught",
-              r["end"] == "caught" and "getup:" in words and
-              "roll away seen" in words, words[:150])
+        got = [CS.chase_once(n, "none", "roll", react=24, seed=seed,
+                             reads=False) for seed in range(1, 9)]
+        words = [" / ".join(w for _, w in g["log"]) for g in got]
+        ready = [g for g, w in zip(got, words)
+                 if "roll away seen" in w and g["cover"] is not None]
+        check("a missed tech is a second stage where no read hits it first: "
+              "its getups' table asked for, and a roll away caught by every "
+              "way to wait that has an answer to it",
+              r["end"] == "caught" and
+              all("none seen: the getup" in w and "getup: waits" in w
+                  for w in words) and
+              len(ready) >= 3 and all(g["end"] == "caught" for g in ready),
+              "with reads: %s, %s; without: %s" % (
+                  r["stance"], r["end"], ", ".join("%s %s (%s)" % (
+                      g["stance"], g["end"], g["cover"]) for g in got)))
 
     with Native() as n:
         n.start("fox", "captain-falcon", "final-destination", 1)
