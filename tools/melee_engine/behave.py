@@ -1608,9 +1608,9 @@ class Chase(Punish):
     sure is searched on through the throw (`chase.refine`), and the whole
     table replaces the first when it comes. Then one of the table's
     stances is taken (how to wait: where to stand, or a read where
-    reacting cannot cover an option), weighed by what this player has chosen before; and when the
-    option is seen, its answer is played from that frame on: the reaction
-    is the reaction time, with no search after it. A missed tech is a
+    reacting cannot cover an option), weighed by what this player has
+    chosen before; and when the option is seen, its answer is
+    played from that frame on: the reaction is the reaction time, with no search after it. A missed tech is a
     second stage of the same kind (the getups). `ahead` false, an option
     the table has not got, or a table that is not back in time: the first
     version, which stands until the option is seen and then searches
@@ -1753,12 +1753,20 @@ class Chase(Punish):
         from melee_engine import chase as CH
         think = self.ctx.think
         whole = tab is None
+        known = getattr(think, "chase_known", None)
+        if known is None:
+            known = think.chase_known = {}
         if whole:
             tab = think.result(g["tag"])
             g["whole"] = True
             if tab is None or not tab["stances"]:
                 return g["tab"] is not None
             g["back"] = self.frame - g["asked"]
+            CH.learn(known, tab)
+        else:
+            # (a whole table can come after it has had to choose how to
+            # wait: until then, as the last one like it had it)
+            CH.recall(known, tab)
         if (whole or tab is g["rows"]) and g["ready"] is None:
             # (enough to throw and to choose how to wait)
             g["ready"] = self.frame - g["asked"]

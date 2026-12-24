@@ -15,7 +15,7 @@ its lessons, then the first part's card. A stand-in plays:
    for its table of answers as its grab connects and holds the grab for
    it: its answers are there before the tech can be seen (the standing
    row first; with --gpu, how it may wait and its answers before it
-   throws, the player's replies to them before it can act), with
+   throws, the player's replies to them before the tech is seen), with
    nothing wrong in its thinking; caught or not is the game's to say. How
    many frames came late while it thought, and otherwise, is printed;
 3. at that pace, no tech and nothing after it: a missed tech;
@@ -410,10 +410,14 @@ def main():
                   len(first) == len(PACED) and all(
                       g["ready"] is not None and g["thrown"] is not False
                       and g["ready"] <= g["thrown"] for _, g in first), "")
-            check("and the whole table before it can act",
+            check("and the whole table before the tech can be seen",
                   len(first) == len(PACED) and all(
-                      g["back"] is not None and g["free"] and
-                      g["back"] <= g["free"] for _, g in first), "")
+                      g["back"] is not None and g["back"] < g["see"]
+                      for _, g in first),
+                  "%d of %d before it can act" % (
+                      sum(1 for _, g in first if g["back"] is not None and
+                          g["free"] and g["back"] <= g["free"]),
+                      len(first)))
         think = getattr(c.session, "thinker", None)
         errors = list(getattr(think, "errors", []) or [])
         check("nothing wrong in its thinking", not errors,

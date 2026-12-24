@@ -494,6 +494,41 @@ def answer(c, rng):
     return line, pads
 
 
+def unread(tab):
+    """A read's late covers are worth nothing: committed until it has seen
+    the option, it has little left against another one (searching the
+    replies to these took longest, and found nothing worth it)."""
+    for s in tab["stances"]:
+        for c in s["covers"].values():
+            if s["read"] and c["kind"] == "late":
+                c.setdefault("chance", 0.0)
+
+
+def _chances(tab):
+    """(key, cover) of each late cover of the stances that react: the key
+    the same for the same throw, at the same damage and reaction."""
+    at = tuple(tab.get(k) for k in ("kind", "throw_at", "cpu_free", "land",
+                                    "see"))
+    return [(at + (s["name"], name), c) for s in tab["stances"]
+            if not s["read"] for name, c in s["covers"].items()
+            if c["kind"] == "late"]
+
+
+def learn(known, tab):
+    """What a whole table's late covers came to, kept in `known`."""
+    for key, c in _chances(tab):
+        if "chance" in c:
+            known[key] = c["chance"]
+
+
+def recall(known, tab):
+    """A table handed over before the replies are searched: its late
+    covers worth what the same ones were the last time (`learn`)."""
+    for key, c in _chances(tab):
+        if key in known:
+            c.setdefault("chance", known[key])
+
+
 def refine(n, tab, games, cpu, player, moves, holds, prior=None,
            until=None, dead=None):
     """The player's replies searched where it matters: the table's late
@@ -511,13 +546,7 @@ def refine(n, tab, games, cpu, player, moves, holds, prior=None,
     for _ in range(ROUNDS):
         if until is not None and time.time() >= until:
             break
-        for s in tab["stances"]:
-            for c in s["covers"].values():
-                if s["read"] and c["kind"] == "late":
-                    # (committed until it has seen the option, a read
-                    # has little left against another one: these were the
-                    # longest searches, and found nothing worth it)
-                    c.setdefault("chance", 0.0)
+        unread(tab)
         _, shares = mixture(n, tab, prior, late=HOPE)
         cells = [(s, by[name], c) for s, share in zip(tab["stances"], shares)
                  if share > 0.05 for name, c in s["covers"].items()
@@ -606,9 +635,9 @@ def table(n, cpu, player, react, moves=MOVES, holds=HOLDS, workers=16,
     with the reads; the player's replies to the late answers only the
     whole table has. `prior`: how often this player chose each option
     before ({name: times}): a read is searched only where that could
-    make it a way to wait (`EAGER`, `OPEN`; `every`: all of them). `start`: the first frame a stance may differ
-    from standing on (the frame the table is expected back by, while a
-    person plays; never before the opponent can act). `prefix`: the pads
+    make it a way to wait (`EAGER`, `OPEN`; `every`: all of them). `start`:
+    the first frame a stance may differ from standing on
+    (the frame the table is expected back by, while a person plays; never before the opponent can act). `prefix`: the pads
     already decided for the next frames. The game is untouched."""
     from melee_engine.recover import copies
     t0 = time.time()
@@ -711,6 +740,7 @@ def table(n, cpu, player, react, moves=MOVES, holds=HOLDS, workers=16,
                 stances=[dict(s, covers={x: dict(c) for x, c
                                          in s["covers"].items()})
                          for s in stances])
+            unread(early["rows"])
 
         def more_lines():
             """(Under the lock.) Every stance that reacts is known: a read

@@ -839,7 +839,12 @@ knows the opponent gets, and all 360:
 The replies take longer than the grab can be held, so the table comes in parts: every
 way to wait by reacting, with its answers, before the throw; then, searched on while the
 throw plays, the reads, and what the player can reply to the answers that are not sure
-(`early`'s "rows"; `Chase._table_back`).
+(`early`'s "rows"; `Chase._table_back`). In the client on the graphics card, frames after
+the grab, middle of 27 throws (a machine that was also training a model): ways to wait 16
+(24 of 27 before the throw), the whole table 44 (13 of 27 before the opponent can act, all
+before the tech is seen). An opponent that has to choose how to wait before the whole
+table is there takes its late answers for what the last table like it found
+(`chase.learn`, `recall`).
 
 Captain Falcon has no way to wait that covers a tech in place by reacting in 24 frames, so
 he guesses: fewer catches in all, and no option that always escapes.
