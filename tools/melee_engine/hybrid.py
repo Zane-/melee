@@ -44,7 +44,8 @@ class Meeting:
     """Is an interaction on? Begun when either is hit, held, down, on the
     ledge or off the stage, when the player attacks in reach (seen `react`
     frames late, as all it does by its own choice), or when they are
-    `close`; over when both have stood free and apart for CALM frames."""
+    `close`; over when none of that has been so for CALM frames and the
+    fighter can move."""
 
     def __init__(self, port, target, react, half, close=CLOSE):
         self.port, self.target, self.react = port, target, react
@@ -53,6 +54,7 @@ class Meeting:
         self.on = False
         self.since = self.calm = 0
         self.why = None
+        self.held = {}            # why it went on: {reason: frames}
 
     def _reason(self, me, them, then):
         if _held(me) or _held(them):
@@ -76,10 +78,11 @@ class Meeting:
             if why is not None:
                 self.on, self.since, self.calm, self.why = True, 0, 0, why
             return self.on
-        # (free: neither in the middle of something of its own)
-        quiet = why is None and S.free(me) and S.free(them)
-        self.calm = self.calm + 1 if quiet else 0
-        if self.calm >= CALM and self.since >= LEAST:
+        self.held[why] = self.held.get(why, 0) + 1
+        # (a hop's landing, or the player's attack out of reach, is no part
+        # of it; given back only when it can move)
+        self.calm = self.calm + 1 if why is None else 0
+        if self.calm >= CALM and self.since >= LEAST and S.free(me):
             self.on = False
         return self.on
 
