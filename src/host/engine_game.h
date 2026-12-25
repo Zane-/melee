@@ -762,8 +762,13 @@ static float game_node(int depth, int at, int t0, long budget)
    that side goes on as it is) and, DEPTH more than 1, searched on from.
    The replies: "@ still VALUE" (the position as it is) and "@ can SIDE
    MACRO:KIND:NAME,..." for both (none: it goes on); "@ tried SOLO FRAMES
-   PADS"; "@ pair VALUE OVER FRAMES HURT0 HURT1 NODES DEEPEST". */
-enum { ASK_ALL, ASK_LIST, ASK_TRY, ASK_PAIR };
+   PADS"; "@ pair VALUE OVER FRAMES HURT0 HURT1 NODES DEEPEST".
+
+   And one that is no search ("go=1 a=PADS b=PADS"): both sides' pads
+   played to the longer one's end and not undone, so that a forked copy
+   stands at the frame a decision is for (tools/melee_engine/player.py).
+   "@ went FRAMES STATE0 X0 Y0 STATE1 X1 Y1". */
+enum { ASK_ALL, ASK_LIST, ASK_TRY, ASK_PAIR, ASK_GO };
 static struct {
     int what, side, move;
     int moves[2][M_COUNT], n[2];
@@ -830,6 +835,12 @@ static const char* game_parse(const char* line)
         {
             return "a=N:BUTTONS:LX:LY:CX:CY:L:R,... b=... (or -)";
         }
+        if (parse_weight(line, "go", 0.0F) != 0.0F) {
+            if (!host_engine_forked()) {
+                return "go=1: only a forked copy may be played on";
+            }
+            game_ask.what = ASK_GO;
+        }
     }
     return NULL;
 }
@@ -857,6 +868,22 @@ static void game_part(void)
         if (game_ready(nd, game_ask.side, eng.game_react, moves) > 0) {
             game_try(nd, game_ask.side, game_ask.move, eng.marks, eng.t, c);
         }
+    } else if (game_ask.what == ASK_GO) {
+        int len = 0;
+        take_side(0);
+        for (int s = 0; s < 2; s++) {
+            const Candidate* c = &nd->c[s][0];
+            memcpy(game_side[s].plan, c->pads,
+                   sizeof(HostPad) * (size_t) c->len);
+            game_side[s].end = c->len;
+            len = c->len > len ? c->len : len;
+        }
+        while (eng.t < len && play(eng.t < game_side[0].end
+                                       ? game_side[0].plan[eng.t]
+                                       : game_side[0].idle))
+        {
+        }
+        game_ask.frames = eng.t;
     } else {
         for (int s = 0; s < 2; s++) {
             Candidate* c = &nd->c[s][0];
@@ -900,6 +927,15 @@ static void print_part(void)
         l.len = c->len;
         memcpy(l.pads, c->pads, sizeof(HostPad) * (size_t) c->len);
         print_pads(&l);
+    } else if (game_ask.what == ASK_GO) {
+        printf("@ went %d", game_ask.frames);
+        for (int s = 0; s < 2; s++) {
+            Fighter* fp = side_fighter(s);
+            printf(" %d %.4f %.4f", fp != NULL ? (int) fp->motion_id : -1,
+                   fp != NULL ? fp->cur_pos.x : 0.0F,
+                   fp != NULL ? fp->cur_pos.y : 0.0F);
+        }
+        printf("\n");
     } else {
         printf("@ pair %.4f %d %d %.2f %.2f %d %d\n", game_ask.value,
                game_ask.over, game_ask.frames, game_ask.hurt[0],
@@ -930,7 +966,9 @@ static void game_main(void)
     } else {
         game_part();
     }
-    game_back(1, 0);
+    if (game_ask.what != ASK_GO) {
+        game_back(1, 0);
+    }
     take_side(0);
 }
 

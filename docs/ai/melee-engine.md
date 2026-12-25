@@ -927,6 +927,13 @@ lands on the 22nd frame was never teched and every tech was the one in place; an
 getups were pressed in the bounce, where they do nothing. The older searches still have
 all three.
 
+**An opponent that plays by it** (`tools/melee_engine/player.py`; in the client, "Engine"
+among the models in Versus and the Lab). When what it was doing runs out it searches from
+the frame it will be free on, 18 frames ahead or as many as an answer takes, in a copy of
+the game played on to there (`go=1`), and draws one of its moves by their shares. Off the
+stage it is the edgeguard drill's recovery. Against the game's CPU, as fast as it goes:
+`python tools/melee_engine/player.py fox marth --cpu 9`. Not run in the game yet.
+
 ### When it is made
 
 The answers are wanted before the opponent can first act after its throw, so the table
