@@ -1032,6 +1032,16 @@ matches. An answer took 41 ms (15 of 16,804 too late), a decision 162 ms of its 
 123, 2% of them late against 0.2%. The model is kept on the processor's fast cores: on
 slow ones one in eight was late.
 
+**Tech chases stay with their tables** (measured 2026-12-25 on Falco, `chases.py --engine`,
+240 chases a row, the player acting 0 to 3 frames late). Alone, the search caught as many as
+the tables only for Sheik at reaction 15 (240 of 240 each). Sheik at 24: 136 against the
+tables' 221 (197 with nothing remembered); Captain Falcon at 15: 125 against 240; at 24: 77
+against 228 (126). It plans from one guess of the frames it has not seen, a player who
+presses nothing, so for a missed tech. So `Player` gives its throws at the floor to
+`behave.Chase`, as it gives recoveries to the Pilot (`without=("chase",)`: the search alone;
+`chases.py --engine alone`). Only after its own throws: a knockdown by a hit is still the
+search's. Written after those numbers; not run in the game yet.
+
 **In a drill** (the owner, 2026-12-25: "Our own AI model for the macro shape of the drill,
 but the engine to make fine adjustments when interactions demand it"). `think` hands a
 script's opponent to the search. `hybrid` (`tools/melee_engine/hybrid.py`) has two parts: a

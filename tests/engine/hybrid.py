@@ -14,6 +14,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import check, done  # noqa: E402
 
+from melee_engine import behave  # noqa: E402
 from melee_engine import hybrid as H  # noqa: E402
 from melee_engine import script  # noqa: E402
 from melee_engine.player import Player  # noqa: E402
@@ -97,6 +98,52 @@ def main():
     _, d, _ = drive([(10.0, 14)] * 30 + [(50.0, 14), (50.0, 60)] * 15)
     check("the player's attacks out of reach do not hold it",
           [t[1] for t in d.turns] == ["engine", "body"], repr(d.turns))
+
+    # its own throw is the tech chase's from the first frame, once
+    class Table:
+        def __init__(self, ctx, spec):
+            self.mode, self.start, self.done = "table", None, False
+            self.stages = [dict(tab={}, answer=None)]
+            self.frames, self.stopped = 0, False
+
+        def pad(self, st):
+            if self.start is None:
+                self.start = st["p"][0]["percent"]
+            self.frames += 1
+            return (0, 3, 0, 0, 0, 0, 0)
+
+        def stop(self):
+            self.stopped = True
+
+    def thrown(frames):
+        player = Player(None, Never(), 1, 0, react=REACT, strict=True)
+        made, kept = [], behave.Chase
+        behave.Chase = lambda *a: made.append(Table(*a)) or made[-1]
+        try:
+            for k, (state, percent, answer) in enumerate(frames):
+                f = fighter(0.0, state)
+                f["percent"] = percent
+                if made and answer:
+                    made[-1].stages[0]["answer"] = [1]
+                player.pad({"p": [f, fighter(10.0)]})
+        finally:
+            behave.Chase = kept
+        return player, made
+    p, made = thrown([(14, 0.0, 0)] * 3 + [(239, 0.0, 0)] * 10 +
+                     [(80, 7.0, 0)] * 10 + [(183, 7.0, 1)] * 10)
+    check("its throw begins one tech chase, whose damage does not end it",
+          len(made) == 1 and p.chaser is made[0] and made[0].frames == 30 and
+          not p.at_rest(), repr((len(made), made[0].frames)))
+    p, made = thrown([(239, 0.0, 0)] * 10 + [(183, 7.0, 1)] * 5 +
+                     [(80, 15.0, 1)] * 5)
+    check("a hit of its answer does", len(made) == 1 and p.chaser is None and
+          made[0].stopped and p.chased == 1)
+    p, made = thrown([(239, 0.0, 0)] * 4)
+    made[0].mode, made[0].stages = "live", []
+    p.pad({"p": [fighter(0.0, 239), fighter(10.0)]})
+    p.pad({"p": [fighter(0.0, 239), fighter(10.0)]})
+    check("a throw with no table is the search's again",
+          p.chaser is None and p.chases == 1)
 
     def wrong(step):
         return script.problems(dict(react=18, script=[step]))
