@@ -12,8 +12,8 @@ it.
 A decision takes some 130 ms beside a live game and the game does not wait,
 so it is made for a frame `lead` frames on, never fewer than its reaction
 (`react`): a copy of the game is forked now, played on those frames with
-the pads it has already chosen and the player doing what `Habits` expects
-of them ("go=1", src/host/engine_game.h), and searched from there. What the player
+the pads it has already chosen and the player holding what they hold
+("go=1", src/host/engine_game.h), and searched from there. What the player
 does in those frames it has not seen, as a person would not have. Back in
 the game, the answer is used only if the fighter is where the copy had it.
 
@@ -139,14 +139,20 @@ class Player:
     """`think`: where decisions are made (fork.InFork). `react`: the frames
     it takes to see what the player does, `ms`: the time a decision may
     take, None in a run nobody watches (then `depth` alone limits it).
+    `without`: parts left out, to measure what each is worth (judge.py):
+    "home" (a move with no way back costs the stock), "habits" (the unseen
+    frames guessed; else the player holds what they hold), "kept" (hits
+    the copy had foreseen do not end what it does). Of itself without
+    "habits": measured, they guess where the player will be no better.
     `decisions`: [(frame, move, its share, the plan)], `late`, `missed`:
     answers that came too late, or to a place it was not in."""
 
     KIND = "engine"
 
     def __init__(self, n, think, port, target, react=18, workers=8, ms=100,
-                 depth=3, half=85.0, rng=None):
+                 depth=3, half=85.0, rng=None, without=("habits",)):
         self.n, self.think = n, think
+        self.without = frozenset(without)
         self.port, self.target, self.react = port, target, react
         self.workers, self.ms, self.depth, self.half = workers, ms, depth, \
             half
@@ -174,6 +180,7 @@ class Player:
         live = bool(mine)
         workers, ms = self.workers, self.ms if live else None
         ahead = self.ahead = {}
+        weights = "home=0" if "home" in self.without else ""
 
         def fn(n):
             where = None
@@ -185,7 +192,7 @@ class Player:
             more = copies(n, workers - 1)
             try:
                 return where, plan_of([n] + more, port, target, react,
-                                      depth, ms)
+                                      depth, ms, weights=weights)
             finally:
                 for g in more:
                     g.close()
@@ -205,7 +212,8 @@ class Player:
         self.pending = (tag, self.frame + lead)
         self.quick = False
         self.think.submit(tag, self._decide(
-            mine, self.habits.guess(lead)), self.KIND)
+            mine, self.habits.guess(lead) if "habits" not in self.without
+            else self.habits.seen[-1:] * lead), self.KIND)
 
     def _collect(self):
         if self.pending is None or not self.think.ready(self.pending[0]):
@@ -236,14 +244,14 @@ class Player:
             self.quick = True
             return
         move = plan.pick(0, self.rng)
-        self.queue = move.raw() or [NONE] * 4
+        self.queue = move.raw() or [self._idle(st, k) for k in range(4)]
         self.decisions.append((self.frame, move.name, move.share, plan))
 
     # -- meanwhile -----------------------------------------------------------
 
     def _idle(self, st, k=0):
         """What it holds with nothing decided: a shield it is in, an
-        aerial's landing cancelled."""
+        aerial's landing cancelled, a way back to the middle."""
         state = st["p"][self.port]["state"]
         if state in SHIELDS:
             return SHIELD
@@ -253,6 +261,9 @@ class Player:
             return (0x100, 127, 0, 0, 0, 0, 0)      # mashing out
         if state in DAMAGE or state in S.THROWN:
             return self._di(st)
+        if state in S.FALL_SPECIAL:                 # helpless: drift in
+            x = st["p"][self.port]["x"]
+            return (0, -127 if x > 0 else 127, 0, 0, 0, 0, 0)
         return NONE
 
     def _di(self, st):
@@ -269,13 +280,16 @@ class Player:
 
     def _hits_as(self, where, st):
         """Nobody was hit but as the copy had it."""
+        if "kept" in self.without:
+            return True
         return all(abs(st["p"][port]["percent"] - w[3]) < 0.01
                    for port, w in zip((self.port, self.target), where))
 
     def _foreseen(self, st):
         """A hit the decision being made (or made) already counts with:
         what follows it was searched before it landed."""
-        where = self.ahead.get("where")
+        where = self.ahead.get("where") if "kept" not in self.without \
+            else None
         return where is not None and self._hits_as(where, st) and (
             self.pending is not None or self.answer is not None)
 

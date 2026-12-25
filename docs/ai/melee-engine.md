@@ -936,17 +936,39 @@ the game played on to there (`go=1`), and draws one of its moves by their shares
 stage it is the edgeguard drill's recovery. Against the game's CPU, as fast as it goes:
 `python tools/melee_engine/player.py fox marth --cpu 9`.
 
-Measured 2026-12-24, on Final Destination, 120 s a match, 100 ms a decision. Against the
-game's level 9 CPU it deals some 650 and takes 50, which says nothing about how it would do
-against a person: a forked copy runs that CPU's own brain, so the frames it "has not seen"
-are played exactly as they then happen (45 of 45 decisions, the opponent to 0.01 units).
-Judge it against an opponent whose pads come from outside the game. Against slippi-ai's
-Master model it loses: in six matches it dealt 595 and took 2,558, losing 21 stocks and
-taking 2. With its DI and its recovery given back when it is hit over the stage, 709 to
-914 dealt, 2,102 to 2,532 taken, 16 or 17 stocks lost and 2 to 4 taken (two runs of the
-same six; the differences in damage are within what one run differs from another). In the
-client, over 3,600 frames: no answer late, 1 of 133 for a place it was not in, 120 frames
-over 18.5 ms (11 with nobody thinking), the longest 23 ms.
+How good it is: `python tools/melee_engine/judge.py` plays it against slippi-ai's Master
+model (on the processor; `--without home,habits,kept --without none` compares versions,
+`--seeds N`, `--out DIR` keeps the matches). Not against the game's CPU: a forked copy runs
+that CPU's own brain, so the frames it "has not seen" are played exactly as they then
+happen, and it wins 78 stocks to 2. `--model cpu` still shows the faults it has when winning.
+
+Off the stage a position is worth what comes of it: `game_returns` plays a side home (the
+rest of its pads, its jumps, up B aimed at the ledge, at once or first drifting in) and one
+that does not get there has lost the stock. Asked by hand: `back=SIDE`; left out: `home=0`.
+Against recover.py's Pilot at 45 spots (5 characters) it is right at 40 and never says
+"back" where the Pilot fails; it says "lost" of Marth from far out without his jump (side B)
+and of Jigglypuff without hers. A call costs 3 ms in the middle and up to 40, so answers
+are remembered by where the fighter was; with somebody off the stage a decision of 100 ms
+still plays 94 pairs, not 283. It stops the player falling by itself: against the CPU 2
+stocks lost in 24 minutes, 12 without (and before it drifted in when helpless).
+
+Measured 2026-12-24, Final Destination, 100 ms a decision, 20 matches of 120 s each (a
+minute, with the range 95% of resampled runs fall in):
+
+| Version | Stocks lost | Won | Dealt | Taken |
+|-|-|-|-|-|
+| none of the three | 1.35 (1.18-1.52) | 0.23 (0.10-0.33) | 67 (57-78) | 192 (179-206) |
+| the way home only | 1.48 (1.25-1.70) | 0.25 (0.15-0.35) | 59 (52-67) | 198 (177-219) |
+| `Habits` only | 1.48 (1.27-1.68) | 0.33 (0.20-0.45) | 62 (54-71) | 196 (184-209) |
+| foreseen hits kept only | 1.43 (1.23-1.60) | 0.35 (0.20-0.50) | 68 (59-79) | 193 (179-207) |
+| all three | 1.43 (1.25-1.60) | 0.28 (0.17-0.38) | 66 (57-76) | 199 (188-210) |
+| all, reaction 12 | 1.38 (1.23-1.52) | 0.42 (0.25-0.60) | 78 (66-89) | 188 (173-202) |
+| all, reaction 0 | 1.40 (1.23-1.60) | 0.30 (0.17-0.42) | 56 (47-66) | 182 (168-197) |
+| as it is (way home mended, hits kept) | 1.40 (1.20-1.62) | 0.25 (0.15-0.35) | 67 (56-78) | 195 (183-207) |
+
+None is clearly better or worse than another against the model. `Habits` is off
+(`without=("habits",)`): with it the player was where the copy had them in 47% of the
+decisions, 50% when they are taken to hold what they hold.
 
 ### When it is made
 

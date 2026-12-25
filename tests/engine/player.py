@@ -10,7 +10,10 @@
 - knocked off the stage it comes back;
 - hit, held or thrown over the stage it is not "off" it, whatever height
   it is read at, and a recovery under way ends there; it mashes and holds
-  a direction, never away over a near edge.
+  a direction, never away over a near edge;
+- what the player will do unseen is guessed from what they did: a dash
+  dance goes on, a stick held stays held, taps on their own are let go of;
+- a hit the copy had foreseen does not end what it does, any other does.
 """
 import os
 import random
@@ -22,7 +25,8 @@ from common import NONE, check, done, place, put  # noqa: E402
 from native import Native, NativeError  # noqa: E402
 from melee_engine.fork import Fork  # noqa: E402
 from melee_engine.general import think  # noqa: E402
-from melee_engine.player import Later, Player, go, match  # noqa: E402
+from melee_engine.player import (Habits, Later, Player, go,  # noqa: E402
+                                 match)  # noqa: E402
 from melee_engine.recover import copies  # noqa: E402
 
 DASH = (0, 127, 0, 0, 0, 0, 0)
@@ -35,7 +39,28 @@ def same(where, st):
                abs(w[2] - p["y"]) < 0.001 for w, p in zip(where, st["p"]))
 
 
+def habits():
+    left, right = (0, -127, 0, 0, 0, 0, 0), (0, 127, 0, 0, 0, 0, 0)
+
+    def after(pad_at, frames=18):
+        h = Habits()
+        for t in range(120):
+            h.note(pad_at(t))
+        return h.guess(frames), [pad_at(120 + k) for k in range(frames)]
+
+    def alike(a, b):
+        return sum(x == y for x, y in zip(a, b)) / len(b)
+    got, real = after(lambda t: left if t // 14 % 2 else right)
+    check("a dash dance is expected to go on", alike(got, real) >= 0.8,
+          "%.0f%% of the frames" % (100 * alike(got, real)))
+    got, real = after(lambda t: right)
+    check("a stick held, to stay held", got == real)
+    got, real = after(lambda t: JUMP if t in (90, 91, 119) else NONE)
+    check("a tap, to be let go of", alike(got, real) >= 0.9)
+
+
 def main():
+    habits()
     with Native() as n:
         n.start("fox", "marth", "final-destination", 1)
         half = abs(n.ledge(side="right")[0])
@@ -89,12 +114,17 @@ def main():
         n.place(0, half + 25.0, 5.0, -1, True, 40.0)
         p = Player(n, Later(n), 0, 1, depth=1, ms=100, half=half,
                    rng=random.Random(2))
-        came = match(n, p, 5)
-        me = n.state()["p"][0]
-        check("put off the stage it comes back", came["died"] == 0 and
-              abs(me["x"]) < half and not me["air"] or
-              came["dealt"] > 0 and came["died"] == 0,
-              "%r at %.0f, %.0f" % (came, me["x"], me["y"]))
+        back, died = None, 0
+        for f in range(300):
+            died += match(n, p, 1 / 60)["died"]
+            me = n.state()["p"][0]
+            if back is None and not me["air"] and abs(me["x"]) < half and \
+                    me["state"] > 13:
+                back = f
+        check("put off the stage it comes back, and does not fall again",
+              back is not None and not died,
+              "on it after %s frames, at %.0f, %.0f" % (
+                  back, me["x"], me["y"]))
         p.close()
 
         p = Player(n, Later(n), 0, 1, half=half)
@@ -130,6 +160,20 @@ def main():
         check("sent flying it holds away, up and in when hurt, never out "
               "over a near edge", low[0] > 0 and high[0] < 0 < high[1] and
               edge[0] < 0, repr((low, high, edge)))
+
+        check("falling helpless it drifts to the middle",
+              p._idle(at(35, half, 60.0))[1] < 0 < p._idle(
+                  at(35, -half, 60.0))[1])
+
+        def ahead(percent):
+            p.pending, p.answer = None, (99, None, None)
+            p.ahead = {"where": [(0, 0.0, 0.0, 0.0), (0, 0.0, 0.0, percent)]}
+            st = at(14, 0.0, 0.0)
+            st["p"][1]["percent"] = 12.0
+            return p._foreseen(st)
+        check("a hit the copy had is kept, one it had not is not",
+              ahead(12.0) and not ahead(0.0))
+        p.answer = None
         p.close()
     return done()
 

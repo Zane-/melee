@@ -49,7 +49,9 @@
 #define GAME_BOUNCE 26.0F /* a missed tech's bounce, before that */
 #define GAME_FALL 20.0F /* a floor this close below is about to be hit */
 #define GAME_HOME 150 /* frames a way back to the stage may take */
-#define GAME_LOST (-90.0F) /* lower than this is not come back from */
+#define GAME_LOST (-120.0F) /* lower than this is not come back from */
+#define GAME_LOW (-35.0F)  /* drifting in, up B is kept until here */
+#define GAME_NEAR 25.0F    /* past the ledge by less: a jump is enough */
 #define MS_CLIFF_CATCH 252
 #define GAME_SEEN 0.02F /* a cell played less often is not searched deeper */
 
@@ -226,67 +228,168 @@ static float game_value(void)
     return v[0] - v[1] + eng.w.adv * reach * (lag[1] - lag[0]);
 }
 
-/// Side `s` is off the stage: does it get back, the other doing nothing?
-/// Its own pads to their end, then a plain way home (its jumps, then up B,
-/// the stick at the stage), played and undone. Without this a move that
-/// ends past the ledge was worth its damage, and the fall after it nothing:
-/// a fighter that plays by the search jumped off after the other and died.
-static int game_returns(int s)
+static int game_way; /* frames the last game_returns looked at */
+
+/// The stick from a fighter to the ledge on its side: what a Firefox or a
+/// vanish is aimed by.
+static HostPad game_aim(const Fighter* fp, float half, int buttons)
 {
-    int t0 = eng.t, was = game_cur, at, up = 0, back = 0, press = -99;
-    int end[2] = { game_side[0].end, game_side[1].end };
-    HostPad idle[2] = { game_side[0].idle, game_side[1].idle };
-    long spent = eng.spent;
-    float half = game_half();
-    mark();
-    at = eng.marks;
-    take_side(s);
-    game_side[!s].end = eng.t;
-    game_side[!s].idle = neutral();
+    float dx = (fp->cur_pos.x > 0.0F ? half : -half) - fp->cur_pos.x;
+    float dy = 6.0F - fp->cur_pos.y;
+    float d = sqrtf(dx * dx + dy * dy);
+    d = d > 1.0F ? d : 1.0F;
+    return pad_of(buttons, (int) (120.0F * dx / d), (int) (120.0F * dy / d),
+                  0, 0, 0);
+}
+
+/// One plain way home for side `s`: the rest of its own pads, then the
+/// stick at the stage, a jump whenever it falls below the stage's height,
+/// and once there is none left up B, as soon as it falls (`late` 0) or
+/// first drifting in until it is low. 1: over the stage or on the ledge.
+static int game_way_home(int s, float half, int late)
+{
+    int t0 = eng.t, up = -1, press = -99, end = game_side[s].end;
     while (eng.t - t0 < GAME_HOME) {
         Fighter* fp = side_fighter(s);
-        int m = fp != NULL ? (int) fp->motion_id : 0, in;
+        int m = fp != NULL ? (int) fp->motion_id : 0;
         HostPad pad;
         if (fp == NULL || m <= MS_DEAD_LAST || fp->cur_pos.y < GAME_LOST) {
-            break;
+            return 0;
         }
         if (m == MS_CLIFF_CATCH || m == MS_CLIFF_WAIT ||
-            (!airborne(fp) && fabsf(fp->cur_pos.x) <= half))
+            (fabsf(fp->cur_pos.x) <= half && fp->cur_pos.y > -1.0F))
         {
-            back = 1;
-            break;
+            return 1;
         }
-        in = fp->cur_pos.x > 0.0F ? -127 : 127;
-        pad = pad_of(0, in, 0, 0, 0, 0);
-        if (eng.t < end[s]) {
+        if (eng.t >= end && !side_stuck(s) && fp->co_attrs.max_jumps > 2 &&
+            fp->x1968_jumpsUsed < fp->co_attrs.max_jumps &&
+            fp->cur_pos.y > -70.0F)
+        {
+            return 1; /* Jigglypuff, Kirby: free, with a jump left */
+        }
+        pad = pad_of(0, fp->cur_pos.x > 0.0F ? -127 : 127, 0, 0, 0, 0);
+        if (fp->cur_pos.y < -20.0F && fabsf(fp->cur_pos.x) < half + 6.0F) {
+            pad.lx = (int8_t) -pad.lx; /* not in under the stage */
+        }
+        if (eng.t < end) {
             pad = game_side[s].plan[eng.t];
-        } else if (up > 0 && eng.t - up < 40) {
-            pad = pad_of(eng.t - up < 2 ? B_B : 0, in / 127 * 80, 80, 0, 0,
-                         0);
-        } else if (!side_stuck(s) && eng.t - press > 20) {
-            /* (falling: a jump or an up B while it still rises wastes
-               the height) */
+        } else if (up >= 0 && eng.t - up < 60) {
+            pad = game_aim(fp, half, 0);
+            if (eng.t - up < 2) {
+                pad = pad_of(B_B, pad.lx > 0 ? 40 : -40, 120, 0, 0, 0);
+            }
+        } else if (!side_stuck(s) && eng.t - press > 5 &&
+                   fp->self_vel.y <= 0.0F)
+        {
             if (fp->x1968_jumpsUsed < fp->co_attrs.max_jumps) {
-                press = eng.t;
-            } else if (up == 0 && fp->self_vel.y <= 0.0F) {
+                if (fp->cur_pos.y < 5.0F) {
+                    press = eng.t;
+                }
+            } else if (up < 0 && fp->kind != Ft_Kind_Purin &&
+                       (!late || fp->cur_pos.y < GAME_LOW))
+            {
                 up = eng.t;
-                pad = pad_of(B_B, in / 127 * 80, 80, 0, 0, 0);
+                pad = pad_of(B_B, pad.lx > 0 ? 40 : -40, 120, 0, 0, 0);
             }
         }
         if (eng.t - press < 2) {
             pad.buttons |= B_X;
         }
         if (!play(pad)) {
-            break;
+            return 0;
         }
     }
-    game_back(at, t0);
+    return 0;
+}
+
+/* Answers of game_returns, by where and how the fighter was: the pairs of
+   one search end in the same few places off the stage, and playing one home
+   costs as much as 100 frames. Kept from one part of a search to the next
+   (the same position has the same answer), not from one whole search to
+   the next. */
+#define GAME_KNOWN 512
+static struct GameKnown {
+    int is[9];
+    int back;
+} game_known[GAME_KNOWN];
+
+static struct GameKnown* game_known_at(int s, const Fighter* fp)
+{
+    float speed[2] = { fp->self_vel.x + fp->x8c_kb_vel.x,
+                       fp->self_vel.y + fp->x8c_kb_vel.y };
+    int left = game_side[s].end - eng.t;
+    int is[9] = { (int) fp->kind + 1,
+                  (int) fp->motion_id,
+                  (int) floorf(fp->cur_pos.x / 4.0F),
+                  (int) floorf(fp->cur_pos.y / 4.0F),
+                  (int) floorf(speed[0] * 2.0F),
+                  (int) floorf(speed[1] * 2.0F),
+                  fp->x1968_jumpsUsed,
+                  (int) (hitstun_of((Fighter*) fp) / 4.0F),
+                  left > 0 ? left / 4 + 1 : 0 };
+    unsigned h = 0;
+    struct GameKnown* k;
+    for (int i = 0; i < 9; i++) {
+        h = h * 1000003u + (unsigned) is[i];
+    }
+    k = &game_known[(h ^ h >> 15) % GAME_KNOWN];
+    if (memcmp(k->is, is, sizeof is) != 0) {
+        memcpy(k->is, is, sizeof is);
+        k->back = -1;
+    }
+    return k;
+}
+
+/// Side `s` is off the stage: does it get back, the other doing nothing?
+/// A plain way home or two (game_way_home), played and undone. Without
+/// this a move that ends past the ledge was worth its damage, and the fall
+/// after it nothing: a fighter that plays by the search jumped off after
+/// the other and died.
+static int game_returns(int s)
+{
+    /* (deep in a line the search's own horizon is nearer than the ledge) */
+    int horizon = eng.horizon;
+    int t0 = eng.t, was = game_cur, at, back = 0;
+    int end[2] = { game_side[0].end, game_side[1].end };
+    HostPad idle[2] = { game_side[0].idle, game_side[1].idle };
+    long spent = eng.spent;
+    float half = game_half();
+    Fighter* fp = side_fighter(s);
+    struct GameKnown* known;
+    game_way = 0;
+    if (fp != NULL && end[s] <= eng.t && !side_stuck(s) &&
+        fp->x1968_jumpsUsed < fp->co_attrs.max_jumps &&
+        fabsf(fp->cur_pos.x) < half + GAME_NEAR && fp->cur_pos.y > -15.0F &&
+        fp->self_vel.y > -3.0F)
+    {
+        return 1; /* free, by the ledge and with its jump: everyone does */
+    }
+    if (fp == NULL) {
+        return 0;
+    }
+    known = game_known_at(s, fp);
+    if (known->back >= 0) {
+        return known->back;
+    }
+    mark();
+    at = eng.marks;
+    eng.horizon = HORIZON_MAX;
+    take_side(s);
+    game_side[!s].end = eng.t;
+    game_side[!s].idle = neutral();
+    for (int late = 0; late < 2 && !back; late++) {
+        back = game_way_home(s, half, late);
+        game_way += eng.t - t0;
+        game_back(at, t0);
+    }
+    eng.horizon = horizon;
     take_side(was);
     for (int k = 0; k < 2; k++) {
         game_side[k].end = end[k];
         game_side[k].idle = idle[k];
     }
     eng.spent = spent;
+    known->back = back;
     return back;
 }
 
@@ -295,13 +398,16 @@ static int game_returns(int s)
 static float game_worth(void)
 {
     float v = game_value(), half = game_half();
+    if (!eng.game_home) {
+        return v;
+    }
     for (int s = 0; s < 2; s++) {
         Fighter* fp = side_fighter(s);
         if (fp == NULL || (int) fp->motion_id <= MS_DEAD_LAST ||
-            !airborne(fp) || fabsf(fp->cur_pos.x) <= half ||
-            eng.t + GAME_HOME > eng.horizon)
+            !airborne(fp) ||
+            (fabsf(fp->cur_pos.x) <= half && fp->cur_pos.y > -5.0F))
         {
-            continue;
+            continue; /* (below that it has fallen under the stage) */
         }
         if (!game_returns(s)) {
             v += s == 0 ? -eng.w.ko : eng.w.ko;
@@ -850,7 +956,8 @@ static float game_node(int depth, int at, int t0, long budget)
    do ("list=1"), one macro tried alone ("try=SIDE:MACRO", its number in
    "engine macros"), one pair of candidates played ("a=PADS b=PADS", "-":
    that side goes on as it is) and, DEPTH more than 1, searched on from.
-   The replies: "@ still VALUE" (the position as it is) and "@ can SIDE
+   "back=SIDE": does that side get back to the stage from here (game_returns)?
+   "@ back YES FRAMES". The other replies: "@ still VALUE" (the position as it is) and "@ can SIDE
    MACRO:KIND:NAME,..." for both (none: it goes on); "@ tried SOLO FRAMES
    PADS"; "@ pair VALUE OVER FRAMES HURT0 HURT1 NODES DEEPEST".
 
@@ -858,7 +965,7 @@ static float game_node(int depth, int at, int t0, long budget)
    played to the longer one's end and not undone, so that a forked copy
    stands at the frame a decision is for (tools/melee_engine/player.py).
    "@ went FRAMES STATE0 X0 Y0 PERCENT0 STATE1 ...". */
-enum { ASK_ALL, ASK_LIST, ASK_TRY, ASK_PAIR, ASK_GO };
+enum { ASK_ALL, ASK_LIST, ASK_TRY, ASK_PAIR, ASK_GO, ASK_BACK };
 static struct {
     int what, side, move;
     int moves[2][M_COUNT], n[2];
@@ -918,6 +1025,9 @@ static const char* game_parse(const char* line)
         {
             return "try=SIDE:MACRO";
         }
+    } else if ((p = strstr(line, " back=")) != NULL) {
+        game_ask.what = ASK_BACK;
+        game_ask.side = p[6] == '1';
     } else if (strstr(line, " a=") != NULL) {
         game_ask.what = ASK_PAIR;
         if (!parse_pads(line, " a=", &nd->c[0][0]) ||
@@ -958,6 +1068,9 @@ static void game_part(void)
         if (game_ready(nd, game_ask.side, eng.game_react, moves) > 0) {
             game_try(nd, game_ask.side, game_ask.move, eng.marks, eng.t, c);
         }
+    } else if (game_ask.what == ASK_BACK) {
+        game_ask.over = game_returns(game_ask.side);
+        game_ask.frames = game_way;
     } else if (game_ask.what == ASK_GO) {
         int len = 0;
         take_side(0);
@@ -1017,6 +1130,8 @@ static void print_part(void)
         l.len = c->len;
         memcpy(l.pads, c->pads, sizeof(HostPad) * (size_t) c->len);
         print_pads(&l);
+    } else if (game_ask.what == ASK_BACK) {
+        printf("@ back %d %d\n", game_ask.over, game_ask.frames);
     } else if (game_ask.what == ASK_GO) {
         printf("@ went %d", game_ask.frames);
         for (int s = 0; s < 2; s++) {
@@ -1054,6 +1169,7 @@ static void game_main(void)
                    game_side[1].ia_own);
     eng.last = game_side[0].root;
     if (game_ask.what == ASK_ALL) {
+        memset(game_known, 0, sizeof game_known);
         game_node(0, 1, 0, eng.budget);
     } else {
         game_part();

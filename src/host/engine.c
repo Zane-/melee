@@ -475,7 +475,7 @@ static struct {
     /* game=1: the general tree (engine_game.h): both sides choose; an
        exchange no shorter than `game_react` frames, `game_width` of a
        side's moves at first, all but the look-alikes (no moves= given) */
-    int game, game_react, game_width, game_core;
+    int game, game_react, game_width, game_core, game_home;
     ucontext_t game_co, co;
     char* stack;
     struct timespec t0;
@@ -3350,6 +3350,8 @@ const char* host_engine_begin(const char* line)
         eng.w.ko = parse_weight(line, "ko", 100.0F);
         eng.w.taken = parse_weight(line, "taken", 1.0F);
         eng.w.held = parse_weight(line, "held", 8.0F);
+        /* "home=0": no asking whether a side off the stage gets back */
+        eng.game_home = parse_weight(line, "home", 1.0F) != 0.0F;
         {
             const char* why = game_parse(line);
             if (why != NULL) {

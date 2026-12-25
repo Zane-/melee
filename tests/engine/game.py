@@ -12,7 +12,10 @@ the game it plays:
 - two Foxes standing alike at any distance: neither is better off, and
   no move left out of the matrix would change that;
 - a second exchange searched, it still ends within its budget of frames;
-- with a time limit it answers in about that time.
+- with a time limit it answers in about that time;
+- a side off the stage that cannot get back is as good as dead, one that
+  can is not (at spots a recovery was flown from), and asking changes
+  nothing else the search says.
 """
 import os
 import sys
@@ -22,6 +25,7 @@ from common import NONE, SHIELD, check, done, place, put  # noqa: E402
 
 from native import Native  # noqa: E402
 from melee_engine import sense as S  # noqa: E402
+from melee_engine.general import _ask  # noqa: E402
 from melee_engine.search import game  # noqa: E402
 
 THROWS = {"fthrow", "bthrow", "uthrow", "dthrow"}
@@ -78,6 +82,54 @@ def against_game(n, g):
     n.restore(start)
     n.drop(start)
     return tried, wrong
+
+
+# off the stage: units past the ledge, height, jumps used, does it get back
+# (recover.Pilot does from the first ones and not from the others)
+SPOTS = {
+    "fox": ((-20, -90, 2, False), (15, 10, 1, True), (15, -10, 2, True), (20, -55, 2, True),
+            (75, 20, 2, True), (110, -40, 1, True), (100, -90, 2, False)),
+    "sheik": ((15, 10, 1, True), (20, -55, 2, True), (75, 20, 1, True),
+              (100, -90, 2, False)),
+    "marth": ((15, -10, 2, True), (20, -55, 1, True), (75, 20, 1, True),
+              (100, -70, 2, False)),
+    "jigglypuff": ((15, 10, 1, True), (110, -40, 1, True),
+                   (20, -55, 6, False)),
+}
+
+
+def answers(n, words):
+    """The search's reply, without the time it took."""
+    return [" ".join(x.split()[:-1]) if x.startswith("game ") else x
+            for x in _ask(n, 0, 1, 18, 2, 3000, "width=4 " + words)]
+
+
+def way_home(char):
+    with Native() as n:
+        n.start("fox", char, "final-destination", 1)
+        half = abs(n.ledge(side="right")[0])
+        wrong, was = [], None
+        for out, y, used, back in SPOTS[char]:
+            n.place(0, 0.0, 0.0, 1, False, 0.0)
+            n.launch(1, half + out, y, 20.0, 1.0, 45, 1, used)
+            put(n, 0, NONE)
+            put(n, 1, NONE)
+            n.step(4)
+            was = n.state_hash()[0]
+            said = next(x for x in _ask(n, 0, 1, 18, 1, 0, "back=1")
+                        if x.startswith("back ")).split()
+            if (said[1] == "1") != back or n.state_hash()[0] != was:
+                wrong.append((out, y, used, said))
+        check("%s off the stage: whether it gets back" % char, not wrong,
+              repr(wrong) if wrong else "%d spots" % len(SPOTS[char]))
+        # (the last spot: lost)
+        off, on = (float(next(x for x in _ask(
+            n, 0, 1, 18, 1, 0, "list=1 home=%d" % home)
+            if x.startswith("still ")).split()[1]) for home in (0, 1))
+        check("lost there, it is worth a stock", abs(on - off - 100) < 0.01,
+              "%.1f, not asked %.1f" % (on, off))
+        check("asked with a stock worth nothing, all else is the same",
+              answers(n, "ko=0 home=1") == answers(n, "ko=0 home=0"))
 
 
 def show(g):
@@ -168,6 +220,8 @@ def main():
               names(g.sides[1]) == ["goes_on"] and len(idle) == 1 and
               g.value > 0.0 and g.value - idle[0] > 1.0,
               "%s; waiting %s" % (show(g), idle))
+    for char in SPOTS:
+        way_home(char)
     return done()
 
 
