@@ -57,8 +57,9 @@ RIVAL = 0.3                   # a move as good as the mix but not in it is
                               # only what both would play is) ...
 NEAR = 4.0                    # ... less by a factor e for each so many
                               # points it falls short
-SHIFT = True                  # pairs only played are moved by what looking
+SHIFT = False                 # pairs only played are moved by what looking
                               # deeper changed the others by, on average
+                              # (measured: no better)
 
 
 class Job:

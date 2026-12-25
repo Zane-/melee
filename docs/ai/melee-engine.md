@@ -896,10 +896,23 @@ table with every pair searched three deep a whole second's answer still loses 8 
 (median): only the pairs both would play are searched on, and what a player could do
 instead is judged one exchange deep.
 
+So the moves nearly as good as the mix are searched on too (`RIVAL`, `NEAR`). Left until
+it is done (3.7 s, median, 12 copies) it now loses 0.4 points against that table on the 18
+positions and 0.8 on 12 others (medians; without: 5.0 and 3.1, done sooner). Within a
+second there is time for about half of the pairs it wants: 2 points better on average with
+12 copies at 300 ms (30 positions, 95%: 0 to 4), no sure gain with 8 or at 100 ms.
+Moving the unsearched pairs by what searching changed the others (`SHIFT`) did not help.
+
 Beside the client (off screen, at the console's pace, a thought of 100 ms from 8 fresh
-copies every 30 frames): the frame pays 3.7 ms for its one fork, the other seven take 48 ms
-(4 from a headless game; not looked into), so an answer takes 154 ms. Frames over 18.5 ms:
-1.1% without it, 4.3% with it, most of them while it thinks, 11% of those.
+copies every 30 frames): the frame pays 3.5 ms for its one fork, the other seven copies
+take 24 ms, so an answer takes 132 ms. (They took 48: the game had run rollback once, and
+each first copy wrote over that old mirror, shared, page by page. `host_rb_start` lets go
+of it.) Frames over 18.5 ms: 1% without it, 6% with it. Not Python (thinking in another
+process is as late) and not the fork: the game's drawing takes 12 ms of a frame's
+processor time on a fast core, and beside busy copies the system moves it to an efficiency
+core two thirds of the time, where it takes 21 (a processor with both kinds). Kept on the
+fast cores (sched_setaffinity, every thread) 5 of 564 frames were late while it thought
+where 84 of 580 were, the fork's own frames aside. The client does not do that yet.
 
 Two faults of its score, found by playing it: a hit fighter about to land with no tech
 planned was worth its hitstun alone, so not teching looked free (it now counts the bounce
