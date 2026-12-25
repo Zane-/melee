@@ -993,6 +993,27 @@ guesses are too alike: 61% of the decisions had one left after those that end in
 place were merged, and one of them was right in 66% of the decisions against 62%. And the
 copies are shared: with three guesses time ran out before any pair was played in 31%.
 
+**Can a trained model foresee the player?** Better than holding, not by much
+(`python tools/melee_engine/foresee.py --out DIR`, 2026-12-25). Eight matches against
+Master, 5,648 positions; each guess of the next pads played in a copy of the game with the
+engine's own real pads. Right (within one unit) and in the same state after 12 and 18 frames:
+
+| Guess | Right, 12 | Same state, 12 | Right, 18 | Same state, 18 |
+|-|-|-|-|-|
+| hold | 57% | 54% | 42% | 41% |
+| `Habits` | 54% | 54% | 39% | 41% |
+| `ModelPlayer.predict`, Grandmaster | 47% | 54% | 36% | 46% |
+| `follow.py`, Grandmaster | 63% | 71% | 49% | 59% |
+| `follow.py`, Diamond | 62% | 66% | 46% | 53% |
+| `follow.py`, the pairing's specialist | 60% | 68% | 46% | 58% |
+| `follow.py`, Master itself (the best there is) | 64% | 69% | 49% | 57% |
+
+`predict` goes on from the model's own samples; `tools/melee_actor/follow.py` keeps the
+policy's memory where the player's pads are all known and plays on from there, as it was
+trained. Grandmaster foresees Master as well as Master does: what is left is the dice it
+rolls. Alone on the processor 5 ms a frame and 32 ms for 12 frames ahead (49 for 18). Not in
+the player: 10 points were asked of it. Nobody has measured it on a person.
+
 ### When it is made
 
 The answers are wanted before the opponent can first act after its throw, so the table

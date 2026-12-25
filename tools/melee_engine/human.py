@@ -101,7 +101,11 @@ class _Model:
 
 class ModelPlayer(_Model):
     """A model of the person on `port`: each frame told what they really
-    pressed, it says what it expects them to press in the coming frames."""
+    pressed, it says what it expects them to press in the coming frames.
+
+    Measured (foresee.py), that is a worse guess than that they hold what
+    they hold: what it says goes on from its own samples, not from what
+    they pressed. tools/melee_actor/follow.py goes on from theirs."""
 
     def predict(self, state, their_pad, frames=17):
         """Raw pads for the next `frames` frames (the person's port), or

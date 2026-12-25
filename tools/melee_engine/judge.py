@@ -46,8 +46,10 @@ STOCK_FRAMES = 600            # a death with no hit for so long is its own
 
 # ---- one match --------------------------------------------------------------
 
-def play(version, me, them, seed, seconds, ms, lead, name, copies=8):
-    """One match, a dict that can be written as JSON."""
+def play(version, me, them, seed, seconds, ms, lead, name, copies=8,
+         whole=None):
+    """One match, a dict that can be written as JSON. `whole`: a list that
+    gets, a frame, both fighters as the game says them and both raw pads."""
     import opponents
     from native import Native
     from melee_engine import player as P
@@ -102,6 +104,8 @@ def play(version, me, them, seed, seconds, ms, lead, name, copies=8):
                 if pad is not None:
                     n.pad(1, **pad)
                     theirs = tuple(n.h.pads[1][k] for k in KEYS)
+                if whole is not None:
+                    whole.append((st["p"][:2], list(mine), list(theirs)))
                 n.step()
                 out["frames"].append(
                     [[f["state"], round(f["x"], 1), round(f["y"], 1),
