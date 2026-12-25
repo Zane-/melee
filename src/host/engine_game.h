@@ -32,18 +32,19 @@
  * NODES DEEPEST MS" (GAP: how far the mixes are from the solution of the
  * matrix; OPEN: what each side could still gain by a move left out of it,
  * -1 if there was no time to ask them all), for each side's candidates in
- * the game "@ choice SIDE SHARE NAME FRAMES PADS" (SIDE 0 PORT, 1 TARGET), the matrix row by row "@ row
- * VALUE,...", each followed by "@ cells FRAMES:HURT0:HURT1,..." (that row's
+ * the game "@ choice SIDE SHARE NAME FRAMES PADS" (SIDE 0 PORT,
+ * 1 TARGET), the matrix row by row "@ row VALUE,...", each followed by "@ cells FRAMES:HURT0:HURT1,..." (that row's
  * exchanges: how long, the damage each side has taken by its end), and
  * "@ end".
  */
 
 #define GAME_DEPTH 4  /* exchanges at most */
-#define GAME_POOL 40  /* candidates of a side at a node */
+#define GAME_POOL 48  /* candidates of a side at a node */
 #define GAME_MAX 28   /* of them in the matrix (HOST_NASH_MAX at most) */
 #define GAME_ROUNDS 24 /* times a side is asked for something better */
 #define GAME_SPAN 120 /* frames of an exchange at most */
 #define GAME_LEFT 500 /* a node deeper needs this many frames of budget */
+#define GAME_DOWN 24.0F /* lying down is worth this many frames of lag */
 #define GAME_SEEN 0.02F /* a cell played less often is not searched deeper */
 
 enum { KIND_DEFEND, KIND_STRIKE, KIND_GRAB, KIND_RETREAT, KIND_APPROACH,
@@ -73,7 +74,7 @@ typedef struct GameNode {
     short ends[GAME_POOL][GAME_POOL];
     float hurt[2][GAME_POOL][GAME_POOL];
     float p[HOST_NASH_MAX], q[HOST_NASH_MAX];
-    float value, gap, still;
+    float value, gap, still; /* still: as it was entered */
     float open[2]; /* what each side's best answer to the mixes gains */
 } GameNode;
 
@@ -151,6 +152,11 @@ static float game_value(void)
             v[s] -= eng.w.held;
         }
         lag[s] = hitstun_of(f[s]);
+        if ((int) f[s]->motion_id >= MS_DOWN_FIRST &&
+            (int) f[s]->motion_id <= MS_DOWN_LAST)
+        {
+            lag[s] = GAME_DOWN; /* (whatever it does next is that slow) */
+        }
         if ((float) (game_side[s].end - eng.t) > lag[s]) {
             lag[s] = (float) (game_side[s].end - eng.t);
         }
@@ -246,9 +252,36 @@ static int game_allows(int m)
              m == M_DASH_GRAB || m == M_BOOST_GRAB || m == M_DASH_DANCE);
 }
 
+/// The moves tried past the first exchange, where they are standing or in
+/// the air: one or two of a kind (trying every move there was most of a
+/// search's time, to keep three). In any other state all of them.
+static int game_deep(int m)
+{
+    static const short deep[] = {
+        M_WAIT, M_SHIELD, M_JAB, M_USMASH, M_GRAB, M_DOWN_B, M_DASH_IN,
+        M_DASH_OUT, M_JUMP_OUT, M_RUN_ATTACK, M_DASH_ATTACK, M_JC_GRAB,
+        M_SH_FIRST, M_SH_FIRST + 8, /* nair and dair, drifting in */
+        M_AIR_FIRST, M_AIR_FIRST + 6, M_AIR_FIRST + 9,
+        M_AIR_FIRST + 12, /* nair, bair, uair and dair, drifting in */
+        M_DRIFT_IN, M_DRIFT_OUT, M_DJ_IN, M_DJ_OUT, M_UP_B_IN,
+        M_AIRDODGE_DOWN,
+    };
+    if (!eng.game_core || m >= M_COUNT ||
+        (m >= M_OOS_GRAB && m <= M_LEDGE_DROP))
+    {
+        return 1;
+    }
+    for (int i = 0; i < (int) (sizeof deep / sizeof *deep); i++) {
+        if (deep[i] == m) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 /// What side `s` may do at node `nd`: its macros, or the one candidate of
 /// going on as it was.
-static void game_gather(GameNode* nd, int s, int limit)
+static void game_gather(GameNode* nd, int s, int limit, int depth)
 {
     int moves[M_COUNT], n = 0, ready = 0, at, t, base;
     long spent = eng.spent;
@@ -284,7 +317,7 @@ static void game_gather(GameNode* nd, int s, int limit)
     for (int i = 0; ready && i < n; i++) {
         Candidate* c;
         int slot = nd->n[s];
-        if (!game_allows(moves[i])) {
+        if (!game_allows(moves[i]) || (depth > 0 && !game_deep(moves[i]))) {
             continue;
         }
         if (slot >= GAME_POOL ||
@@ -294,13 +327,15 @@ static void game_gather(GameNode* nd, int s, int limit)
             break;
         }
         game_back(at, t);
-        eng.exact = 1;
+        eng.exact = 2;
+        eng.over = 0;
         run_macro(moves[i]);
         eng.exact = 0;
         eng.trials++;
         c = &nd->c[s][slot];
         c->move = moves[i];
-        c->len = eng.t - nd->t0;
+        /* (over: the last frame is the next move's first) */
+        c->len = eng.t - nd->t0 - eng.over;
         if (c->len > GAME_SPAN) {
             c->len = GAME_SPAN;
         }
@@ -314,7 +349,7 @@ static void game_gather(GameNode* nd, int s, int limit)
         Candidate* c = &nd->c[s][0];
         c->move = -1;
         c->len = nd->left[s];
-        c->solo = 0.0F;
+        c->solo = s == 0 ? nd->still : -nd->still;
         memcpy(c->pads, nd->plan[s], sizeof(HostPad) * (size_t) c->len);
         nd->n[s] = 1;
     }
@@ -462,7 +497,7 @@ static int game_spent(long start, long budget)
 }
 
 /// Candidates `i` and `j` against each other, played unless they were
-/// (`ends`): what it comes to; with no time for it, as the node stands.
+/// (`ends`): what it comes to; with no time for it, a guess.
 static float game_pair(GameNode* nd, int i, int j, long start, long budget)
 {
     int over;
@@ -470,9 +505,9 @@ static float game_pair(GameNode* nd, int i, int j, long start, long budget)
         return nd->u[i][j];
     }
     if (game_spent(start, budget)) {
-        nd->u[i][j] = nd->still;
-        nd->settled[i][j] = 1; /* (nothing to go on from) */
-        return nd->still;
+        /* what each came to against a side that does nothing, halfway */
+        nd->u[i][j] = 0.5F * (nd->c[0][i].solo - nd->c[1][j].solo);
+        return nd->u[i][j];
     }
     nd->u[i][j] = game_cell(nd, i, j, &over);
     nd->settled[i][j] = (unsigned char) over;
@@ -584,7 +619,7 @@ static float game_node(int depth, int at, int t0, long budget)
         nd->idle[s] = game_side[s].idle;
     }
     for (int s = 0; s < 2; s++) {
-        game_gather(nd, s, t0 + eng.game_react);
+        game_gather(nd, s, t0 + eng.game_react, depth);
     }
     if (nd->n[0] == 1 && nd->n[1] == 1 && nd->c[0][0].move < 0 &&
         nd->c[1][0].move < 0)
@@ -596,6 +631,7 @@ static float game_node(int depth, int at, int t0, long budget)
         return nd->still;
     }
     memset(nd->ends, 0, sizeof nd->ends);
+    memset(nd->settled, 1, sizeof nd->settled); /* (none played yet) */
     nd->open[0] = nd->open[1] = -1.0F;
     game_pick(nd, 1, width);
     game_pick(nd, 0, width);

@@ -179,6 +179,7 @@
  * late moves): a grab scores little until its throw is found. */
 #define REDUCED_BUDGET 160
 #define WIDE 12 /* moves of a node searched deeper at most */
+#define GAME_MARK_COST 3 /* measured, and what game=1 counts */
 #define MARK_COST 8   /* a mark and a rewind cost about as much as 8 frames */
 /* A waveland is offered in the air with a floor this close below. */
 #define WAVELAND_REACH 40.0F
@@ -426,8 +427,10 @@ static struct {
     int from;        /* press only from this many frames of hold on */
     /* a move followed by another (node's lines it goes deeper from, the
        scan's first move): its settle ends on the frame before its fighter
-       can act, not after it (settle_xy) */
-    int exact;
+       can act, not after it (settle_xy). 2: the frame is left played and
+       `over` says so, for a caller that goes back anyway (undoing it
+       plays the whole move again: a third of the general tree's frames) */
+    int exact, over;
     int mark_t; /* eng.t at the last mark (mark, back_to) */
     int trial;       /* frames a pressed move is followed (0: to the end) */
     int trial_end;   /* the frame the current one stops at (0: none) */
@@ -1296,6 +1299,7 @@ static int play(HostPad pad)
     eng.last = pad;
     swapcontext(&eng.co, &eng.game_co);
     /* the frame has been played */
+    eng.over = 0;
     eng.t++;
     eng.spent++;
     a = fighter_of(eng.port);
@@ -1431,6 +1435,10 @@ static int settle_xy(int lx, int ly)
         if (eng.exact && i > 0) {
             a = fighter_of(eng.port);
             if (a != NULL && can_act(a)) {
+                if (eng.exact == 2) {
+                    eng.over = 1;
+                    return 1;
+                }
                 unplay(); /* this frame was the first it could act on */
                 return 1;
             }
@@ -2204,7 +2212,7 @@ static void back_to(int at, int t)
     eng.last = t > 0 ? eng.path[t - 1] : neutral();
     eng.from_root = at == 1;
     eng.mark_t = t;
-    eng.spent += MARK_COST;
+    eng.spent += eng.game ? GAME_MARK_COST : MARK_COST;
 }
 
 /// The path so far as a line, named `name` (NULL: its macros joined),
