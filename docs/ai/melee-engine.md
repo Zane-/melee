@@ -856,7 +856,7 @@ opponent would do. `--late N` or `--late 0-3` is how late the stand-in replies.
 `tests/engine/chase.py` checks the solver on games with known mixes, and plays the tree's
 answers against its replies frame by frame in the game: each comes to what the tree said.
 
-### The general tree (2026-12-24, not yet run in the game)
+### The general tree (2026-12-24)
 
 The owner: "Is it only a tech chase search tree? Was meant to be a general engine". The
 tree above knows one situation: four options, one answer, one reply. `game=1`
@@ -869,7 +869,7 @@ tree above knows one situation: four options, one answer, one reply. `game=1`
   something connected: what the other chose could not have been seen before.
 - **Its outcomes are a matrix game** scored by damage, stocks, place, hitstun and lag,
   `width` moves a side at first, one of each kind (defend, strike, grab, retreat,
-  approach, wait), and then those left out that beat the mix.
+  approach, wait), then those left out come in one by one until none beats the mix.
 - **Deeper**, the cells both mixes meet in most are searched on from where they end, one
   at a time, the game solved again after each: there is an answer at any moment.
 

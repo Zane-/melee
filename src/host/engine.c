@@ -3277,8 +3277,8 @@ const char* host_engine_begin(const char* line)
         if (eng.game_react < 1) {
             eng.game_react = 1;
         }
-        if (eng.game_width < 2 || eng.game_width > GAME_MAX - 2) {
-            eng.game_width = eng.game_width < 2 ? 2 : GAME_MAX - 2;
+        if (eng.game_width < 2 || eng.game_width > 12) {
+            eng.game_width = eng.game_width < 2 ? 2 : 12;
         }
         /* (stocks beside damage, the two sides alike) */
         eng.w.ko = parse_weight(line, "ko", 100.0F);

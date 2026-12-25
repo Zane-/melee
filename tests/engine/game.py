@@ -9,7 +9,8 @@ the game it plays:
   side of a smash it cannot stop;
 - every exchange of its matrix is the game's: the two candidates' pads
   played from the same frame hurt whom it said, or no one;
-- two Foxes standing alike: neither is much better off;
+- two Foxes standing alike at any distance: neither is better off, and
+  no move left out of the matrix would change that;
 - a second exchange searched, it still ends within its budget of frames;
 - with a time limit it answers in about that time.
 """
@@ -68,6 +69,8 @@ def against_game(n, g):
                         else NONE)
                 n.step()
             after = [p["percent"] for p in n.state()["p"][:2]]
+            # (whom it hurt, not by how much: what a hit fighter does
+            # next is the search's own choice, not these pads)
             got = [y > x for x, y in zip(before, after)]
             if got != [h > 0 for h in hurt]:
                 wrong.append("%s against %s: %s, it said %s" % (
@@ -100,9 +103,18 @@ def main():
         check("standing apart both have a choice, and each mix is whole",
               all(len(s) >= 5 and abs(sum(c.share for c in s) - 1) < 0.01
                   for s in g.sides), show(g))
-        check("two Foxes standing alike: neither much better off",
-              abs(g.value) < 6.0, "%.2f" % g.value)
-        tried, wrong = against_game(n, g)
+        even = []
+        for x in (5.0, 7.0, 10.0, 15.0, 20.0):
+            place(n, -x, x)
+            even.append((x, game(n, 0, 1, depth=1, budget=60000)))
+        check("two Foxes standing alike, near or far: neither better off, "
+              "and no move left out would change it",
+              all(abs(e.value) < 1.5 and max(e.open) < 1.0 and
+                  min(e.open) >= 0 for _, e in even),
+              "; ".join("%g: %.2f, open %.2f %.2f, %d frames" % (
+                  (x, e.value) + e.open + (e.frames,)) for x, e in even))
+        place(n, -20.0, 20.0)
+        tried, wrong = against_game(n, game(n, 0, 1, depth=1))
         check("its exchanges are the game's", tried > 20 and not wrong,
               "%d played; %s" % (tried, "; ".join(wrong[:3]) or "all alike"))
         place(n, -7.0, 7.0)
@@ -120,7 +132,7 @@ def main():
         quick = game(n, 0, 1, depth=3, ms=60)
         check("with 60 ms it answers in about that",
               quick.ms < 120 and bool(quick.sides[0]), show(quick))
-        # -- other positions ---------------------------------------------------
+        # -- other positions --------------------------------------------------
         place(n, -5.0, 5.0)
         until(n, lambda f: (GRAB if f < 2 else NONE, NONE),
               lambda p: p[0]["state"] == S.CATCH_WAIT, "a grab")

@@ -15,7 +15,8 @@
  *   `width` of a side's candidates are in the game at first, the best of
  *   each kind (KIND_*: to defend, to retreat, to strike...), since what a
  *   move does against a fighter that does nothing says little of a shield;
- *   those left out come in where they beat the other side's mix.
+ *   those left out come in, one by one, until none beats the other side's
+ *   mix (game_settle).
  * - An exchange ends when a side can act again, but not before `react`
  *   frames unless something has connected: until then neither could have
  *   seen what the other chose, so neither may answer it. A fighter that has
@@ -27,9 +28,11 @@
  * Values are PORT's side's; TARGET wants them small. A leaf is scored by
  * damage, stocks, place, hitstun and the lag each has left.
  *
- * The reply, after "@ ok" (its lines none): "@ game VALUE GAP NODES DEEPEST
- * MS", for each side's candidates in the game "@ choice SIDE SHARE NAME
- * FRAMES PADS" (SIDE 0 PORT, 1 TARGET), the matrix row by row "@ row
+ * The reply, after "@ ok" (its lines none): "@ game VALUE GAP OPEN0 OPEN1
+ * NODES DEEPEST MS" (GAP: how far the mixes are from the solution of the
+ * matrix; OPEN: what each side could still gain by a move left out of it,
+ * -1 if there was no time to ask them all), for each side's candidates in
+ * the game "@ choice SIDE SHARE NAME FRAMES PADS" (SIDE 0 PORT, 1 TARGET), the matrix row by row "@ row
  * VALUE,...", each followed by "@ cells FRAMES:HURT0:HURT1,..." (that row's
  * exchanges: how long, the damage each side has taken by its end), and
  * "@ end".
@@ -37,7 +40,8 @@
 
 #define GAME_DEPTH 4  /* exchanges at most */
 #define GAME_POOL 40  /* candidates of a side at a node */
-#define GAME_MAX 12   /* of them in the matrix */
+#define GAME_MAX 28   /* of them in the matrix (HOST_NASH_MAX at most) */
+#define GAME_ROUNDS 24 /* times a side is asked for something better */
 #define GAME_SPAN 120 /* frames of an exchange at most */
 #define GAME_LEFT 500 /* a node deeper needs this many frames of budget */
 #define GAME_SEEN 0.02F /* a cell played less often is not searched deeper */
@@ -61,14 +65,16 @@ typedef struct GameNode {
     Candidate c[2][GAME_POOL];
     int n[2];
     int in[2][GAME_MAX], ni[2]; /* the candidates in the matrix */
-    float u[GAME_MAX][GAME_MAX];
-    unsigned char settled[GAME_MAX][GAME_MAX]; /* over, or searched deeper */
-    /* each cell's exchange: its frames (0: not played), damage since the
-       root to each side */
-    int ends[GAME_MAX][GAME_MAX];
-    float hurt[2][GAME_MAX][GAME_MAX];
+    /* every pair of candidates played so far, in the matrix or not: what it
+       came to (searched deeper: what that came to), its frames (0: not
+       played), damage since the root to each side */
+    float u[GAME_POOL][GAME_POOL];
+    unsigned char settled[GAME_POOL][GAME_POOL]; /* over, or searched deeper */
+    short ends[GAME_POOL][GAME_POOL];
+    float hurt[2][GAME_POOL][GAME_POOL];
     float p[HOST_NASH_MAX], q[HOST_NASH_MAX];
     float value, gap, still;
+    float open[2]; /* what each side's best answer to the mixes gains */
 } GameNode;
 
 static GameNode game_nodes[GAME_DEPTH];
@@ -439,9 +445,10 @@ static void game_solve(GameNode* nd)
     float low = 1e9F, high = -1e9F;
     for (int i = 0; i < rows; i++) {
         for (int j = 0; j < cols; j++) {
-            u[i * cols + j] = nd->u[i][j];
-            low = nd->u[i][j] < low ? nd->u[i][j] : low;
-            high = nd->u[i][j] > high ? nd->u[i][j] : high;
+            float v = nd->u[nd->in[0][i]][nd->in[1][j]];
+            u[i * cols + j] = v;
+            low = v < low ? v : low;
+            high = v > high ? v : high;
         }
     }
     nd->value = host_nash(u, rows, cols, 2000, 0.005F * (high - low) + 1e-4F,
@@ -454,57 +461,69 @@ static int game_spent(long start, long budget)
     return out_of_time() || eng.spent - start > budget;
 }
 
-/// The candidate `x` of side `s` into the matrix, its cells played (those
-/// there is no time for: as the node stands).
-static void game_enter(GameNode* nd, int s, int x, long start, long budget)
+/// Candidates `i` and `j` against each other, played unless they were
+/// (`ends`): what it comes to; with no time for it, as the node stands.
+static float game_pair(GameNode* nd, int i, int j, long start, long budget)
 {
-    int at = nd->ni[s];
-    nd->in[s][at] = x;
-    for (int o = 0; o < nd->ni[!s]; o++) {
-        int i = s == 0 ? at : o, j = s == 0 ? o : at, over = 1;
-        float v = nd->still;
-        if (!game_spent(start, budget)) {
-            v = game_cell(nd, nd->in[0][i], nd->in[1][j], &over);
-            nd->ends[i][j] = eng.t - nd->t0;
-        } else {
-            nd->ends[i][j] = 0;
-        }
-        for (int k = 0; k < 2; k++) {
-            Fighter* fp = side_fighter(k);
-            nd->hurt[k][i][j] = nd->ends[i][j] > 0 && fp != NULL
-                                    ? fp->dmg.x1830_percent - game_pct[k]
-                                    : 0.0F;
-        }
-        nd->u[i][j] = v;
-        nd->settled[i][j] = (unsigned char) over;
+    int over;
+    if (nd->ends[i][j] > 0) {
+        return nd->u[i][j];
     }
-    nd->ni[s]++;
+    if (game_spent(start, budget)) {
+        nd->u[i][j] = nd->still;
+        nd->settled[i][j] = 1; /* (nothing to go on from) */
+        return nd->still;
+    }
+    nd->u[i][j] = game_cell(nd, i, j, &over);
+    nd->settled[i][j] = (unsigned char) over;
+    nd->ends[i][j] = (short) (eng.t > nd->t0 ? eng.t - nd->t0 : 1);
+    for (int k = 0; k < 2; k++) {
+        Fighter* fp = side_fighter(k);
+        nd->hurt[k][i][j] =
+            fp != NULL ? fp->dmg.x1830_percent - game_pct[k] : 0.0F;
+    }
+    return nd->u[i][j];
 }
 
-/// Is there a candidate of side `s` outside the matrix that does better
-/// against the other's mix than the game's value? The best of them, or -1.
+/// The candidate `x` of side `s` into the matrix.
+static void game_enter(GameNode* nd, int s, int x, long start, long budget)
+{
+    nd->in[s][nd->ni[s]++] = x;
+    for (int o = 0; o < nd->ni[!s]; o++) {
+        int y = nd->in[!s][o];
+        game_pair(nd, s == 0 ? x : y, s == 0 ? y : x, start, budget);
+    }
+}
+
+/// The candidate of side `s` outside the matrix that does best against the
+/// other's mix, or -1 where none does better than the game's value;
+/// nd->open[s]: by how much (-1: not every one could be asked).
 static int game_better(GameNode* nd, int s, long start, long budget)
 {
     const float* mix = s == 0 ? nd->q : nd->p;
-    float most = 0.05F * (fabsf(nd->value) + 1.0F);
+    float most = 0.25F + 0.01F * fabsf(nd->value);
     int best = -1;
+    nd->open[s] = 0.0F;
     for (int x = 0; x < nd->n[s]; x++) {
         float gain = 0.0F, sum = 0.0F;
         int there = 0;
         for (int i = 0; i < nd->ni[s]; i++) {
             there |= nd->in[s][i] == x;
         }
-        if (there || game_spent(start, budget)) {
+        if (there) {
             continue;
         }
         for (int o = 0; o < nd->ni[!s]; o++) {
-            int over, y = nd->in[!s][o];
+            int y = nd->in[!s][o];
             float v;
-            if (mix[o] < 0.15F) {
+            if (mix[o] < 0.03F) {
                 continue;
             }
-            v = s == 0 ? game_cell(nd, x, y, &over)
-                       : game_cell(nd, y, x, &over);
+            if (game_spent(start, budget)) {
+                nd->open[s] = -1.0F;
+                return best;
+            }
+            v = game_pair(nd, s == 0 ? x : y, s == 0 ? y : x, start, budget);
             gain += mix[o] * (s == 0 ? v : -v);
             sum += mix[o];
         }
@@ -512,12 +531,33 @@ static int game_better(GameNode* nd, int s, long start, long budget)
             continue;
         }
         gain = gain / sum - (s == 0 ? nd->value : -nd->value);
+        if (gain > nd->open[s]) {
+            nd->open[s] = gain;
+        }
         if (gain > most) {
             most = gain;
             best = x;
         }
     }
     return best;
+}
+
+/// What was left out and beats the mixes comes in, a side at a time, until
+/// nothing does: then the game is that of all the candidates, not only of
+/// those that began in it (nd->open).
+static void game_settle(GameNode* nd, long start, long budget)
+{
+    int still = 0;
+    for (int k = 0; k < GAME_ROUNDS && still < 2; k++) {
+        int s = k % 2, x = game_better(nd, s, start, budget);
+        if (x < 0 || nd->ni[s] >= GAME_MAX) {
+            still++;
+            continue;
+        }
+        still = 0;
+        game_enter(nd, s, x, start, budget);
+        game_solve(nd);
+    }
 }
 
 /// The position here (marked `at`, `t0` frames from the root), `depth`
@@ -549,8 +589,14 @@ static float game_node(int depth, int at, int t0, long budget)
     if (nd->n[0] == 1 && nd->n[1] == 1 && nd->c[0][0].move < 0 &&
         nd->c[1][0].move < 0)
     {
-        return nd->still; /* neither can do anything for now */
+        /* neither can do anything for now */
+        nd->ni[0] = nd->ni[1] = 0;
+        nd->value = nd->still;
+        nd->gap = nd->open[0] = nd->open[1] = 0.0F;
+        return nd->still;
     }
+    memset(nd->ends, 0, sizeof nd->ends);
+    nd->open[0] = nd->open[1] = -1.0F;
     game_pick(nd, 1, width);
     game_pick(nd, 0, width);
     /* (the columns are there; the rows come in one by one) */
@@ -564,35 +610,19 @@ static float game_node(int depth, int at, int t0, long budget)
         }
     }
     game_solve(nd);
-    /* what was left out and beats the mixes (at the root: it costs a
-       playout for each candidate) */
-    for (int round = 0; depth == 0 && round < 2; round++) {
-        int came = 0;
-        for (int s = 0; s < 2; s++) {
-            int x;
-            if (nd->ni[s] >= GAME_MAX ||
-                game_spent(start, budget / 2))
-            {
-                continue;
-            }
-            x = game_better(nd, s, start, budget / 2);
-            if (x >= 0) {
-                game_enter(nd, s, x, start, budget);
-                game_solve(nd);
-                came = 1;
-            }
-        }
-        if (!came) {
-            break;
-        }
+    if (depth == 0) {
+        /* (deeper it would cost more than it tells) */
+        game_settle(nd, start, eng.depth_max > 1 ? budget / 2 : budget);
     }
     while (depth + 1 < eng.depth_max && depth + 1 < GAME_DEPTH) {
         long left = budget - (eng.spent - start);
         float most = GAME_SEEN;
-        int bi = -1, bj = -1, over;
+        int bi = -1, bj = -1, x, y, over;
         for (int i = 0; i < nd->ni[0]; i++) {
             for (int j = 0; j < nd->ni[1]; j++) {
-                if (!nd->settled[i][j] && nd->p[i] * nd->q[j] > most) {
+                if (!nd->settled[nd->in[0][i]][nd->in[1][j]] &&
+                    nd->p[i] * nd->q[j] > most)
+                {
                     most = nd->p[i] * nd->q[j];
                     bi = i;
                     bj = j;
@@ -602,14 +632,20 @@ static float game_node(int depth, int at, int t0, long budget)
         if (bi < 0 || left < GAME_LEFT || out_of_time()) {
             break;
         }
-        nd->settled[bi][bj] = 1;
-        game_cell(nd, nd->in[0][bi], nd->in[1][bj], &over);
+        x = nd->in[0][bi];
+        y = nd->in[1][bj];
+        nd->settled[x][y] = 1;
+        game_cell(nd, x, y, &over);
         if (!over) {
             mark();
-            nd->u[bi][bj] =
+            nd->u[x][y] =
                 game_node(depth + 1, eng.marks, eng.t,
                           (long) ((float) left * (0.25F + 0.5F * most)));
             game_solve(nd);
+            if (depth == 0) {
+                /* (what it came to can bring another move in) */
+                game_settle(nd, start, budget);
+            }
         }
     }
     return nd->value;
@@ -644,8 +680,8 @@ static void print_game(void)
     struct timespec now;
     GameNode* nd = &game_nodes[0];
     clock_gettime(CLOCK_MONOTONIC, &now);
-    printf("@ game %.4f %.4f %d %d %.3f\n", nd->value, nd->gap, game_count,
-           game_deepest,
+    printf("@ game %.4f %.4f %.4f %.4f %d %d %.3f\n", nd->value, nd->gap,
+           nd->open[0], nd->open[1], game_count, game_deepest,
            (now.tv_sec - eng.t0.tv_sec) * 1000.0 +
                (now.tv_nsec - eng.t0.tv_nsec) / 1e6);
     for (int s = 0; s < 2; s++) {
@@ -661,12 +697,13 @@ static void print_game(void)
     for (int i = 0; i < nd->ni[0]; i++) {
         printf("@ row ");
         for (int j = 0; j < nd->ni[1]; j++) {
-            printf("%s%.3f", j ? "," : "", nd->u[i][j]);
+            printf("%s%.3f", j ? "," : "", nd->u[nd->in[0][i]][nd->in[1][j]]);
         }
         printf("\n@ cells ");
         for (int j = 0; j < nd->ni[1]; j++) {
-            printf("%s%d:%.2f:%.2f", j ? "," : "", nd->ends[i][j],
-                   nd->hurt[0][i][j], nd->hurt[1][i][j]);
+            int x = nd->in[0][i], y = nd->in[1][j];
+            printf("%s%d:%.2f:%.2f", j ? "," : "", nd->ends[x][y],
+                   nd->hurt[0][x][y], nd->hurt[1][x][y]);
         }
         printf("\n");
     }

@@ -186,13 +186,16 @@ class Choice:
 
 class Game:
     """The general tree's answer (src/host/engine_game.h): `value` to PORT
-    with both playing their best, `gap` how far from that the mixes are,
+    with both playing their best, `gap` how far from that the mixes are
+    among the moves in the table, `open` what (PORT, TARGET) could still
+    gain by a move left out of it (-1: no time to ask them all),
     `sides` ([PORT's Choices, TARGET's]), `table` (rows PORT's),
     `cells` ((frames, damage to PORT, to TARGET) of each exchange), the
     `nodes` searched, the `deepest` exchange reached, `ms`, `frames`."""
 
     def __init__(self, text, frames):
-        value, gap, nodes, deepest, ms = text.split()
+        value, gap, mine, theirs, nodes, deepest, ms = text.split()
+        self.open = float(mine), float(theirs)
         self.value, self.gap, self.ms = float(value), float(gap), float(ms)
         self.nodes, self.deepest = int(nodes), int(deepest)
         self.frames = frames
