@@ -885,9 +885,21 @@ with DEPTH over 1 searched on from its end). The choosing between them is done i
 Measured on the same 18 positions (2026-12-24): one exchange settled in 107 ms (median;
 worst 254) with 8 copies, 86 (worst 200) with 12. Held to 100 ms it loses 0.4 to 0.7
 points against the best reply (median; one game: 14.3), though 17 of 108 answers still
-lost more than 5. Deeper, each copy but one searches on from a pair of its own and is
-given the next as soon as it is back (not measured yet; in rounds, the copies were busy
-43 to 55% of the time).
+lost more than 5: when time ran out, moves that had just come in were guessed from their
+solo trials, looked better than all that had been played and got most of the mix. Such a
+pair now counts as no better than the worst its move has shown (`wary`; mean loss 3.8 to
+2.3 with 8 copies, no change with 12). Playing only the pairs the mixes use would save
+nothing (250 against 254, simulated). Deeper, each copy but one searches on from a pair of
+its own and is given the next as soon as it is back: busier than in rounds (56 against 46%
+of a second with 8 copies), but the answers are no better, whatever `DEEP` is. Against a
+table with every pair searched three deep a whole second's answer still loses 8 points
+(median): only the pairs both would play are searched on, and what a player could do
+instead is judged one exchange deep.
+
+Beside the client (off screen, at the console's pace, a thought of 100 ms from 8 fresh
+copies every 30 frames): the frame pays 3.7 ms for its one fork, the other seven take 48 ms
+(4 from a headless game; not looked into), so an answer takes 154 ms. Frames over 18.5 ms:
+1.1% without it, 4.3% with it, most of them while it thinks, 11% of those.
 
 Two faults of its score, found by playing it: a hit fighter about to land with no tech
 planned was worth its hitstun alone, so not teching looked free (it now counts the bounce

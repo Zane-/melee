@@ -20,7 +20,8 @@ the choosing between them here:
    briefly, and at length once the others have had their turn (`DEEP`).
 
 When the time is up what has been found is the answer: a pair not played is
-a guess from what its two moves did alone.
+a guess from what its two moves did alone, and to the side that chooses no
+better than the worst its move has shown (`wary`).
 
     python tools/melee_engine/general.py fox marth --at -20,20 --copies 12
 """
@@ -330,6 +331,24 @@ def think(games, port, target, react=18, depth=3, ms=None, width=WIDTH,
             plan.value, mix[0], mix[1] = crew.one(solve, [
                 [value(i, j) for j in within[1]] for i in within[0]])
 
+        def wary():
+            """The mixes when time ran out on some pairs: to the side that
+            chooses, a pair not played is worth no more than the worst its
+            move has shown. (Guessed from the solo trials, a move that has
+            just come in looks better than all that were played, and most
+            of the mix went to it.)"""
+            for side in (0, 1):
+                sign = 1.0 if side == 0 else -1.0
+                rows = []
+                for x in within[side]:
+                    cells = [(x, y) if side == 0 else (y, x)
+                             for y in within[1 - side]]
+                    seen = [sign * found[c][0] for c in cells if c in found]
+                    rows.append([sign * value(*c) if c in found else
+                                 min([sign * value(*c)] + seen)
+                                 for c in cells])
+                _, mix[side], _ = crew.one(solve, rows)
+
         def fill():
             play([(i, j) for i in within[0] for j in within[1]])
 
@@ -427,6 +446,8 @@ def think(games, port, target, react=18, depth=3, ms=None, width=WIDTH,
                     found[c] = [job.out[0], job.out[1], found[c][2] + 1]
                     plan.deepest = max(plan.deepest, job.out[2])
             solved()
+        if any((i, j) not in found for i in within[0] for j in within[1]):
+            wary()
         told("deeper")
         plan.pairs = len(found)
         for side in (0, 1):
