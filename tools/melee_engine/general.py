@@ -16,7 +16,8 @@ the choosing between them here:
 3. the pairs both would play most, searched on from where they end, one in
    each copy but the last, which is kept for the quick questions; whenever
    one is back the matrix is settled again and the pair that now matters
-   most takes its place, while there is time. A pair is first searched on
+   most takes its place, while there is time. So are the moves nearly as
+   good that they would not play (`RIVAL`). A pair is first searched on
    briefly, and at length once the others have had their turn (`DEEP`).
 
 When the time is up what has been found is the answer: a pair not played is
@@ -27,6 +28,7 @@ better than the worst its move has shown (`wary`).
 """
 import argparse
 import heapq
+import math
 import os
 import random
 import sys
@@ -50,6 +52,13 @@ GAIN = 0.25                   # what a move left out must gain to come in
 DEEP = (1500, 6000)           # frames a pair is searched on for: first, again
 AGAIN = 0.25                  # a pair's turn to be searched again, against
                               # one met as often that has not been once
+RIVAL = 0.3                   # a move as good as the mix but not in it is
+                              # searched deeper as if played this often (0:
+                              # only what both would play is) ...
+NEAR = 4.0                    # ... less by a factor e for each so many
+                              # points it falls short
+SHIFT = True                  # pairs only played are moved by what looking
+                              # deeper changed the others by, on average
 
 
 class Job:
@@ -287,7 +296,8 @@ def think(games, port, target, react=18, depth=3, ms=None, width=WIDTH,
         told("moves")
 
         # -- the pairs -------------------------------------------------------
-        found = {}                # (i, j): [value, over, times searched on]
+        found = {}                # (i, j): [value, over, times searched on,
+                                  # the value when only played]
 
         def pair(game, item):
             (i, j), budget = item     # (0: only played)
@@ -307,11 +317,24 @@ def think(games, port, target, react=18, depth=3, ms=None, width=WIDTH,
             for c, r in zip(cells, crew.map(pair, [(c, 0) for c in cells],
                                             until)):
                 if r is not None:
-                    found[c] = [r[0], r[1], 0]
+                    found[c] = [r[0], r[1], 0, r[0]]
+
+        shift = [0.0]
+
+        def deeper(c, r):
+            """What searching on from pair `c` came to."""
+            found[c] = [r[0], r[1], found[c][2] + 1, found[c][3]]
+            plan.deepest = max(plan.deepest, r[2])
+            if SHIFT:
+                # (two pairs' worth of doubt: one alone says little)
+                moved = [f[0] - f[3] for f in found.values()
+                         if f[2]]
+                shift[0] = sum(moved) / (len(moved) + 2.0)
 
         def value(i, j):
             if (i, j) in found:
-                return found[i, j][0]
+                worth, over, times, _ = found[i, j]
+                return worth if over or times else worth + shift[0]
             return 0.5 * (moves[0][i].solo - moves[1][j].solo)
 
         def first(side):
@@ -343,7 +366,7 @@ def think(games, port, target, react=18, depth=3, ms=None, width=WIDTH,
                 for x in within[side]:
                     cells = [(x, y) if side == 0 else (y, x)
                              for y in within[1 - side]]
-                    seen = [sign * found[c][0] for c in cells if c in found]
+                    seen = [sign * value(*c) for c in cells if c in found]
                     rows.append([sign * value(*c) if c in found else
                                  min([sign * value(*c)] + seen)
                                  for c in cells])
@@ -412,15 +435,44 @@ def think(games, port, target, react=18, depth=3, ms=None, width=WIDTH,
 
         # -- on from the pairs that matter -----------------------------------
         going = {}                # (i, j): its Job
+        given_up = set()
+
+        def turns():
+            """The pairs to search on from, those that matter most first:
+            what both would play, and what either could play instead
+            against it (else a better reply that only shows itself deeper
+            is never looked at, nor one that only looks good dropped)."""
+            due = {}
+            for side in (0, 1):
+                sign = 1.0 if side == 0 else -1.0
+                held = [(y, p) for y, p in zip(within[1 - side],
+                                               mix[1 - side])
+                        if p >= SUPPORT]
+                total = sum(p for _, p in held) or 1.0
+                share = dict(zip(within[side], mix[side]))
+                for x in range(len(moves[side])):
+                    cells = [(x, y) if side == 0 else (y, x)
+                             for y, _ in held]
+                    weight = share.get(x, 0.0)
+                    if RIVAL and all(c in found for c in cells):
+                        short = sign * plan.value - sum(
+                            p * sign * value(*c)
+                            for c, (_, p) in zip(cells, held)) / total
+                        weight = max(weight, RIVAL * math.exp(
+                            -max(short, 0.0) / NEAR))
+                    for c, (_, p) in zip(cells, held):
+                        if c not in found or c in going or \
+                                c in given_up or found[c][1] or \
+                                found[c][2] >= len(DEEP):
+                            continue
+                        met = weight * p
+                        if met > SEEN:
+                            due[c] = max(due.get(c, 0.0),
+                                         met * AGAIN ** found[c][2])
+            return sorted(((v, c) for c, v in due.items()), reverse=True)
         try:
             while depth > 1 and not late():
-                cells = sorted(
-                    ((p * q * AGAIN ** found[i, j][2], (i, j))
-                     for i, p in zip(within[0], mix[0])
-                     for j, q in zip(within[1], mix[1])
-                     if p * q > SEEN and (i, j) in found and
-                     (i, j) not in going and not found[i, j][1] and
-                     found[i, j][2] < len(DEEP)), reverse=True)
+                cells = turns()
                 room = max(1, crew.alive() - 1) - len(going)
                 for _, c in cells[:max(0, room)]:
                     going[c], = crew.ask(pair, [(c, DEEP[found[c][2]])],
@@ -431,10 +483,9 @@ def think(games, port, target, react=18, depth=3, ms=None, width=WIDTH,
                 for c in [c for c, job in going.items() if job.done]:
                     r = going.pop(c).out
                     if r is None:
-                        found[c][2] = len(DEEP)   # (not asked again)
+                        given_up.add(c)
                         continue
-                    found[c] = [r[0], r[1], found[c][2] + 1]
-                    plan.deepest = max(plan.deepest, r[2])
+                    deeper(c, r)
                 solved()
                 settle()
         finally:
@@ -443,8 +494,7 @@ def think(games, port, target, react=18, depth=3, ms=None, width=WIDTH,
         if going:
             for c, job in going.items():
                 if job.out is not None:
-                    found[c] = [job.out[0], job.out[1], found[c][2] + 1]
-                    plan.deepest = max(plan.deepest, job.out[2])
+                    deeper(c, job.out)
             solved()
         if any((i, j) not in found for i in within[0] for j in within[1]):
             wary()
