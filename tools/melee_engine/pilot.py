@@ -71,6 +71,7 @@ class Pilot:
 
 NONE = (0,) * 7
 AHEAD = 18                    # pads it has decided when a frame begins
+BEHIND = 32                   # answers it may owe while the engine plays
 
 
 class ModelBody:
@@ -106,8 +107,8 @@ class ModelBody:
     def reset(self, tell=True):
         """A new match, or the fighters put somewhere else."""
         if tell:
-            while self._waiting():
-                self._read(self.wait)
+            while self._waiting() and self._read(self.wait):
+                pass
             self.bot.answer(self.wait)
             self.bot._send(dict(again=True))
             self.bot._line(self.wait)
@@ -150,6 +151,19 @@ class ModelBody:
             if not self._read(left):
                 break
 
+    def _keep_up(self):
+        """Take the answers that have come, and wait if too many are owed.
+        One left unread stays in the pipe: with some 1,500 there (64 KB) the
+        model cannot write, stops reading, and both processes wait for ever.
+        The wait: asked faster than it answers (a headless run), it would
+        be far behind when the fighter is handed back."""
+        import time
+        self._until(0)
+        end = time.time() + self.wait
+        while len(self.owed) >= BEHIND and self.bot.loaded and \
+                self._read(max(0.0, end - time.time())):
+            pass
+
     def _ask(self, st, **more):
         self.bot._send(dict(frame=dict(p=st["p"][:2]), **more))
         self.owed.append(True)
@@ -157,7 +171,8 @@ class ModelBody:
     # -- a body ---------------------------------------------------------------
 
     def pad(self, st, their=None):
-        if self.back and self.first and self.then == self.goal:
+        if self.back and self.first and self.then == self.goal and \
+                not self.q:
             # (the frames are few that a handback has: its first pad was
             # worked out while the engine played; it comes again, too late)
             self.last, self.first = self.first, None
@@ -185,6 +200,7 @@ class ModelBody:
         if not self.away:
             self.away, self.q, self.skip = True, [], 0
             self.owed = [False] * len(self.owed)
+        self._keep_up()
         self.first, self.then = None, self.goal
         self._ask(st, played=[int(v) for v in raw], then=self.goal)
         self.last = tuple(raw)

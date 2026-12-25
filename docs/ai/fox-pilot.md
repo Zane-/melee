@@ -75,6 +75,7 @@ shape of the drill, the search for the interactions) the pilot is a body:
 - `tests/pilot/live.py` (without a game: the same as the plain agent if never
   taken; the memory against a run fed that history, and against training's
   own on a replay), `tests/pilot/body.py` (in the game at 60 fps),
+  `tests/pilot/flood.py` (a turn of 6,000 frames, faster than real time),
   `tests/pilot/server.py` (peek). Whether it plays *well* after a handback is
   not measured.
 
