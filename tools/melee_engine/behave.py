@@ -2297,6 +2297,7 @@ class Think(Behaviour):
             half=ctx.half, rng=random.Random(self.rng.random()),
             strict=True)
         self.throw = spec.get("throw")
+        self.controller = self.player
 
     def step(self, st):
         me = st["p"][self.ctx.port]
@@ -2308,7 +2309,7 @@ class Think(Behaviour):
                     if me["state"] == S.CATCH_WAIT and self.frame > 0 \
                     else NONE
             self.throw = None
-        raw = self.player.pad(st, tuple(self.ctx.their))
+        raw = self.controller.pad(st, tuple(self.ctx.their))
         if len(self.log) < len(self.player.decisions):
             for f, move, share, _ in self.player.decisions[len(self.log):]:
                 self.log.append((f, "%s (%.0f%%)" % (move, share * 100)))
@@ -2319,7 +2320,36 @@ class Think(Behaviour):
         return out + [NONE] * (k - len(out))
 
     def stop(self):
-        self.player.close()
+        self.controller.close()
+
+
+class Hybrid(Think):
+    """Two parts (hybrid.py): `body`, a step of its own ({"do":
+    "footsies"}), moves it and gives the drill its shape; the search plays
+    the interactions, from where they begin to when both stand free and
+    apart again. `close`: how near is an interaction already. A body
+    {"model": GOAL} is a trained model playing towards a goal: the drill
+    gives it (`ctx.model_body`)."""
+    name = "hybrid"
+
+    def __init__(self, ctx, spec):
+        super().__init__(ctx, spec)
+        from melee_engine import hybrid as H
+        body = spec["body"]
+        if "model" in body:
+            if getattr(ctx, "model_body", None) is None:
+                raise ValueError("no model to play the body of this drill")
+            part = ctx.model_body(body["model"])
+        else:
+            part = H.ScriptBody(lambda: make(ctx, body))
+        self.controller = self.driver = H.Driver(
+            part, self.player, H.Meeting(
+                ctx.port, ctx.target, ctx.react, ctx.half,
+                float(spec.get("close", H.CLOSE))))
+
+    def plan(self, st, k):
+        return super().plan(st, k) if self.driver.engine else \
+            self.driver.body.plan(st, k)
 
 
 # ---- the table --------------------------------------------------------------
@@ -2332,6 +2362,7 @@ BEHAVIOURS = {
     "approach": Approach, "move": Move, "punish": Punish,
     "pressure": Pressure, "chase": Chase, "chain_grab": ChainGrab,
     "play": Play, "recover": Recover, "think": Think,
+    "hybrid": Hybrid,
 }
 # in the scope, not built yet: a script naming them is refused
 NOT_BUILT = ("edgeguard",)
@@ -2361,6 +2392,20 @@ def _presses(v):
         isinstance(i.get("frame"), int) and i["frame"] >= 1 and
         isinstance(i.get("hold", 1), int) and i.get("hold", 1) >= 1
         for i in v)
+
+
+def _body(v):
+    """`hybrid`'s body: a model's goal, or one of the steps below that is
+    not itself in two parts."""
+    if not isinstance(v, dict) or len({"do", "model"} & set(v)) != 1:
+        return False
+    if "model" in v:
+        return set(v) == {"model"} and v["model"] != ""
+    name = v["do"]
+    return name in PARAMS and name not in ("hybrid", "think") and all(
+        k in PARAMS[name] and PARAMS[name][k][0](x)
+        for k, x in v.items() if k != "do") and all(
+        k in v for k in REQUIRED.get(name, ()))
 
 
 # each behaviour's own keys: a check of the value, and what it says
@@ -2435,6 +2480,12 @@ PARAMS = {
                              not isinstance(v, bool) and 1 <= v <= 8,
                              "1 to 8")},
     "play": {},
+    "hybrid": {"body": (_body, 'a step that moves it, e.g. {"do": '
+                               '"footsies"}, or {"model": GOAL}'),
+               "close": (lambda v: isinstance(v, (int, float)) and
+                         not isinstance(v, bool) and 0 <= v <= 60,
+                         "units, 0 to 60"),
+               "throw": (lambda v: v in THROWS, ", ".join(THROWS))},
     "think": {"throw": (lambda v: v in THROWS, ", ".join(THROWS))},
     "recover": {"budget": (lambda v: isinstance(v, int) and 8 <= v <= 200,
                            "routes a decision plays ahead, 8 to 200"),
@@ -2447,7 +2498,7 @@ PARAMS = {
                 "adapt": (lambda v: isinstance(v, bool), "true or false"),
                 "predict": (lambda v: isinstance(v, bool), "true or false")},
 }
-REQUIRED = {"approach": ("moves",), "move": ("name",),
+REQUIRED = {"hybrid": ("body",), "approach": ("moves",), "move": ("name",),
             "press": ("inputs",)}
 
 

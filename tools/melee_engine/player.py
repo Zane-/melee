@@ -44,6 +44,7 @@ from melee_engine.general import _ask, think as plan_of
 from melee_engine.recover import DAMAGE, Pilot, copies
 
 NONE = (0, 0, 0, 0, 0, 0, 0)
+RESTS = ("wait", "walk_in", "walk_out", "goes_on")   # may be cut
 SHIELD = (0x20, 0, 0, 0, 0, 0, 255)
 TAP = (0x20, 0, 0, 0, 0, 0, 255)
 AERIALS = range(65, 70)
@@ -170,6 +171,7 @@ class Player:
         self.foreseen = dict(used=0, late=0, nothing=0)
         self.waited = []          # seconds each of its answers took
         self.own = NONE           # what it pressed last
+        self.playing = None       # the move it chose last
         self.port, self.target, self.react = port, target, react
         self.workers, self.ms, self.depth, self.half = workers, ms, depth, \
             half
@@ -390,6 +392,7 @@ class Player:
             move = plan.move_in(move, w)
         self.last_plan = plan
         self.queue = move.raw() or [self._idle(st, k) for k in range(4)]
+        self.playing = move.name
         self.decisions.append((self.frame, move.name, share, plan))
 
     def _apart(self, st, where, side):
@@ -464,7 +467,7 @@ class Player:
 
     def _drop(self):
         """What it was doing is over, and what it was thinking of."""
-        self.queue, self.answer = [], None
+        self.queue, self.answer, self.playing = [], None, None
         if self.pending is not None:
             self.think.forget(self.pending[0])
             self.pending = None
@@ -556,6 +559,29 @@ class Player:
                                     else None):
                 break
         return self.queue.pop(0) if self.queue else self._idle(st)
+
+    # -- one of two who play the fighter (hybrid.py) ---------------------------
+
+    def follow(self, raw, their=NONE):
+        """A frame another plays: what both pressed."""
+        self.frame += 1
+        self.habits.note(tuple(their))
+        self.own = tuple(raw)
+        self.percents = None
+
+    def take_over(self, pads):
+        """The fighter is its own from now; `pads` are already decided."""
+        self._drop()
+        self.queue = [tuple(raw) for raw in pads]
+        self.last_plan = None
+
+    def at_rest(self):
+        """Nothing it chose is still being played."""
+        return not self.queue and self.pilot is None or \
+            self.playing in RESTS and self.pilot is None
+
+    def let_go(self):
+        self._drop()
 
     def close(self):
         self._drop()

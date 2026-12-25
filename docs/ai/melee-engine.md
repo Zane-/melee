@@ -1032,6 +1032,15 @@ matches. An answer took 41 ms (15 of 16,804 too late), a decision 162 ms of its 
 123, 2% of them late against 0.2%. The model is kept on the processor's fast cores: on
 slow ones one in eight was late.
 
+**In a drill** (the owner, 2026-12-25: "Our own AI model for the macro shape of the drill,
+but the engine to make fine adjustments when interactions demand it"). `think` hands a
+script's opponent to the search. `hybrid` (`tools/melee_engine/hybrid.py`) has two parts: a
+body moves it (a script's step, or the goal-following Fox model once that is ready), and
+the search plays each interaction. It takes over with the pads the body had already
+decided, since it answers for a frame its reaction ahead, and gives the fighter back when
+both stand free and apart. `tests/engine/hybrid.py` checks who has it when, without the
+game; neither step has been run in the game, and no drill uses them.
+
 ### When it is made
 
 The answers are wanted before the opponent can first act after its throw, so the table
