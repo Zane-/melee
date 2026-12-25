@@ -175,3 +175,18 @@ Written as it happens; a number here was measured.
   `~/melee-training/checks/`.
 - `tools/melee_pilot/chain.sh` (foxpilot-chain.service) does the rest of
   check 2, `decide.py`'s choice and the long run without anybody.
+- **Check 2, the run from scratch: passed too.** Goal frames: 0.99466 right,
+  1.02784 none, 1.09572 another's; told go / hold in 402 moments 0.970 /
+  0.0075 at strength 3; end to end with no frame missed. The run from v3 has
+  the lower loss and its ratio (73) is not under half the other's (130), so
+  by the rule it goes on.
+- Added on Zane's word: the six FOX master-master archives of
+  `erickfm/melee-ranked-replays` (Slippi 3.14 and later): 48,262 games,
+  484,516,725 frames, none already held. **Label audit of them (seed 2):
+  100 of 100.** Fox-side training frames 415,115,921 before, 914,600,202
+  with them. They are `packed/mm_aN.new`: a run reads them only if
+  `runs/NAME/extra.txt` names them, and scores them on their own held-out
+  games (`val_new`). `tests/pilot/added.py`: tried on a copy, all right.
+- The long run (`runs/long`) started 2026-12-24 20:02 Pacific from
+  check-v3's end; the added games joined at 2.06 h of its clock. It ends at
+  25.5 h (the first 2 are check 2's). best.pkl is by the first games' `val`.
