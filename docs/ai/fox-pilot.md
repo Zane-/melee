@@ -165,3 +165,12 @@ Written as it happens; a number here was measured.
   2000s, not the checks') led to three changes before check 2: labels that
   look for distances really kept, the audit's C-stick threshold, and the
   goal encoder told how far outside the band Fox is and to which side.
+- **Check 2, the run from fox_d18_imitation_v3: passed** (2 h, 4.0 passes
+  over the data). Loss on goal frames of 967 unseen replays: 0.93688 with the
+  right goal, 0.96530 with none, 1.01814 with another's. Attacks told go /
+  hold in the same 408 moments: 0.900 / 0.012 at strength 3 (picked on other
+  moments), 0.764 / 0.182 at strength 1. 60 s in the native game at 60 fps
+  with no frame without an answer. The run from scratch: see
+  `~/melee-training/checks/`.
+- `tools/melee_pilot/chain.sh` (foxpilot-chain.service) does the rest of
+  check 2, `decide.py`'s choice and the long run without anybody.
