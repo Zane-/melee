@@ -17,7 +17,8 @@ after all: for the faults it shows when it wins (does it fall by itself?),
 not for how good it is.
 
 Twenty matches a version show a difference of some 0.3 stocks or 27 damage
-a minute, not a smaller one.
+a minute, not a smaller one. Of several versions the one that leads after
+twenty owes some of it to luck: judge it by new seeds (`--first`).
 """
 import argparse
 import itertools
@@ -45,7 +46,7 @@ STOCK_FRAMES = 600            # a death with no hit for so long is its own
 
 # ---- one match --------------------------------------------------------------
 
-def play(version, me, them, seed, seconds, ms, lead, name):
+def play(version, me, them, seed, seconds, ms, lead, name, copies=8):
     """One match, a dict that can be written as JSON."""
     import opponents
     from native import Native
@@ -54,8 +55,8 @@ def play(version, me, them, seed, seconds, ms, lead, name):
     out = dict(version=version, me=me, them=them, seed=seed, model=name,
                frames=[], decisions=[], guesses=[])
     cpu = name == "cpu"
-    file = "" if cpu else next((m[0] for m in opponents.models(them, me) if m[1] == name),
-                None)
+    file = "" if cpu else next((m[0] for m in opponents.models(them, me)
+                                if m[1] == name), None)
     if file is None:
         raise SystemExit("no model %r for %s against %s" % (name, them, me))
     bot = None if cpu else opponents.Bot(file, port=1, opponent=0)
@@ -69,6 +70,7 @@ def play(version, me, them, seed, seconds, ms, lead, name):
             n.start(me, them, "final-destination", seed, p2_human=not cpu,
                     levels=(9, 9))
             p = P.Player(n, P.Later(n, lead), 0, 1, react=react, ms=ms,
+                         workers=copies,
                          rng=random.Random(seed), without=without,
                          half=abs(n.ledge(side="right")[0]))
             take = p._take
@@ -108,6 +110,14 @@ def play(version, me, them, seed, seconds, ms, lead, name):
             p.close()
             out["decisions"] = [[f, move, round(share, 2)]
                                 for f, move, share, _ in p.decisions]
+            # the search behind each: guesses left after the merging, their
+            # names, pairs, settled, moves of its own and of theirs in the
+            # matrix, ms
+            out["plans"] = [
+                [len(getattr(q, "where_in", None) or [0]),
+                 getattr(q, "guessed", None), q.pairs, bool(q.settled),
+                 len(q.sides[0]), len(q.sides[1]), round(q.ms)]
+                for _, _, _, q in p.decisions]
             out.update(missed=p.missed, kept=p.kept,
                        habits=p.habits.used, seconds=seconds)
     finally:
@@ -167,6 +177,12 @@ def count(match):
     c["guesses"] = len(match["guesses"])
     c["guessed"] = sum(1 for g in match["guesses"] if g[1] < 1.0)
     c["guessed state"] = sum(1 for g in match["guesses"] if g[0])
+    for worlds, _, pairs, settled, *_ in match.get("plans", ()):
+        c["plans"] += 1
+        c["worlds"] += worlds
+        c["pairs"] += pairs
+        c["settled"] += settled
+        c["%d worlds" % worlds] += 1
     c["missed"], c["kept"] = match["missed"], match["kept"]
     return c
 
@@ -247,6 +263,12 @@ def report(matches, base=None):
                   t["strings hits"] / max(1, t["strings"]),
                   t["their strings hits"] / max(1, t["their strings"]),
                   part("wait", "decided"), t["kept"], t["missed"]))
+        if t["plans"]:
+            print("  a decision: %.2f guesses (1: %s, 2: %s, 3: %s), %.0f "
+                  "pairs, settled %s" % (
+                      (t["worlds"] / t["plans"],) + tuple(
+                          part("%d worlds" % k, "plans") for k in (1, 2, 3)) +
+                      (t["pairs"] / t["plans"], part("settled", "plans"))))
 
 
 # ---- many -------------------------------------------------------------------
@@ -261,6 +283,7 @@ def main():
     ap.add_argument("--first", type=int, default=1, help="the first seed")
     ap.add_argument("--seconds", type=float, default=120)
     ap.add_argument("--ms", type=float, default=100)
+    ap.add_argument("--copies", type=int, default=8, help="that think")
     ap.add_argument("--lead", type=int, default=12)
     ap.add_argument("--model", default="Master")
     ap.add_argument("--jobs", type=int, default=3, help="matches at once")
@@ -271,7 +294,7 @@ def main():
     if args.one:
         version, me, them, seed, path = args.one.split("|")
         m = play(version, me, them, int(seed), args.seconds, args.ms,
-                 args.lead, args.model)
+                 args.lead, args.model, args.copies)
         Path(path + ".part").write_text(json.dumps(m))
         os.replace(path + ".part", path)
         return 0
@@ -299,7 +322,8 @@ def main():
                 running[subprocess.Popen(
                     [sys.executable, "-u", __file__, "--one", one,
                      "--seconds", str(args.seconds), "--ms", str(args.ms),
-                     "--lead", str(args.lead), "--model", args.model],
+                     "--lead", str(args.lead), "--model", args.model,
+                     "--copies", str(args.copies)],
                     env=env, stdout=log, stderr=log)] = (one, time.time())
                 log.close()
             time.sleep(0.5)

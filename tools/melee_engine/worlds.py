@@ -16,6 +16,7 @@ It is one exchange deep: the time goes to the worlds. `plan.sides[0]` is
 its own mix; the pads of a move differ by world ("in" is the other way
 once they are past), so each world has its own.
 """
+import itertools
 import time
 
 from melee_engine.general import (COME_IN, GAIN, SUPPORT, Crew, Move, Plan,
@@ -186,6 +187,8 @@ def think(worlds, port, target, react=18, ms=None, weights=""):
             m = ws[0].mine[name]
             return Move(name, m.kind, sum(
                 w.chance * w.mine[name].solo for w in ws), 0, "")
+        # (the most promising first: what time runs out on is the rest)
+        names.sort(key=lambda x: -whole(x).solo)
         rows = _best([(x, whole(x)) for x in names], WIDTH[0])
         for w in ws:
             w.within = _best(list(enumerate(w.theirs)), WIDTH[1])
@@ -209,18 +212,28 @@ def think(worlds, port, target, react=18, ms=None, weights=""):
             against = [[(j, q) for j, q in zip(w.within, w.mix)
                         if q >= SUPPORT] for w in ws]
             played = [(x, p) for x, p in zip(rows, mix) if p >= SUPPORT]
-            play([[(x, j) for x in names if x not in rows for j, _ in held] +
-                  [(x, j) for j in range(len(w.theirs))
-                   if j not in w.within for x, _ in played]
-                  for w, held in zip(ws, against)])
-            if late():
-                break
+            left = [x for x in names if x not in rows]
+            wanted = []
+            for w, held in zip(ws, against):
+                ours = [[(x, j) for j, _ in held] for x in left]
+                replies = [[(x, j) for x, _ in played] for j in sorted(
+                    (j for j in range(len(w.theirs)) if j not in w.within),
+                    key=lambda j: -w.theirs[j].solo)]
+                wanted.append([c for two in itertools.zip_longest(
+                    ours, replies, fillvalue=[]) for cs in two for c in cs])
+            play(wanted)
+            # what time ran out on does not come in; what was played does
+            whole_round = all(c in w.found
+                              for w, cells in zip(ws, wanted) for c in cells)
+            left = [x for x in left if all(
+                (x, j) in w.found for w, held in zip(ws, against)
+                for j, _ in held)]
             least, came = GAIN + 0.01 * abs(plan.value), False
             gains = sorted(((sum(
                 w.chance * sum(q * w.value(x, j) for j, q in held) /
                 (sum(q for _, q in held) or 1.0)
                 for w, held in zip(ws, against)) - plan.value, x)
-                for x in names if x not in rows), reverse=True)
+                for x in left), reverse=True)
             coming = [x for g, x in gains[:COME_IN] if g > least][
                 :MOST[0] - len(rows)]
             part = sum(p for _, p in played) or 1.0
@@ -230,14 +243,15 @@ def think(worlds, port, target, react=18, ms=None, weights=""):
                 now = min(got(j) for j in w.within)
                 better = sorted((got(j) - now, j)
                                 for j in range(len(w.theirs))
-                                if j not in w.within)
+                                if j not in w.within and
+                                all((x, j) in w.found for x, _ in played))
                 more = [j for g, j in better[:COME_IN]
                         if g * w.chance < -least][:MOST[1] - len(w.within)]
                 w.within += more
                 came = came or bool(more)
             rows += coming
             if not came and not coming:
-                plan.settled = True
+                plan.settled = whole_round
                 break
             fill()
             solved()

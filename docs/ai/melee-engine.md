@@ -938,7 +938,7 @@ stage it is the edgeguard drill's recovery. Against the game's CPU, as fast as i
 
 How good it is: `python tools/melee_engine/judge.py` plays it against slippi-ai's Master
 model (on the processor; `--without home,habits,kept --without none` compares versions,
-`--seeds N`, `--out DIR` keeps the matches). Not against the game's CPU: a forked copy runs
+`--seeds N`, `--copies N`, `--out DIR` keeps the matches). Not against the game's CPU: a forked copy runs
 that CPU's own brain, so the frames it "has not seen" are played exactly as they then
 happen, and it wins 78 stocks to 2. `--model cpu` still shows the faults it has when winning.
 
@@ -976,7 +976,22 @@ made for the other half's position hits nothing. The search stands copies in up 
 guesses of it (they hold what they hold; they do again what they have been doing; they
 begin what the last search would have them do), each believed as often as it has been
 right, and solves for one mix of its own moves against all of them, the player's best reply
-in each (`host_nash_worlds`, `src/host/nash.c`). One exchange deep. Not run in the game yet.
+in each (`host_nash_worlds`, `src/host/nash.c`). One exchange deep.
+
+It does not help, measured 2026-12-25 with 12 copies and 100 ms (a minute, as above):
+
+| Version | Matches | Stocks lost | Won | Dealt | Taken |
+|-|-|-|-|-|-|
+| one guess, reaction 18 | 20 | 1.52 (1.35-1.68) | 0.23 (0.10-0.35) | 59 (50-68) | 200 (189-212) |
+| several, reaction 18 | 20 | 1.55 (1.30-1.80) | 0.40 (0.28-0.53) | 70 (60-81) | 205 (192-217) |
+| one guess, reaction 12 | 60 | 1.33 (1.23-1.43) | 0.47 (0.41-0.54) | 83 (77-89) | 179 (172-187) |
+| several, reaction 12 | 60 | 1.46 (1.35-1.57) | 0.58 (0.52-0.66) | 85 (79-91) | 188 (180-195) |
+
+At reaction 12, several against one: stocks -0.02 (-0.20 to +0.16), damage -6 (-21 to +9).
+After 20 matches it led by 0.70 stocks won to 0.38; in the 40 after that it was behind. The
+guesses are too alike: 61% of the decisions had one left after those that end in the same
+place were merged, and one of them was right in 66% of the decisions against 62%. And the
+copies are shared: with three guesses time ran out before any pair was played in 31%.
 
 ### When it is made
 

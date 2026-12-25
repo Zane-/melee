@@ -13,11 +13,15 @@
   a direction, never away over a near edge;
 - what the player will do unseen is guessed from what they did: a dash
   dance goes on, a stick held stays held, taps on their own are let go of;
-- a hit the copy had foreseen does not end what it does, any other does.
+- a hit the copy had foreseen does not end what it does, any other does;
+- the solver for several worlds gives the plain game's answer with one, and
+  the known answers of two small games with two; the player given several
+  guesses plays by it and leaves no copy behind.
 """
 import os
 import random
 import sys
+import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import NONE, check, done, place, put  # noqa: E402
@@ -25,8 +29,8 @@ from common import NONE, check, done, place, put  # noqa: E402
 from native import Native, NativeError  # noqa: E402
 from melee_engine.fork import Fork  # noqa: E402
 from melee_engine.general import think  # noqa: E402
-from melee_engine.player import (Habits, Later, Player, go,  # noqa: E402
-                                 match)  # noqa: E402
+from melee_engine.player import (Habits, Later, Player, _pad,  # noqa: E402
+                                 go, match)  # noqa: E402
 from melee_engine.recover import copies  # noqa: E402
 
 DASH = (0, 127, 0, 0, 0, 0, 0)
@@ -57,6 +61,90 @@ def habits():
     check("a stick held, to stay held", got == real)
     got, real = after(lambda t: JUMP if t in (90, 91, 119) else NONE)
     check("a tap, to be let go of", alike(got, real) >= 0.9)
+
+
+def solver(n):
+    """The matrix game with something the row player does not know."""
+    def ask(words):
+        state = n._state
+        w = n._cmd("engine " + words).split()
+        n._state = state
+        return float(w[1]), [[float(x) for x in y.split(",")]
+                             for y in w[3:5]]
+
+    def near(a, b, off=0.01):
+        return len(a) == len(b) and all(abs(x - y) <= off
+                                        for x, y in zip(a, b))
+    u = "3 -1 0 -2 4 1 0 2 -3"
+    one, same_ = ask("solve 3 3 " + u), ask("solve-worlds 3 1 3 " + u)
+    check("one world is solved as the plain game is",
+          abs(one[0] - same_[0]) < 0.01 and near(one[1][0], same_[1][0]) and
+          near(one[1][1], same_[1][1]), repr((one, same_)))
+    # best in each world 4 and 0 the other way, against 3 in both
+    value, (p, _) = ask("solve-worlds 3 2 1 1 2 0 0 2 1.5 1.5")
+    check("what is good in both worlds beats the best of either",
+          abs(value - 3.0) < 0.02 and p[2] > 0.98, repr((value, p)))
+    # half the time matching pennies, half the time the first row gets 1:
+    # still an even mix, which their pennies side leans against (1/4, 3/4)
+    value, (p, q) = ask("solve-worlds 2 2 2 1 0.5 -0.5 0.5 -0.5 0.5 0")
+    check("their mix answers the world they know they are in",
+          abs(value - 0.25) < 0.02 and near(p, [0.5, 0.5], 0.03) and
+          near(q, [0.25, 0.75, 1.0], 0.03), repr((value, p, q)))
+    try:
+        n._cmd("engine solve-worlds 2 2 20 20 1")
+        refused = False
+    except NativeError:
+        refused = True
+    check("more columns than it holds are refused", refused)
+
+
+def several(n, half):
+    """Player with several guesses of the unseen frames."""
+    def running():
+        """The game's processes below this one, copies of copies too."""
+        up = {}
+        for d in os.listdir("/proc"):
+            if d.isdigit():
+                try:
+                    w = open("/proc/%s/stat" % d).read().rsplit(")", 1)[1]
+                except OSError:
+                    continue
+                if w.split()[0] != "Z":
+                    up[int(d)] = int(w.split()[1])
+        found, new = set(), {os.getpid()}
+        while new:
+            found |= new
+            new = {p for p, of in up.items() if of in new} - found
+        return len(found)
+    before, was = running(), n.h.pads[1]
+    place(n, -20.0, 20.0)
+    p = Player(n, Later(n, 12), 0, 1, ms=100, workers=6, half=half,
+               rng=random.Random(3), without=("habits",))
+    rng, pad = random.Random(5), NONE
+    for f in range(480):
+        st = n.state()
+        n.pad(0, **_pad(p.pad(st, pad)))
+        if f % 14 == 0:
+            pad = rng.choice([(0, 127, 0, 0, 0, 0, 0), (0, -127, 0, 0, 0, 0, 0),
+                              (0x400, 0, 0, 0, 0, 0, 0), NONE,
+                              (0x100, 0, 0, 0, 0, 0, 0)])
+        n.pad(1, **_pad(pad))
+        n.step()
+    many = [d for d in p.decisions
+            if len(getattr(d[3], "where_in", None) or [0]) > 1]
+    check("with several guesses it plays, some decisions made for more "
+          "than one", len(p.decisions) > 8 and len(many) > 2,
+          "%d decisions, %d for several" % (len(p.decisions), len(many)))
+    check("one mix for all of them, its moves' pads known in each", many and
+          all(abs(sum(m.share for m in d[3].sides[0]) - 1) < 0.01 and
+              all(d[1] in w for w in d[3].pads_in) for d in many))
+    check("it learns which guess was right", bool(p.right), repr(p.right))
+    p.close()
+    end = time.time() + 5
+    while running() > before and time.time() < end:
+        time.sleep(0.05)
+    check("and no copy is left behind", running() <= before,
+          "%d processes, %d before" % (running(), before))
 
 
 def main():
@@ -99,16 +187,21 @@ def main():
         check("searched from there it says what the game there says",
               from_there == [real, real], repr((from_there, real)))
 
-        place(n, -20.0, 20.0)
-        p = Player(n, Later(n), 0, 1, depth=1, ms=100, half=half,
-                   rng=random.Random(1))
-        came = match(n, p, 8)
+        # (three draws: one of 8 seconds deals 19 to 56)
+        came, made, missed = {}, 0, 0
+        for seed in (1, 2, 3):
+            place(n, -20.0, 20.0)
+            p = Player(n, Later(n), 0, 1, depth=1, ms=100, half=half,
+                       rng=random.Random(seed))
+            for k, v in match(n, p, 8).items():
+                came[k] = came.get(k, 0) + v
+            made, missed = made + len(p.decisions), missed + p.missed
+            p.close()
         check("against one who stands still it hits, and is not hit",
-              came["dealt"] > 20 and came["taken"] == 0, repr(came))
+              came["dealt"] > 60 and came["taken"] == 0, repr(came))
         check("its decisions are for places it is then in",
-              len(p.decisions) > 5 and p.missed <= len(p.decisions) // 5,
-              "%d decisions, %d missed" % (len(p.decisions), p.missed))
-        p.close()
+              made > 15 and missed <= made // 5,
+              "%d decisions, %d missed" % (made, missed))
 
         place(n, -20.0, 0.0)
         n.place(0, half + 25.0, 5.0, -1, True, 40.0)
@@ -126,6 +219,9 @@ def main():
               "on it after %s frames, at %.0f, %.0f" % (
                   back, me["x"], me["y"]))
         p.close()
+
+        solver(n)
+        several(n, half)
 
         p = Player(n, Later(n), 0, 1, half=half)
 

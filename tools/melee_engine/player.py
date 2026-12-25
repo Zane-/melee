@@ -29,6 +29,7 @@ import os
 import random
 import sys
 import threading
+import time
 
 if __name__ == "__main__":
     _HERE = os.path.dirname(os.path.abspath(__file__))
@@ -186,7 +187,7 @@ class Player:
     FADE = 0.93
 
     def _guesses(self, lead):
-        """[(name, its chance, their pads for the unseen frames)]: they
+        """[(names, its chance, their pads for the unseen frames)]: they
         hold what they hold, do again what they have been doing, or begin
         now what the last search would have them do."""
         out = [("hold", (self.habits.seen[-1:] or [NONE]) * lead),
@@ -199,7 +200,8 @@ class Player:
         same = {}                 # (guesses alike are one)
         for name, pads in out:
             weight = self.PRIOR[name] + self.right.get(name, 0.0)
-            had = same.setdefault(tuple(pads), [name, 0.0, pads])
+            had = same.setdefault(tuple(pads), [[], 0.0, pads])
+            had[0].append(name)
             had[1] += weight
         return [tuple(x) for x in same.values()]
 
@@ -222,7 +224,7 @@ class Player:
                                  round(w[3])) for w in where)
                     had = there.setdefault(key, [0.0, head, where, []])
                     had[0] += chance
-                    had[3].append(name)
+                    had[3].extend(name)
                 if not there:
                     return None
                 ws = sorted(there.values(), key=lambda w: -w[0])
@@ -243,13 +245,16 @@ class Player:
                     games += (t or [])[1:]
                 if None in teams:
                     return None
-                plan = None
+                plan, start = None, time.time()
                 if len(ws) > 1:
                     plan = worlds.think(
                         [(w[0], t) for w, t in zip(ws, teams)], port,
                         target, react, ms, weights)
                 if plan is None:
-                    plan = plan_of(teams[0], port, target, react, depth, ms,
+                    # (in what is left of the time)
+                    left = None if ms is None else max(
+                        0.4 * ms, ms - (time.time() - start) * 1000.0)
+                    plan = plan_of(teams[0], port, target, react, depth, left,
                                    weights=weights)
                     ws = ws[:1]
                 plan.where_in = [w[2] for w in ws]
