@@ -84,7 +84,7 @@ def main():
             spec.loader.exec_module(hy)
             driver = hy.Driver(body, other, hy.Meeting(1, 0, 12, 85))
         body.wait, plans, played, away = 1.0, {}, {}, 0
-        whose, backs = [], 0
+        whose, backs, gone = [], 0, 0
         frames = int(o.seconds * 60)
         t0 = time.perf_counter()
         for f in range(frames):
@@ -128,7 +128,12 @@ def main():
             p["buttons"], p["lx"], p["ly"], p["cx"], p["cy"], p["lt"], \
                 p["rt"] = raw
             n._dirty.add(1)
-            n.pad(0, stick=((0.6 if f // 90 % 2 else -0.6), 0))
+            # to and fro, and back in from near the edge
+            x = st["p"][0]["x"]
+            go = -1 if x > 45 else 1 if x < -45 else \
+                1 if f // 90 % 2 else -1
+            gone += abs(x) > 85
+            n.pad(0, stick=(0.6 * go, 0))
             n.step()
         good = bad = 0
         for f, plan in plans.items():
@@ -141,6 +146,7 @@ def main():
             print("held", json.dumps(getattr(driver.meeting, "held", None),
                                      default=str))
             print("turns", driver.turns)
+            print("the player off the stage %d frames" % gone)
         if not driver:
             ok["a plan is what is then played (%d pads)" % good] = \
                 good > 500 and bad == 0
