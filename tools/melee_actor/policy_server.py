@@ -19,7 +19,22 @@ end):
     {"load": "pilot:FILE[:STRENGTH]", ...}: the Fox pilot (tools/melee_pilot,
         docs/ai/fox-pilot.md); each frame may carry its goal beside it:
     {"frame": ..., "goal": {"gap": [LO, HI], "stance": S, "commit": C,
-        "move": M}}, any part left out; no goal, or null: its own play
+        "move": M}}, any part left out; no goal, or null: its own play.
+        A goal steers what is decided from that frame on: `peek`'s pads,
+        decided before it, stay. A goal it cannot read is taken as none and
+        said ("goal_error"). "own" and the pads given mean nothing to it:
+        its last action is always its own last decision
+    {"frame": ..., "goal": G, "fixed": true}  ->  {"pads": [raw]}: only the
+        pad newly decided (the one of 19 frames on), as raw numbers
+        (buttons, lx, ly, cx, cy, lt, rt)
+    {"frame": ..., "played": raw[, "goal": G][, "then": G]}  ->  {"pads":
+        [], "first": raw or null}: another plays its fighter and pressed
+        this for the next frame; first: with "then", its own first pad if it
+        is handed back on that frame with that goal
+    {"frame": ..., "handback": true, "goal": G}  ->  {"pads": [raw, ...],
+        "more": true or false}, several, 19 pads in all: its own again, from
+        the next frame on; the goal begins now (tools/melee_pilot/live.py,
+        melee_engine/pilot.py)
     {"again": true}                                            a new match: -> {"ok": true}
 
 The game is never made to wait for an answer: the client asks about the
@@ -74,44 +89,121 @@ class Pilot:
 
     def __init__(self, game, port, opponent, what, stage):
         sys.path.insert(0, os.path.join(HERE, "..", "melee_pilot"))
+        # the graphics card is shared (training, the game's own window)
+        os.environ.setdefault("XLA_PYTHON_CLIENT_PREALLOCATE", "false")
         import goals
         import model
         import numpy as np
         import arena
+        import live
         path, _, strength = what.partition(":")
         self.G, self.np, self.arena = goals, np, arena
         self.game, self.port, self.opponent = game, port, opponent
         self.stage = policy.STAGES.get(stage, 0)
-        self.agent = arena.Agent(model.load(path), 1,
-                                strength=float(strength or 1), late=1,
-                                seed=int.from_bytes(os.urandom(4), "little"))
+        self.agent = live.Live(model.load(path), 1,
+                               strength=float(strength or 1), late=1,
+                               seed=int.from_bytes(os.urandom(4), "little"))
         self.delay = goals.DELAY
         self.goal, self.age = None, 0
         self.p = np.zeros((1, 2), arena.P)
         self.first = False
         # compiled before the first frame is asked about
-        self.agent.step(self.p[:, 0], self.p[:, 1],
-                        np.zeros(1, np.uint8))
+        now = self.p[:, 0], self.p[:, 1], np.zeros(1, np.uint8)
+        key, prev = self.agent.key, self.agent.prev
+        hidden, queue = self.agent.hidden, list(self.agent.queue)
+        self.agent.step(*now)
+        self.agent.played((0,) * 7, *now)
+        list(self.agent.handback(*now))
         self.agent.again()
+        self.agent.key, self.agent.prev = key, prev
+        self.agent.hidden = hidden
+        self.agent.queue.clear()
+        self.agent.queue.extend(queue)
 
-    def act(self, goal=None):
-        G, np = self.G, self.np
+    def see(self):
+        """The game's state as the network's players and stage."""
         if self.first:
             self.agent.again()
             self.first, self.goal = False, None
-        goal = goal or None
-        self.age = self.age + 1 if goal == self.goal else 0
-        self.goal = goal
         for j, i in enumerate((self.port, self.opponent)):
             self.arena.seen(self.game.p[i], self.p[0, j])
-        r = self.agent.step(
-            self.p[:, 0], self.p[:, 1], np.full(1, self.stage, np.uint8),
-            None if goal is None else G.make(
-                goal.get("gap"), goal.get("stance"), goal.get("commit"),
-                goal.get("move"), self.age)[None])[0]
+        return self.p[:, 0], self.p[:, 1], self.np.full(
+            1, self.stage, self.np.uint8)
+
+    def told(self, goal):
+        """The goal, or None if there is none or it cannot be read."""
+        G, np = self.G, self.np
+        self.error, told = None, None
+        try:
+            if goal:
+                told = G.make(*(goal.get(k) for k in (
+                    "gap", "stance", "commit", "move")), 0)
+                if not (np.isfinite(told).all() and told.any()):
+                    raise ValueError("nothing in it")
+        except Exception as e:
+            self.error = "%s: %s" % (type(e).__name__, e)
+            told = None
+        return goal if told is not None else None
+
+    def vector(self, goal, age):
+        """[1, DIM], or None for no goal."""
+        return None if goal is None else self.G.make(
+            goal.get("gap"), goal.get("stance"), goal.get("commit"),
+            goal.get("move"), age)[None]
+
+    def act(self, goal=None):
+        if self.agent.away:         # asked for a pad: its own again
+            pads = [p for part in self.handback(goal) for p in part]
+            self.game.out = self.pad(dict(zip(
+                ("buttons", "lx", "ly", "cx", "cy", "shoulder"), pads[1])))
+            return
+        now = self.see()
+        goal = self.told(goal)
+        self.age = self.age + 1 if goal == self.goal else 0
+        self.goal = goal
+        r = self.agent.step(*now, self.vector(goal, self.age))[0]
+        self.game.out = self.pad(r)
+
+    def fixed(self, goal):
+        """The pad newly decided, for 19 frames on."""
+        self.act(goal)
+        return [self.raw(self.agent.queue[-1])]
+
+    def played(self, raw, goal=None):
+        now = self.see()
+        self.goal = self.told(goal)
+        self.agent.played(raw, *now, self.vector(self.goal, 0))
+        return []
+
+    def early(self, goal):
+        """The first pad, should it be handed back on the next frame."""
+        return self.raw(self.agent.first(self.vector(self.told(goal), 0)))
+
+    def handback(self, goal):
+        """Its own again: the pads of the next 19 frames, in parts."""
+        now = self.see()
+        if not self.agent.away:
+            raise ValueError("handed back but never taken")
+        self.goal, self.age = self.told(goal), 18
+        goals = None if self.goal is None else self.np.concatenate(
+            [self.vector(self.goal, i) for i in range(19)])
+        for pads in self.agent.handback(*now, goals):
+            yield [self.raw(pads[i:i + 1]) for i in range(len(pads))]
+
+    @staticmethod
+    def raw(r):
+        return [int(r[0][n]) for n in ("buttons", "lx", "ly", "cx", "cy",
+                                       "shoulder")] + [0]
+
+    def next(self, n):
+        """The pads after the one just answered, decided already (17)."""
+        return [self.pad(r[0]) for r in list(self.agent.queue)[:n]]
+
+    @staticmethod
+    def pad(r):
         b = int(r["buttons"])
         # sticks and trigger as Native.pad scales them: raw units / 127, 255
-        self.game.out = dict(
+        return dict(
             buttons=[n for n, v in BUTTONS.items() if b & v],
             stick=[int(r["lx"]) / 127, int(r["ly"]) / 127],
             cstick=[int(r["cx"]) / 127, int(r["cy"]) / 127],
@@ -191,11 +283,37 @@ def main():
             if not (game.p[port] and game.p[opponent]):
                 say(dict(pad=None))
                 continue
+            if isinstance(player, Pilot) and (
+                    "played" in msg or msg.get("handback") or
+                    msg.get("fixed")):
+                try:
+                    if "played" in msg:
+                        pads = player.played(msg["played"],
+                                             msg.get("goal"))
+                        say(dict(pads=pads, first=player.early(
+                            msg["then"]) if "then" in msg else None))
+                    elif msg.get("fixed"):
+                        pads = player.fixed(msg.get("goal"))
+                        say(dict(pads=pads, goal_error=player.error))
+                    else:
+                        n = 0
+                        for pads in player.handback(msg.get("goal")):
+                            n += len(pads)
+                            say(dict(pads=pads, more=n < 19))
+                except Exception as e:       # said, and it goes on
+                    say(dict(pads=[], error="%s: %s" % (
+                        type(e).__name__, str(e)[:300])))
+                continue
             if isinstance(player, Pilot):
                 player.act(msg.get("goal"))
             else:
                 player.act()
             answer = dict(pad=game.out)
+            if isinstance(player, Pilot):
+                if msg.get("peek"):
+                    answer["next"] = player.next(int(msg["peek"]))
+                if player.error:
+                    answer["goal_error"] = player.error
             if msg.get("peek") and not isinstance(player, Pilot):
                 try:
                     # the agent's queue holds what it decided DELAY frames

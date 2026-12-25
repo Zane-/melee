@@ -67,3 +67,138 @@ class Pilot:
 
     def close(self):
         self.bot.close()
+
+
+NONE = (0,) * 7
+AHEAD = 18                    # pads it has decided when a frame begins
+
+
+class ModelBody:
+    """The pilot as the body of a hybrid opponent (hybrid.py): it plays
+    towards `goal` until the engine takes the fighter, sees what the engine
+    pressed, and goes on from there.
+
+        body = ModelBody({"stance": "dash_dance", "gap": [40, 60]}, FILE)
+
+    On the frame n the game has just shown, before `pad`, the pads of
+    n + 1 .. n + 18 are decided: the one in hand and 17 more. `pad` gives the
+    first of them and has n + 19's worked out meanwhile, so an answer may be
+    17 frames late before anything is missed. `goal` may be changed at any
+    time (the attribute): it steers the pads of 19 frames on. While the
+    engine plays, the model is shown no goal, as in training outside
+    neutral. After `again` the goal is new and all pads are decided afresh.
+
+    `model`: a run's file, its process started here and ended by close(), or
+    a Pilot already running, which stays."""
+
+    def __init__(self, goal, model, port=1, target=0,
+                 stage="final-destination", strength=3.0, wait=1.0):
+        """wait: seconds `pad`, `plan` and `again` may wait for a pad that
+        is not there yet."""
+        self.mine = not isinstance(model, Pilot)
+        self.pilot = Pilot(model, port, target, stage, strength) \
+            if self.mine else model
+        self.bot, self.goal, self.wait = self.pilot.bot, goal, wait
+        self.missed = 0           # frames whose pad had not come
+        self.errors = []
+        self.reset(tell=not self.mine)
+
+    def reset(self, tell=True):
+        """A new match, or the fighters put somewhere else."""
+        if tell:
+            while self._waiting():
+                self._read(self.wait)
+            self.bot.answer(self.wait)
+            self.bot._send(dict(again=True))
+            self.bot._line(self.wait)
+        self.q = [NONE] * AHEAD   # the next frames' pads
+        self.owed = []            # answers to come: are they still wanted?
+        self.skip = 0             # pads whose frame has passed
+        self.last = NONE
+        self.away = self.back = False
+        self.first = self.then = None     # its first pad if handed back now
+
+    # -- the process ----------------------------------------------------------
+
+    def _waiting(self):
+        return bool(getattr(self, "owed", None)) and self.bot.loaded
+
+    def _read(self, wait):
+        """One answer, if there is one within `wait`."""
+        line = self.bot._line(wait)
+        if line is None:
+            return False
+        if "pads" in line:
+            wanted = self.owed[0] if line.get("more") else self.owed.pop(0)
+            if line.get("first") and self.away:
+                self.first = tuple(line["first"])
+            wrong = line.get("error") or line.get("goal_error")
+            if wrong:
+                self.errors = self.errors[-9:] + [wrong]
+            pads = [tuple(p) for p in line["pads"]] if wanted else []
+            late = min(self.skip, len(pads))
+            self.skip -= late
+            self.q += pads[late:]
+        return True
+
+    def _until(self, n):
+        """Wait for `n` pads; those that have come are always taken."""
+        import time
+        end = time.time() + self.wait
+        while self._waiting():
+            left = max(0.0, end - time.time()) if len(self.q) < n else 0.0
+            if not self._read(left):
+                break
+
+    def _ask(self, st, **more):
+        self.bot._send(dict(frame=dict(p=st["p"][:2]), **more))
+        self.owed.append(True)
+
+    # -- a body ---------------------------------------------------------------
+
+    def pad(self, st, their=None):
+        if self.back and self.first and self.then == self.goal:
+            # (the frames are few that a handback has: its first pad was
+            # worked out while the engine played; it comes again, too late)
+            self.last, self.first = self.first, None
+            self.skip += 1
+            self.back = False
+            return self.last
+        self._until(1)
+        if self.q:
+            self.last = self.q.pop(0)
+        else:                     # held; its pad, when it comes, is past
+            self.missed += 1
+            self.skip += 1
+        if self.back:             # (again() showed it this frame)
+            self.back = False
+        else:
+            self._ask(st, goal=self.goal, fixed=True)
+        return self.last
+
+    def plan(self, st, k):
+        k = min(k, AHEAD)
+        self._until(k)
+        return self.q[:k] + [NONE] * (k - len(self.q))
+
+    def played(self, raw, st, their=None):
+        if not self.away:
+            self.away, self.q, self.skip = True, [], 0
+            self.owed = [False] * len(self.owed)
+        self.first, self.then = None, self.goal
+        self._ask(st, played=[int(v) for v in raw], then=self.goal)
+        self.last = tuple(raw)
+
+    def again(self, st):
+        if not self.away:
+            return
+        self._until(0)            # is the first pad here?
+        if self.owed:
+            self.first = None     # (no: that is an earlier frame's)
+        self.away, self.back = False, True
+        self.owed = [False] * len(self.owed)
+        self._ask(st, handback=True, goal=self.goal)
+
+    def close(self):
+        if self.mine:
+            self.pilot.close()

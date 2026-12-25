@@ -55,6 +55,29 @@ A script tells it (`tools/melee_engine/pilot.py`, the script step
 a `"goal"` beside each frame). A script with a pilot adds no reaction time of
 its own. No drill of the client starts one yet.
 
+## Another plays its fighter for a while
+
+For the hybrid opponent (`tools/melee_engine/hybrid.py`: a body for the
+shape of the drill, the search for the interactions) the pilot is a body:
+`melee_engine.pilot.ModelBody(goal, FILE)`, over `policy_server.py`, over
+`tools/melee_pilot/live.py`.
+
+- The step on frame t reads the game after t and the pad of t + 18, and
+  decides the pad of t + 19. Before frame n + 1 is played, 18 pads are fixed:
+  one in hand and 17 behind it. A changed goal does not touch them.
+- While another plays, its memory follows 19 frames behind, each step fed the
+  pad really pressed, read as a replay would hold it (`live.encode`: the
+  clamp, the dead zones, L and Z), and shown no goal, as in training outside
+  neutral.
+- Handed back on frame n, it runs the steps of n - 18 .. n: 19 pads, n + 1 to
+  n + 19, decided afresh, the first from the pad really pressed on n. The
+  first is worked out ahead; the others come in parts, each before its frame.
+- `tests/pilot/live.py` (without a game: the same as the plain agent if never
+  taken; the memory against a run fed that history, and against training's
+  own on a replay), `tests/pilot/body.py` (in the game at 60 fps),
+  `tests/pilot/server.py` (peek). Whether it plays *well* after a handback is
+  not measured.
+
 ## Check 1: the labels
 
 - `audit.py --n 100 --seed 1` on all the data: 100 labels judged against the
