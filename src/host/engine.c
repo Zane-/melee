@@ -121,6 +121,9 @@
  * target's best mix) and for each line in the game
  * "@ answer SHARE OUTCOME,... NAMES PADS".
  *
+ * game=1: the general tree, both sides choosing from any position, more
+ * than one exchange ahead: engine_game.h.
+ *
  * A forked game ("engine fork IN OUT"): the process forks at the frame
  * boundary, and the copy reads its commands from the pipe IN and replies on
  * OUT, the game standing at that frame for as long as it is asked: searches,
@@ -462,10 +465,31 @@ static struct {
     int done_at[HORIZON_MAX + 1];
     unsigned char me_air[HORIZON_MAX + 1];
     int crossed;
-    ucontext_t game, co;
+    /* game=1: the general tree (engine_game.h): both sides choose; an
+       exchange no shorter than `game_react` frames, `game_width` of a
+       side's moves at first, all but the look-alikes (no moves= given) */
+    int game, game_react, game_width, game_core;
+    ucontext_t game_co, co;
     char* stack;
     struct timespec t0;
 } eng;
+
+/* game=1: what each side (0 PORT, 1 TARGET) does from the root: the pads it
+   has played, whether its allow_interrupt is its state's own
+   (follow_fighter), and what is decided next: `plan` until frame `end`,
+   then `idle`. For the side being played (`game_cur`) eng.path, ia_state
+   and ia_own are the ones that count (take_side). */
+typedef struct GameSide {
+    HostPad path[HORIZON_MAX];
+    int ia_state[HORIZON_MAX + 1];
+    unsigned char ia_own[HORIZON_MAX + 1];
+    HostPad root;
+    HostPad plan[HORIZON_MAX + 1];
+    int end;
+    HostPad idle;
+} GameSide;
+static GameSide game_side[2];
+static int game_cur;
 
 /* tree=: at most this many lines against the replies, each followed this
    many frames past the target's first free one (a spot dodge is 22), and
@@ -989,28 +1013,33 @@ static int reads_interrupt(int m)
 /// state that reads it, and in any other once it has been seen at 0 since
 /// that state began (a character's own attack: Mr. Game & Watch's jab,
 /// Ness's smashes, which clear it too).
-static void follow_interrupt(Fighter* a)
+static void follow_fighter(Fighter* a, int* state, unsigned char* own)
 {
     int k = eng.t, m = (int) a->motion_id;
     if (!a->allow_interrupt) {
-        eng.ia_own[k] = 1; /* from here a 1 is this state's */
-    } else if (k == 0 || m != eng.ia_state[k - 1]) {
-        eng.ia_own[k] = (unsigned char) reads_interrupt(m);
+        own[k] = 1; /* from here a 1 is this state's */
+    } else if (k == 0 || m != state[k - 1]) {
+        own[k] = (unsigned char) reads_interrupt(m);
     } else {
-        eng.ia_own[k] = eng.ia_own[k - 1];
+        own[k] = own[k - 1];
     }
-    eng.ia_state[k] = m;
+    state[k] = m;
 }
 
-/// Can PORT's fighter take a new action now (not in hitlag, idle, or its
-/// move interruptible)?
-static int can_act(Fighter* fp)
+static void follow_interrupt(Fighter* a)
+{
+    follow_fighter(a, eng.ia_state, eng.ia_own);
+}
+
+/// Can the fighter take a new action now (not in hitlag, idle, or its move
+/// interruptible: `own`, its allow_interrupt is its state's)?
+static int can_act_own(Fighter* fp, int own)
 {
     int m = (int) fp->motion_id;
     if (fp->dmg.x195c_hitlag_frames > 0) {
         return 0;
     }
-    if (fp->allow_interrupt && eng.ia_own[eng.t]) {
+    if (fp->allow_interrupt && own) {
         return 1;
     }
     if ((m == MS_LANDING || m == MS_LANDING_FALL_SPECIAL) &&
@@ -1029,6 +1058,12 @@ static int can_act(Fighter* fp)
            (m >= MS_JUMP_FIRST && m <= MS_FALL_LAST) ||
            (m >= MS_SQUAT_FIRST && m <= MS_SQUAT_LAST) || m == MS_GUARD ||
            m == MS_CATCH_WAIT || m == MS_PASS;
+}
+
+/// Can PORT's?
+static int can_act(Fighter* fp)
+{
+    return can_act_own(fp, eng.ia_own[eng.t]);
 }
 
 /// Does PORT's jump squat end on the coming frame? Fighter_procAnim runs
@@ -1239,7 +1274,7 @@ static int play(HostPad pad)
        drew random numbers differently, and fell out of step) */
     host.draw = 0;
     host.pads[eng.port] = pad;
-    if (eng.nplayer > 0) {
+    if (eng.nplayer > 0 && !eng.game) {
         host.pads[eng.target] =
             eng.player[eng.t < eng.nplayer ? eng.t : eng.nplayer - 1];
     }
@@ -1250,9 +1285,16 @@ static int play(HostPad pad)
         host.pads[eng.target] =
             reply_pad(eng.reply, eng.t - eng.reply_at, eng.reply_in);
     }
+    if (eng.game) {
+        GameSide* o = &game_side[!game_cur];
+        HostPad p = eng.t < o->end ? o->plan[eng.t] : o->idle;
+        p.connected = 1;
+        o->path[eng.t] = p;
+        host.pads[eng.target] = p;
+    }
     eng.path[eng.t] = pad;
     eng.last = pad;
-    swapcontext(&eng.co, &eng.game);
+    swapcontext(&eng.co, &eng.game_co);
     /* the frame has been played */
     eng.t++;
     eng.spent++;
@@ -1272,6 +1314,10 @@ static int play(HostPad pad)
         return 0;
     }
     follow_interrupt(a);
+    if (eng.game) {
+        follow_fighter(t, game_side[!game_cur].ia_state,
+                       game_side[!game_cur].ia_own);
+    }
     if (eng.cross_at[eng.t] == 0 && eng.front_side != 0.0F &&
         (t->cur_pos.x - a->cur_pos.x) * eng.front_side < 0.0F)
     {
@@ -2062,13 +2108,18 @@ static int moves_here(int* out)
 /// Would moves_here offer only waiting (and techs): the fighter cannot
 /// act, and is not in a state with moves of its own (holding a grab, the
 /// shield, the ledge, lying down)?
-static int stuck(Fighter* a)
+static int stuck_own(Fighter* a, int own)
 {
     int m = (int) a->motion_id;
     return !(m == MS_CATCH_WAIT || m == MS_GUARD || m == MS_GUARD_ON ||
              m == MS_GUARD_REFLECT || m == MS_CLIFF_WAIT ||
              (m >= MS_DOWN_FIRST && m <= MS_DOWN_LAST)) &&
-           !can_act(a);
+           !can_act_own(a, own);
+}
+
+static int stuck(Fighter* a)
+{
+    return stuck_own(a, eng.ia_own[eng.t]);
 }
 
 /// The macros PORT may begin at this branch point, the game exactly as it
@@ -2843,6 +2894,11 @@ static void tree(int at, int t0)
     tree_found.frames = eng.spent - spent;
 }
 
+/* ---- the general tree --------------------------------------------------- */
+
+static void print_pads(const Line* l);
+#include "engine_game.h"
+
 /// A line's pads: "N BUTTONS LX LY CX CY L R" segments joined by ",".
 static void print_pads(const Line* l)
 {
@@ -2912,6 +2968,9 @@ static void reply(void)
         print_pads(l);
     }
     print_tree();
+    if (eng.game) {
+        print_game();
+    }
     printf("@ end\n");
     fflush(stdout);
 }
@@ -2940,7 +2999,9 @@ static void search_main(void)
     eng.front_side = toward(); /* a plan's (eval=1) side: from the root */
     mark(); /* the root: 1 */
     eng.from_root = 1;
-    if (eng.npreroll > 0) {
+    if (eng.game) {
+        game_main();
+    } else if (eng.npreroll > 0) {
         /* PORT's move still playing out first; the branching starts where
            it ends */
         int ok = 1, i, np = eng.npreroll;
@@ -3012,7 +3073,7 @@ static void search_main(void)
     back_to(1, 0);
     reply();
     eng.finished = 1;
-    /* returns to eng.game (uc_link) */
+    /* returns to eng.game_co (uc_link) */
 }
 
 /// "KEY=VALUE" in `line`, KEY a word of its own: "shield" is not found in
@@ -3201,6 +3262,29 @@ const char* host_engine_begin(const char* line)
                "free=, the frame it can act on";
     }
     tree_found.n = 0;
+    eng.game = (int) parse_weight(line, "game", 0.0F);
+    if (eng.game) {
+        if (eng.npreroll > 0 || eng.scan_step > 0 || eng.eval) {
+            return "game=1: no preroll, scan= or eval=";
+        }
+        eng.stop_contact = 0;
+        if (eng.horizon > HORIZON_MAX - GAME_SPAN - 1) {
+            eng.horizon = HORIZON_MAX - GAME_SPAN - 1;
+        }
+        eng.game_react = (int) parse_weight(line, "react", 18.0F);
+        eng.game_width = (int) parse_weight(line, "width", 6.0F);
+        eng.game_core = strstr(line, " moves=") == NULL;
+        if (eng.game_react < 1) {
+            eng.game_react = 1;
+        }
+        if (eng.game_width < 2 || eng.game_width > GAME_MAX - 2) {
+            eng.game_width = eng.game_width < 2 ? 2 : GAME_MAX - 2;
+        }
+        /* (stocks beside damage, the two sides alike) */
+        eng.w.ko = parse_weight(line, "ko", 100.0F);
+        eng.w.taken = parse_weight(line, "taken", 1.0F);
+        eng.w.held = parse_weight(line, "held", 8.0F);
+    }
     eng.trial_end = 0;
     eng.hold_allowed = (1u << H_IN) | (1u << H_NONE);
     {
@@ -3244,10 +3328,10 @@ const char* host_engine_begin(const char* line)
     getcontext(&eng.co);
     eng.co.uc_stack.ss_sp = eng.stack;
     eng.co.uc_stack.ss_size = STACK_SIZE;
-    eng.co.uc_link = &eng.game;
+    eng.co.uc_link = &eng.game_co;
     makecontext(&eng.co, search_main, 0);
     eng.active = 1;
-    swapcontext(&eng.game, &eng.co);
+    swapcontext(&eng.game_co, &eng.co);
     /* the first frame's rest of the boundary comes as usual
        (host_frame_tick_rest) */
     eng.from_root = 0;
@@ -3277,7 +3361,7 @@ int host_engine_boundary(void)
     host_match_install();
     host_anchor_frame();
     host_rng_frame();
-    swapcontext(&eng.game, &eng.co);
+    swapcontext(&eng.game_co, &eng.co);
     if (eng.finished) {
         eng.active = 0;
         return 0;

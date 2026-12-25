@@ -166,6 +166,71 @@ def search(n, port, target, horizon=60, budget=4000, depth=3, **weights):
     return out
 
 
+class Choice:
+    """One side's candidate in a `game`: how often it is played (`share`),
+    the macro's `name` ("goes_on": it is still busy), its `frames` and raw
+    pads."""
+
+    __slots__ = ("share", "name", "frames", "segments")
+
+    def __init__(self, text):
+        share, self.name, frames, pads = (text.split(" ", 3) + [""])[:4]
+        self.share, self.frames = float(share), int(frames)
+        self.segments = _segments(pads)
+
+    raw = Line.raw
+
+    def __repr__(self):
+        return "%s %.2f" % (self.name, self.share)
+
+
+class Game:
+    """The general tree's answer (src/host/engine_game.h): `value` to PORT
+    with both playing their best, `gap` how far from that the mixes are,
+    `sides` ([PORT's Choices, TARGET's]), `table` (rows PORT's),
+    `cells` ((frames, damage to PORT, to TARGET) of each exchange), the
+    `nodes` searched, the `deepest` exchange reached, `ms`, `frames`."""
+
+    def __init__(self, text, frames):
+        value, gap, nodes, deepest, ms = text.split()
+        self.value, self.gap, self.ms = float(value), float(gap), float(ms)
+        self.nodes, self.deepest = int(nodes), int(deepest)
+        self.frames = frames
+        self.sides, self.table, self.cells = ([], []), [], []
+
+
+def game(n, port, target, react=18, width=6, depth=3, budget=20000, ms=None,
+         horizon=240, **weights):
+    """What both fighters should do from here, whatever the position: each
+    one's moves by its state, neither seeing the other's choice before
+    `react` frames, `depth` exchanges ahead at most. Stops after `budget`
+    frames or `ms` milliseconds with the best so far."""
+    state = n.state()
+    if ms is not None:
+        weights["ms"] = ms
+    extra = " ".join(("%s=%s" if isinstance(v, str) else "%s=%g") % (k, v)
+                     for k, v in weights.items())
+    head = n._cmd("search %d %d %d %d %d game=1 react=%d width=%d %s" % (
+        port, target, horizon, budget, depth, react, width, extra))
+    out = None
+    while True:
+        reply = n._reply()
+        if reply == "end":
+            break
+        if reply.startswith("game "):
+            out = Game(reply[5:], int(head.split()[3]))
+        elif reply.startswith("choice "):
+            _, side, text = reply.split(" ", 2)
+            out.sides[int(side)].append(Choice(text))
+        elif reply.startswith("row "):
+            out.table.append([float(x) for x in reply[4:].split(",")])
+        elif reply.startswith("cells "):
+            out.cells.append([(int(f), float(a), float(b)) for f, a, b in (
+                c.split(":") for c in reply[6:].split(","))])
+    n._state = state                       # nothing changed
+    return out
+
+
 def solve(n, u):
     """A matrix game (nash.c): `u[row][column]` what the rows' side gets,
     neither seeing the other's choice. (value, the rows' mix, the

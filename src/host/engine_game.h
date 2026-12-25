@@ -1,0 +1,673 @@
+/** @file
+ * The general search tree: both fighters choose, from any position, more
+ * than one exchange ahead. Part of engine.c (included there: it works on
+ * the search's own state).
+ *
+ * "search PORT TARGET HORIZON BUDGET DEPTH game=1 [react=N width=N ...]".
+ * At a node each side that can act within `react` frames has the macros its
+ * fighter's state allows (moves_for: on the ground, in the air, in shield,
+ * holding a grab, on the ledge, lying down...), each begun on its own first
+ * free frame; a side that cannot goes on with what it does. Neither sees
+ * the other's choice, so the outcomes are a matrix game (nash.c).
+ *
+ * - A candidate is a macro played once, the other side finishing what it is
+ *   doing: its pads are kept, and played as they are against the other's.
+ *   `width` of a side's candidates are in the game at first, the best of
+ *   each kind (KIND_*: to defend, to retreat, to strike...), since what a
+ *   move does against a fighter that does nothing says little of a shield;
+ *   those left out come in where they beat the other side's mix.
+ * - An exchange ends when a side can act again, but not before `react`
+ *   frames unless something has connected: until then neither could have
+ *   seen what the other chose, so neither may answer it. A fighter that has
+ *   been hit, or hit something, drops the rest of its pads.
+ * - The cells the two mixes meet in most are then searched deeper, one at a
+ *   time, the game solved again after each: so there is always an answer,
+ *   and time and budget go where both would play.
+ *
+ * Values are PORT's side's; TARGET wants them small. A leaf is scored by
+ * damage, stocks, place, hitstun and the lag each has left.
+ *
+ * The reply, after "@ ok" (its lines none): "@ game VALUE GAP NODES DEEPEST
+ * MS", for each side's candidates in the game "@ choice SIDE SHARE NAME
+ * FRAMES PADS" (SIDE 0 PORT, 1 TARGET), the matrix row by row "@ row
+ * VALUE,...", each followed by "@ cells FRAMES:HURT0:HURT1,..." (that row's
+ * exchanges: how long, the damage each side has taken by its end), and
+ * "@ end".
+ */
+
+#define GAME_DEPTH 4  /* exchanges at most */
+#define GAME_POOL 40  /* candidates of a side at a node */
+#define GAME_MAX 12   /* of them in the matrix */
+#define GAME_SPAN 120 /* frames of an exchange at most */
+#define GAME_LEFT 500 /* a node deeper needs this many frames of budget */
+#define GAME_SEEN 0.02F /* a cell played less often is not searched deeper */
+
+enum { KIND_DEFEND, KIND_STRIKE, KIND_GRAB, KIND_RETREAT, KIND_APPROACH,
+       KIND_WAIT, KIND_COUNT };
+
+typedef struct Candidate {
+    int move; /* a macro, or -1: goes on with what it does */
+    int len;  /* frames from the node to where it can act again */
+    float solo;
+    HostPad pads[GAME_SPAN];
+} Candidate;
+
+typedef struct GameNode {
+    int at, t0;
+    /* as it was entered: what each side is still doing */
+    HostPad plan[2][GAME_SPAN];
+    int left[2];
+    HostPad idle[2];
+    Candidate c[2][GAME_POOL];
+    int n[2];
+    int in[2][GAME_MAX], ni[2]; /* the candidates in the matrix */
+    float u[GAME_MAX][GAME_MAX];
+    unsigned char settled[GAME_MAX][GAME_MAX]; /* over, or searched deeper */
+    /* each cell's exchange: its frames (0: not played), damage since the
+       root to each side */
+    int ends[GAME_MAX][GAME_MAX];
+    float hurt[2][GAME_MAX][GAME_MAX];
+    float p[HOST_NASH_MAX], q[HOST_NASH_MAX];
+    float value, gap, still;
+} GameNode;
+
+static GameNode game_nodes[GAME_DEPTH];
+static int game_count, game_deepest;
+static float game_pct[2];
+static int game_stocks[2];
+
+/// Side `s` is the one the search's own functions play (PORT) from here.
+static void take_side(int s)
+{
+    GameSide *was = &game_side[game_cur], *now = &game_side[s];
+    size_t n = (size_t) eng.t;
+    int port = eng.port;
+    if (s == game_cur) {
+        return;
+    }
+    memcpy(was->path, eng.path, n * sizeof *was->path);
+    memcpy(was->ia_state, eng.ia_state, (n + 1) * sizeof *was->ia_state);
+    memcpy(was->ia_own, eng.ia_own, (n + 1) * sizeof *was->ia_own);
+    memcpy(eng.path, now->path, n * sizeof *was->path);
+    memcpy(eng.ia_state, now->ia_state, (n + 1) * sizeof *was->ia_state);
+    memcpy(eng.ia_own, now->ia_own, (n + 1) * sizeof *was->ia_own);
+    eng.port = eng.target;
+    eng.target = port;
+    game_cur = s;
+    eng.last = eng.t > 0 ? eng.path[eng.t - 1] : now->root;
+}
+
+static void game_back(int at, int t)
+{
+    back_to(at, t);
+    if (t == 0) {
+        eng.last = game_side[game_cur].root;
+    }
+}
+
+static Fighter* side_fighter(int s)
+{
+    return fighter_of(s == game_cur ? eng.port : eng.target);
+}
+
+static int side_stuck(int s)
+{
+    Fighter* fp = side_fighter(s);
+    return fp == NULL ||
+           stuck_own(fp, s == game_cur ? eng.ia_own[eng.t]
+                                       : game_side[s].ia_own[eng.t]);
+}
+
+/// The position now, from side 0's view.
+static float game_value(void)
+{
+    float v[2], half = stage_half(), dist = 0.0F, lag[2], reach;
+    Fighter* f[2];
+    for (int s = 0; s < 2; s++) {
+        int port = s == game_cur ? eng.port : eng.target;
+        int lost = game_stocks[s] - Player_GetStocks(port);
+        f[s] = fighter_of(port);
+        v[s] = 0.0F;
+        lag[s] = 0.0F;
+        if (f[s] == NULL || (int) f[s]->motion_id <= MS_DEAD_LAST) {
+            lost = lost > 0 ? lost : 1;
+        }
+        if (lost > 0) {
+            v[s] = -eng.w.ko;
+            continue;
+        }
+        v[s] = -(s == 0 ? eng.w.taken : eng.w.dmg) *
+                   (f[s]->dmg.x1830_percent - game_pct[s]) +
+               eng.w.pos * place_of(f[s], half);
+        if ((int) f[s]->motion_id >= MS_CAPTURE_FIRST &&
+            (int) f[s]->motion_id <= MS_CAPTURE_LAST)
+        {
+            v[s] -= eng.w.held;
+        }
+        lag[s] = hitstun_of(f[s]);
+        if ((float) (game_side[s].end - eng.t) > lag[s]) {
+            lag[s] = (float) (game_side[s].end - eng.t);
+        }
+    }
+    if (f[0] != NULL && f[1] != NULL) {
+        dist = fabsf(f[0]->cur_pos.x - f[1]->cur_pos.x) +
+               fabsf(f[0]->cur_pos.y - f[1]->cur_pos.y);
+    }
+    /* (lag costs what the other is near enough to do about it) */
+    reach = 1.0F - dist / 100.0F;
+    reach = reach > 0.0F ? reach : 0.0F;
+    return v[0] - v[1] + eng.w.adv * reach * (lag[1] - lag[0]);
+}
+
+static int game_over_here(void)
+{
+    for (int s = 0; s < 2; s++) {
+        Fighter* fp = side_fighter(s);
+        if (fp == NULL || (int) fp->motion_id <= MS_DEAD_LAST) {
+            return 1;
+        }
+    }
+    return eng.scene_end || eng.t >= eng.horizon;
+}
+
+static int kind_of_move(int m)
+{
+    if ((m >= M_JAB && m <= M_DSMASH) || m == M_DASH_ATTACK ||
+        (m >= M_DOWN_B && m <= M_UP_B) ||
+        (m >= M_SH_FIRST && m <= M_AIR_LAST) ||
+        m == M_OOS_USMASH || m == M_OOS_DOWN_B || m == M_OOS_UP_B ||
+        m == M_GETUP_ATTACK || m == M_LEDGE_ATTACK || m == M_JC_USMASH ||
+        (m >= M_SH_OUT_FIRST && m <= M_SH_OUT_LAST) || m == M_RUN_ATTACK ||
+        (m >= M_PIVOT_FIRST && m <= M_PIVOT_LAST) ||
+        (m >= M_THROW_F && m <= M_THROW_D))
+    {
+        return KIND_STRIKE;
+    }
+    switch (m) {
+    case M_GRAB:
+    case M_OOS_GRAB:
+    case M_DASH_GRAB:
+    case M_JC_GRAB:
+    case M_BOOST_GRAB:
+        return KIND_GRAB;
+    case M_SHIELD:
+    case M_SHIELD_HOLD:
+    case M_SPOTDODGE:
+    case M_CROUCH:
+    case M_TECH:
+    case M_GETUP:
+    case M_LEDGE_GETUP:
+        return KIND_DEFEND;
+    case M_WALK_OUT:
+    case M_DASH_OUT:
+    case M_WD_OUT:
+    case M_HOP_OUT:
+    case M_HOP:
+    case M_JUMP:
+    case M_JUMP_OUT:
+    case M_DRIFT_OUT:
+    case M_DJ_OUT:
+    case M_OOS_JUMP:
+    case M_ROLL_OUT:
+    case M_TECH_OUT:
+    case M_GETUP_OUT:
+    case M_LEDGE_JUMP:
+    case M_LEDGE_DROP:
+    case M_UP_B_OUT:
+    case M_AIRDODGE_OUT:
+    case M_AIRDODGE_UP:
+    case M_WAVELAND_OUT:
+        return KIND_RETREAT;
+    case M_WAIT:
+    case -1:
+        return KIND_WAIT;
+    default:
+        return KIND_APPROACH;
+    }
+}
+
+/// With no moves= given, not every macro of the ground is a candidate: the
+/// ones much like another are left out (a trial of each is most of a
+/// node's cost).
+static int game_allows(int m)
+{
+    if (!eng.game_core) {
+        return eng.root_allowed[m];
+    }
+    return !((m >= M_FH_FIRST && m <= M_FH_LAST) || m == M_HOP_IN ||
+             m == M_WALK_OUT || m == M_HOP ||
+             (m >= M_PIVOT_FIRST && m <= M_PIVOT_LAST) || m == M_JUMP ||
+             m == M_DASH_GRAB || m == M_BOOST_GRAB || m == M_DASH_DANCE);
+}
+
+/// What side `s` may do at node `nd`: its macros, or the one candidate of
+/// going on as it was.
+static void game_gather(GameNode* nd, int s, int limit)
+{
+    int moves[M_COUNT], n = 0, ready = 0, at, t, base;
+    long spent = eng.spent;
+    GameSide* me = &game_side[s];
+    game_back(nd->at, nd->t0);
+    take_side(s);
+    for (int k = 0; k < 2; k++) {
+        memcpy(game_side[k].plan + nd->t0, nd->plan[k],
+               sizeof(HostPad) * (size_t) nd->left[k]);
+        game_side[k].end = nd->t0 + nd->left[k];
+        game_side[k].idle = nd->idle[k];
+    }
+    nd->n[s] = 0;
+    while (eng.t < me->end && eng.t < limit) {
+        if (!play(me->plan[eng.t])) {
+            break;
+        }
+    }
+    base = eng.t;
+    while (base >= me->end && !eng.scene_end) {
+        mark();
+        n = moves_for(moves, eng.marks, eng.t);
+        if (n > 1) {
+            ready = 1;
+            break;
+        }
+        if (eng.t >= limit || !play(me->idle)) {
+            break;
+        }
+    }
+    at = eng.marks;
+    t = eng.t;
+    for (int i = 0; ready && i < n; i++) {
+        Candidate* c;
+        int slot = nd->n[s];
+        if (!game_allows(moves[i])) {
+            continue;
+        }
+        if (slot >= GAME_POOL ||
+            (slot > 0 &&
+             (out_of_time() || eng.spent - spent > eng.budget / 4)))
+        {
+            break;
+        }
+        game_back(at, t);
+        eng.exact = 1;
+        run_macro(moves[i]);
+        eng.exact = 0;
+        eng.trials++;
+        c = &nd->c[s][slot];
+        c->move = moves[i];
+        c->len = eng.t - nd->t0;
+        if (c->len > GAME_SPAN) {
+            c->len = GAME_SPAN;
+        }
+        memcpy(c->pads, eng.path + nd->t0,
+               sizeof(HostPad) * (size_t) c->len);
+        me->end = eng.t;
+        c->solo = s == 0 ? game_value() : -game_value();
+        nd->n[s]++;
+    }
+    if (nd->n[s] == 0) {
+        Candidate* c = &nd->c[s][0];
+        c->move = -1;
+        c->len = nd->left[s];
+        c->solo = 0.0F;
+        memcpy(c->pads, nd->plan[s], sizeof(HostPad) * (size_t) c->len);
+        nd->n[s] = 1;
+    }
+}
+
+/// The first candidates of side `s` in the game: the best of each kind,
+/// then the best of the rest, `width` at most.
+static void game_pick(GameNode* nd, int s, int width)
+{
+    int had[GAME_POOL] = { 0 };
+    nd->ni[s] = 0;
+    for (int k = 0; k <= KIND_COUNT && nd->ni[s] < width; k++) {
+        for (;;) {
+            int best = -1;
+            for (int i = 0; i < nd->n[s]; i++) {
+                if (!had[i] &&
+                    (k == KIND_COUNT ||
+                     kind_of_move(nd->c[s][i].move) == k) &&
+                    (best < 0 || nd->c[s][i].solo > nd->c[s][best].solo))
+                {
+                    best = i;
+                }
+            }
+            if (best < 0 || nd->ni[s] >= width) {
+                break;
+            }
+            had[best] = 1;
+            nd->in[s][nd->ni[s]++] = best;
+            if (k < KIND_COUNT) {
+                break; /* one of a kind first */
+            }
+        }
+    }
+}
+
+/// Candidates `i` and `j` against each other from node `nd`, to where a
+/// side may choose again: the position's value there; `*over`: nothing
+/// comes after it. The game stands there, and `game_side` says what each
+/// is still doing.
+static float game_cell(GameNode* nd, int i, int j, int* over)
+{
+    const Candidate* c[2] = { &nd->c[0][i], &nd->c[1][j] };
+    int dropped[2] = { 0, 0 }, met = 0, held[2];
+    float pct[2];
+    game_back(nd->at, nd->t0);
+    take_side(0);
+    for (int s = 0; s < 2; s++) {
+        Fighter* fp = side_fighter(s);
+        int m = fp != NULL ? (int) fp->motion_id : 0;
+        memcpy(game_side[s].plan + nd->t0, c[s]->pads,
+               sizeof(HostPad) * (size_t) c[s]->len);
+        game_side[s].end = nd->t0 + c[s]->len;
+        game_side[s].idle = c[s]->move < 0 ? nd->idle[s] : neutral();
+        pct[s] = fp != NULL ? fp->dmg.x1830_percent : 0.0F;
+        held[s] = m >= MS_CAPTURE_FIRST && m <= MS_CAPTURE_LAST;
+    }
+    while (eng.t - nd->t0 < GAME_SPAN) {
+        int k = eng.t - nd->t0, ok;
+        for (int s = 0; s < 2 && met; s++) {
+            /* what it goes on with: nothing (a shield held on), an
+               aerial's landing cancelled */
+            Fighter* fp = side_fighter(s);
+            int m = fp != NULL ? (int) fp->motion_id : 0;
+            HostPad p = neutral();
+            if (fp != NULL && in_shield(fp)) {
+                p = pad_of(B_R, 0, 0, 0, 0, 255);
+            } else if (fp != NULL && airborne(fp) && eng.lcancel &&
+                       m >= MS_AIR_ATTACK_FIRST && m <= MS_AIR_ATTACK_LAST &&
+                       k % 6 == 3)
+            {
+                p = pad_of(B_R, 0, 0, 0, 0, 255);
+            }
+            game_side[s].idle = p;
+        }
+        ok = play(eng.t < game_side[0].end ? game_side[0].plan[eng.t]
+                                           : game_side[0].idle);
+        k = eng.t - nd->t0;
+        if (!ok || game_over_here()) {
+            break;
+        }
+        for (int s = 0; s < 2 && !met; s++) {
+            Fighter* fp = side_fighter(s);
+            int m = (int) fp->motion_id;
+            if (fp->dmg.x1830_percent > pct[s] ||
+                (!held[s] && m >= MS_CAPTURE_FIRST && m <= MS_CAPTURE_LAST) ||
+                (fp->dmg.x195c_hitlag_frames > 0 && in_shield(fp)))
+            {
+                met = 1;
+            }
+        }
+        if (met && !dropped[0]) {
+            /* (both stop: the one that hit is in hitlag its pads were not
+               made for) */
+            for (int s = 0; s < 2; s++) {
+                dropped[s] = 1;
+                game_side[s].end = eng.t;
+            }
+        }
+        if (met || k >= eng.game_react) {
+            int able = 0;
+            for (int s = 0; s < 2; s++) {
+                /* (a macro's pads end where the next may begin, a frame
+                   before its fighter is seen able to act) */
+                able |= (dropped[s] || eng.t >= game_side[s].end) &&
+                        ((!dropped[s] && c[s]->move >= 0) || !side_stuck(s));
+            }
+            if (able) {
+                break;
+            }
+        }
+    }
+    *over = game_over_here();
+    for (int s = 0; s < 2; s++) {
+        Fighter* fp = side_fighter(s);
+        if (dropped[s]) {
+            game_side[s].idle = fp != NULL && in_shield(fp)
+                                    ? pad_of(B_R, 0, 0, 0, 0, 255)
+                                    : neutral();
+        }
+    }
+    return game_value();
+}
+
+static void game_solve(GameNode* nd)
+{
+    static float u[HOST_NASH_MAX * HOST_NASH_MAX];
+    int rows = nd->ni[0], cols = nd->ni[1];
+    float low = 1e9F, high = -1e9F;
+    for (int i = 0; i < rows; i++) {
+        for (int j = 0; j < cols; j++) {
+            u[i * cols + j] = nd->u[i][j];
+            low = nd->u[i][j] < low ? nd->u[i][j] : low;
+            high = nd->u[i][j] > high ? nd->u[i][j] : high;
+        }
+    }
+    nd->value = host_nash(u, rows, cols, 2000, 0.005F * (high - low) + 1e-4F,
+                          nd->p, nd->q, &nd->gap);
+}
+
+/// Out of what a node may spend?
+static int game_spent(long start, long budget)
+{
+    return out_of_time() || eng.spent - start > budget;
+}
+
+/// The candidate `x` of side `s` into the matrix, its cells played (those
+/// there is no time for: as the node stands).
+static void game_enter(GameNode* nd, int s, int x, long start, long budget)
+{
+    int at = nd->ni[s];
+    nd->in[s][at] = x;
+    for (int o = 0; o < nd->ni[!s]; o++) {
+        int i = s == 0 ? at : o, j = s == 0 ? o : at, over = 1;
+        float v = nd->still;
+        if (!game_spent(start, budget)) {
+            v = game_cell(nd, nd->in[0][i], nd->in[1][j], &over);
+            nd->ends[i][j] = eng.t - nd->t0;
+        } else {
+            nd->ends[i][j] = 0;
+        }
+        for (int k = 0; k < 2; k++) {
+            Fighter* fp = side_fighter(k);
+            nd->hurt[k][i][j] = nd->ends[i][j] > 0 && fp != NULL
+                                    ? fp->dmg.x1830_percent - game_pct[k]
+                                    : 0.0F;
+        }
+        nd->u[i][j] = v;
+        nd->settled[i][j] = (unsigned char) over;
+    }
+    nd->ni[s]++;
+}
+
+/// Is there a candidate of side `s` outside the matrix that does better
+/// against the other's mix than the game's value? The best of them, or -1.
+static int game_better(GameNode* nd, int s, long start, long budget)
+{
+    const float* mix = s == 0 ? nd->q : nd->p;
+    float most = 0.05F * (fabsf(nd->value) + 1.0F);
+    int best = -1;
+    for (int x = 0; x < nd->n[s]; x++) {
+        float gain = 0.0F, sum = 0.0F;
+        int there = 0;
+        for (int i = 0; i < nd->ni[s]; i++) {
+            there |= nd->in[s][i] == x;
+        }
+        if (there || game_spent(start, budget)) {
+            continue;
+        }
+        for (int o = 0; o < nd->ni[!s]; o++) {
+            int over, y = nd->in[!s][o];
+            float v;
+            if (mix[o] < 0.15F) {
+                continue;
+            }
+            v = s == 0 ? game_cell(nd, x, y, &over)
+                       : game_cell(nd, y, x, &over);
+            gain += mix[o] * (s == 0 ? v : -v);
+            sum += mix[o];
+        }
+        if (sum <= 0.0F) {
+            continue;
+        }
+        gain = gain / sum - (s == 0 ? nd->value : -nd->value);
+        if (gain > most) {
+            most = gain;
+            best = x;
+        }
+    }
+    return best;
+}
+
+/// The position here (marked `at`, `t0` frames from the root), `depth`
+/// exchanges from it: its value to side 0, both playing their best.
+static float game_node(int depth, int at, int t0, long budget)
+{
+    GameNode* nd = &game_nodes[depth];
+    long start = eng.spent;
+    int width = depth == 0 ? eng.game_width : (eng.game_width + 1) / 2;
+    int rows;
+    game_count++;
+    if (depth + 1 > game_deepest) {
+        game_deepest = depth + 1;
+    }
+    nd->at = at;
+    nd->t0 = t0;
+    nd->still = game_value();
+    for (int s = 0; s < 2; s++) {
+        int left = game_side[s].end - t0;
+        left = left < 0 ? 0 : left > GAME_SPAN ? GAME_SPAN : left;
+        nd->left[s] = left;
+        memcpy(nd->plan[s], game_side[s].plan + t0,
+               sizeof(HostPad) * (size_t) left);
+        nd->idle[s] = game_side[s].idle;
+    }
+    for (int s = 0; s < 2; s++) {
+        game_gather(nd, s, t0 + eng.game_react);
+    }
+    if (nd->n[0] == 1 && nd->n[1] == 1 && nd->c[0][0].move < 0 &&
+        nd->c[1][0].move < 0)
+    {
+        return nd->still; /* neither can do anything for now */
+    }
+    game_pick(nd, 1, width);
+    game_pick(nd, 0, width);
+    /* (the columns are there; the rows come in one by one) */
+    rows = nd->ni[0];
+    {
+        int first[GAME_MAX];
+        memcpy(first, nd->in[0], sizeof first);
+        nd->ni[0] = 0;
+        for (int i = 0; i < rows; i++) {
+            game_enter(nd, 0, first[i], start, budget);
+        }
+    }
+    game_solve(nd);
+    /* what was left out and beats the mixes (at the root: it costs a
+       playout for each candidate) */
+    for (int round = 0; depth == 0 && round < 2; round++) {
+        int came = 0;
+        for (int s = 0; s < 2; s++) {
+            int x;
+            if (nd->ni[s] >= GAME_MAX ||
+                game_spent(start, budget / 2))
+            {
+                continue;
+            }
+            x = game_better(nd, s, start, budget / 2);
+            if (x >= 0) {
+                game_enter(nd, s, x, start, budget);
+                game_solve(nd);
+                came = 1;
+            }
+        }
+        if (!came) {
+            break;
+        }
+    }
+    while (depth + 1 < eng.depth_max && depth + 1 < GAME_DEPTH) {
+        long left = budget - (eng.spent - start);
+        float most = GAME_SEEN;
+        int bi = -1, bj = -1, over;
+        for (int i = 0; i < nd->ni[0]; i++) {
+            for (int j = 0; j < nd->ni[1]; j++) {
+                if (!nd->settled[i][j] && nd->p[i] * nd->q[j] > most) {
+                    most = nd->p[i] * nd->q[j];
+                    bi = i;
+                    bj = j;
+                }
+            }
+        }
+        if (bi < 0 || left < GAME_LEFT || out_of_time()) {
+            break;
+        }
+        nd->settled[bi][bj] = 1;
+        game_cell(nd, nd->in[0][bi], nd->in[1][bj], &over);
+        if (!over) {
+            mark();
+            nd->u[bi][bj] =
+                game_node(depth + 1, eng.marks, eng.t,
+                          (long) ((float) left * (0.25F + 0.5F * most)));
+            game_solve(nd);
+        }
+    }
+    return nd->value;
+}
+
+/// The search from the root (search_main).
+static void game_main(void)
+{
+    int ports[2] = { eng.port, eng.target };
+    game_cur = 0;
+    game_count = 0;
+    game_deepest = 0;
+    for (int s = 0; s < 2; s++) {
+        Fighter* fp = fighter_of(ports[s]);
+        game_pct[s] = fp->dmg.x1830_percent;
+        game_stocks[s] = Player_GetStocks(ports[s]);
+        game_side[s].root = host.pads[ports[s]];
+        game_side[s].idle = in_shield(fp) ? host.pads[ports[s]] : neutral();
+        game_side[s].end = 0;
+    }
+    follow_fighter(fighter_of(eng.target), game_side[1].ia_state,
+                   game_side[1].ia_own);
+    eng.last = game_side[0].root;
+    game_node(0, 1, 0, eng.budget);
+    game_back(1, 0);
+    take_side(0);
+}
+
+static void print_game(void)
+{
+    static Line l;
+    struct timespec now;
+    GameNode* nd = &game_nodes[0];
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    printf("@ game %.4f %.4f %d %d %.3f\n", nd->value, nd->gap, game_count,
+           game_deepest,
+           (now.tv_sec - eng.t0.tv_sec) * 1000.0 +
+               (now.tv_nsec - eng.t0.tv_nsec) / 1e6);
+    for (int s = 0; s < 2; s++) {
+        for (int i = 0; i < nd->ni[s]; i++) {
+            const Candidate* c = &nd->c[s][nd->in[s][i]];
+            printf("@ choice %d %.4f %s %d ", s, s == 0 ? nd->p[i] : nd->q[i],
+                   c->move < 0 ? "goes_on" : macro_names[c->move], c->len);
+            l.len = c->len;
+            memcpy(l.pads, c->pads, sizeof(HostPad) * (size_t) c->len);
+            print_pads(&l);
+        }
+    }
+    for (int i = 0; i < nd->ni[0]; i++) {
+        printf("@ row ");
+        for (int j = 0; j < nd->ni[1]; j++) {
+            printf("%s%.3f", j ? "," : "", nd->u[i][j]);
+        }
+        printf("\n@ cells ");
+        for (int j = 0; j < nd->ni[1]; j++) {
+            printf("%s%d:%.2f:%.2f", j ? "," : "", nd->ends[i][j],
+                   nd->hurt[0][i][j], nd->hurt[1][i][j]);
+        }
+        printf("\n");
+    }
+}
