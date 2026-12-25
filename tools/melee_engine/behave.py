@@ -2300,18 +2300,25 @@ class Think(Behaviour):
             strict=True, ctx=ctx, without=("habits", "worlds", "model") + (
                 () if spec.get("tables", True) else ("chase",)))
         self.throw = spec.get("throw")
+        self.asked = False        # a tech chase, for that throw
         self.controller = self.player
 
     def step(self, st):
         me = st["p"][self.ctx.port]
         if self.throw is not None:
             if me["state"] in S.CATCHING and me["state"] < 219:
-                if "chase" not in self.player.without and \
-                        st["p"][self.ctx.target]["state"] in S.CAPTURED:
+                held = st["p"][self.ctx.target]["state"] in S.CAPTURED
+                if not self.asked and held and self.throw != "uthrow" and \
+                        "chase" not in self.player.without:
                     # (asked for as the grab connects, thrown by the chase)
+                    self.asked = True
                     self.player.chase(self.throw)
-                    self.throw = None
-                    return self.controller.pad(st, tuple(self.ctx.their))
+                if self.player.chaser is not None:
+                    raw = self.controller.pad(st, tuple(self.ctx.their))
+                    if self.player.chaser is not None:
+                        return raw
+                    # (no table: the throw is still to be made, as told)
+                    self.player.let_go()
                 # (the stick from rest: one held since before is no throw)
                 from melee_engine import chase as CH
                 return CH.throw_pad(self.throw, me["facing"]) \

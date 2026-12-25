@@ -561,7 +561,10 @@ class Player:
         me, them = st["p"][self.port], st["p"][self.target]
         thrown = them["state"] in S.THROWN
         if self.chaser is None:
-            if thrown and not self.met and "chase" not in self.without:
+            # (not an up throw: what follows it is a combo in the air,
+            # the search's, and waiting for a tech lets that go)
+            if thrown and them["state"] != S.THROWN_UP and \
+                    not self.met and "chase" not in self.without:
                 self.chase()
             self.met = thrown
             if self.chaser is None:

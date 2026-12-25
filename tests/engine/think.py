@@ -6,7 +6,7 @@ behave.py, Think; docs/ai/melee-engine.md, "The general tree"):
 - after a step of another kind it plays on, by its own choices, and does
   nothing before its reaction time has passed;
 - headless the same seed plays the same pads, another seed others;
-- holding the player, it throws as the drill says first;
+- holding the player, it throws as the drill says first, chase or none;
 - a reaction longer than rollback keeps frames works too;
 - it leaves no copy of the game behind.
 """
@@ -105,6 +105,26 @@ def main():
               seen[-1] == 219 and opp.doing == "think",
               "state %d, frame %d" % (seen[-1], f))
         opp.stop()
+
+        # (Fox's up throw at 40% leaves nothing to chase: with no table it
+        # threw another way)
+        made = []
+        for cpu, throw, state, at in (("fox", "uthrow", 221, 40.0),
+                                      ("fox", "dthrow", 222, 120.0),
+                                      ("marth", "bthrow", 220, 120.0)):
+            restart(n, "fox", cpu)
+            n.place(0, 0.0, 0.0, -1, False, at)
+            n.place(1, -12.0, 0.0, 1, False, 0.0)
+            opp = Opponent(Here(n), 1, 0, dict(react=REACT, script=[
+                {"do": "chain_grab", "throw": throw, "chase": True},
+                {"do": "think", "throw": throw}]), seed=1, half=FD_HALF)
+            seen = []
+            drive(n, opp, lambda f, st: NONE, 240, thrown, "the throw")
+            made.append((seen[-1], state))
+            opp.stop()
+        check("told a throw it has nothing to chase after, it makes that "
+              "one", all(a == b for a, b in made), repr(made))
+        restart(n, "fox", "marth")
 
         # (the search waits for a side's first free frame, up to the
         # reaction: more frames than rollback keeps records, it stopped)
