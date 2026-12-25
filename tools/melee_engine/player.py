@@ -162,10 +162,11 @@ class Player:
 
     def __init__(self, n, think, port, target, react=18, workers=8, ms=100,
                  depth=3, half=85.0, rng=None, model=None,
-                 without=("habits", "worlds", "model")):
+                 without=("habits", "worlds", "model"), strict=False):
         self.n, self.think = n, think
         self.without = frozenset(without)
         self.model = model if "model" not in self.without else None
+        self.strict = strict      # it reacts to a hit no sooner either
         self.foreseen = dict(used=0, late=0, nothing=0)
         self.waited = []          # seconds each of its answers took
         self.own = NONE           # what it pressed last
@@ -305,8 +306,7 @@ class Player:
     def _decide(self, mine, theirs):
         port, target, react, depth = (self.port, self.target, self.react,
                                       self.depth)
-        live = bool(mine)
-        workers, ms = self.workers, self.ms if live else None
+        workers, ms = self.workers, self.ms if mine else None
         ahead = self.ahead = {}
         weights = "home=0" if "home" in self.without else ""
 
@@ -329,7 +329,7 @@ class Player:
 
     def _ask(self, st):
         lead = self.think.lead_for(self.KIND)
-        if lead and not self.quick:
+        if lead and (self.strict or not self.quick):
             lead = max(lead, self.react)
         if len(self.queue) > lead:
             return

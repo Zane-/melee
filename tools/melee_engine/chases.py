@@ -141,7 +141,7 @@ class Player:
 
 def chase_once(n, option, then, react=15, seed=1, percent=20.0, gap=12.0,
                throw="dthrow", ahead=True, reads=True, memory=None,
-               limit=420, show=False, di=None, late=1):
+               limit=420, show=False, di=None, late=1, engine=False):
     """One grab, throw and chase. Returns dict(end: "caught", "escaped" or
     "no throw", how (a grab or a hit), frames, stance, option (as the
     table named it), cover, back (frames the table took), log, memory)."""
@@ -156,13 +156,15 @@ def chase_once(n, option, then, react=15, seed=1, percent=20.0, gap=12.0,
     spec = dict(react=react, script=[
         {"do": "chain_grab", "throw": throw, "chase": True},
         {"do": "chase", "throw": throw, "ahead": bool(ahead),
-         "reads": bool(reads)}])
+         "reads": bool(reads)} if not engine else
+        # the general search in the place of its tables
+        {"do": "think", "throw": throw}])
     opp = Opponent(Here(n), 1, 0, spec, seed=seed, half=half, memory=memory)
     player = Player(n, option, then, di=di, late=late)
     released = None
     base = None                   # their damage when the throw let go
     free_for = 0
-    end, how, f, chase = None, None, 0, None
+    end, how, f, chase, thought = None, None, 0, None, None
     for f in range(limit):
         st = n.state()
         me = st["p"][0]
@@ -170,6 +172,8 @@ def chase_once(n, option, then, react=15, seed=1, percent=20.0, gap=12.0,
         raw = opp.pad(st, mine)
         if opp.doing == "chase" and chase is None:
             chase = opp.cur
+        if opp.doing == "think":
+            thought = opp.cur
         if player.thrown and released is None and \
                 me["state"] not in S.THROWN:
             released, base = f, me["percent"]
@@ -197,7 +201,8 @@ def chase_once(n, option, then, react=15, seed=1, percent=20.0, gap=12.0,
                option=chase.option if chase else None,
                cover=chase.cover if chase else None,
                back=chase.back if chase else None,
-               log=list(chase.log) if chase else [],
+               log=list((chase or thought).log) if chase or thought
+               else [],
                memory=opp.ctx.memory)
     if show:
         print("    %s then %s (react %d): %s%s after %d frames; waited: %s; "
@@ -228,6 +233,9 @@ def main():
     ap.add_argument("--ahead", type=int, default=1,
                     help="0: the first version (stands, searches when it "
                     "has seen the option)")
+    ap.add_argument("--engine", action="store_true",
+                    help="the general search (behave.Think) in the place "
+                    "of the tables")
     ap.add_argument("--reads", type=int, default=1)
     ap.add_argument("--forget", action="store_true",
                     help="each chase with nothing remembered of the "
@@ -264,7 +272,7 @@ def main():
                                 percent, throw=throw,
                                 ahead=args.ahead, reads=args.reads,
                                 memory=None if args.forget else memory,
-                                show=args.show,
+                                show=args.show, engine=args.engine,
                                 late=random.Random(
                                     args.seed * 977 + run).randint(
                                         lates[0], lates[-1]),

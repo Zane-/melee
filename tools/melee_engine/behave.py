@@ -2271,6 +2271,57 @@ class Recover(Behaviour):
         self.pilot.stop()
 
 
+# ---- the general search -------------------------------------------------------
+
+class Think(Behaviour):
+    """Whatever the position asks for: both fighters' moves searched, one of
+    its own drawn from the mix (player.py; docs/ai/melee-engine.md, "The
+    general tree"). It has no goal but the score: damage, the stock, where
+    both stand. What the player did in the last `react` frames it has not
+    seen, not after a hit either, headless as live. `throw`: holding them,
+    it throws that way first (a drill that needs that throw). Over only
+    when its step is."""
+    name = "think"
+
+    def __init__(self, ctx, spec):
+        super().__init__(ctx, spec)
+        from melee_engine.player import Later, Player
+        think, live = ctx.think, True
+        if not think.lead_for(Player.KIND):
+            # headless decisions are made at once, in the game itself, and
+            # would see everything: here in a copy, for `react` frames on
+            think, live = Later(think.n, max(1, ctx.react)), False
+        self.player = Player(
+            think.n, think, ctx.port, ctx.target, react=ctx.react,
+            ms=100 if live else None, depth=3 if live else 1,
+            half=ctx.half, rng=random.Random(self.rng.random()),
+            strict=True)
+        self.throw = spec.get("throw")
+
+    def step(self, st):
+        me = st["p"][self.ctx.port]
+        if self.throw is not None:
+            if me["state"] in S.CATCHING and me["state"] < 219:
+                # (the stick from rest: one held since before is no throw)
+                from melee_engine import chase as CH
+                return CH.throw_pad(self.throw, me["facing"]) \
+                    if me["state"] == S.CATCH_WAIT and self.frame > 0 \
+                    else NONE
+            self.throw = None
+        raw = self.player.pad(st, tuple(self.ctx.their))
+        if len(self.log) < len(self.player.decisions):
+            for f, move, share, _ in self.player.decisions[len(self.log):]:
+                self.log.append((f, "%s (%.0f%%)" % (move, share * 100)))
+        return raw
+
+    def plan(self, st, k):
+        out = list(self.player.queue[:k])
+        return out + [NONE] * (k - len(out))
+
+    def stop(self):
+        self.player.close()
+
+
 # ---- the table --------------------------------------------------------------
 
 BEHAVIOURS = {
@@ -2280,7 +2331,7 @@ BEHAVIOURS = {
     "retreat": Retreat,
     "approach": Approach, "move": Move, "punish": Punish,
     "pressure": Pressure, "chase": Chase, "chain_grab": ChainGrab,
-    "play": Play, "recover": Recover,
+    "play": Play, "recover": Recover, "think": Think,
 }
 # in the scope, not built yet: a script naming them is refused
 NOT_BUILT = ("edgeguard",)
@@ -2384,6 +2435,7 @@ PARAMS = {
                              not isinstance(v, bool) and 1 <= v <= 8,
                              "1 to 8")},
     "play": {},
+    "think": {"throw": (lambda v: v in THROWS, ", ".join(THROWS))},
     "recover": {"budget": (lambda v: isinstance(v, int) and 8 <= v <= 200,
                            "routes a decision plays ahead, 8 to 200"),
                 "to": (lambda v: v in ("ledge", "stage"), "ledge or stage"),
