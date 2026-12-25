@@ -934,7 +934,19 @@ among the models in Versus and the Lab). When what it was doing runs out it sear
 the frame it will be free on, 18 frames ahead or as many as an answer takes, in a copy of
 the game played on to there (`go=1`), and draws one of its moves by their shares. Off the
 stage it is the edgeguard drill's recovery. Against the game's CPU, as fast as it goes:
-`python tools/melee_engine/player.py fox marth --cpu 9`. Not run in the game yet.
+`python tools/melee_engine/player.py fox marth --cpu 9`.
+
+Measured 2026-12-24, on Final Destination, 120 s a match, 100 ms a decision. Against the
+game's level 9 CPU it deals some 650 and takes 50, which says nothing about how it would do
+against a person: a forked copy runs that CPU's own brain, so the frames it "has not seen"
+are played exactly as they then happen (45 of 45 decisions, the opponent to 0.01 units).
+Judge it against an opponent whose pads come from outside the game. Against slippi-ai's
+Master model it loses: in six matches it dealt 595 and took 2,558, losing 21 stocks and
+taking 2. With its DI and its recovery given back when it is hit over the stage, 709 to
+914 dealt, 2,102 to 2,532 taken, 16 or 17 stocks lost and 2 to 4 taken (two runs of the
+same six; the differences in damage are within what one run differs from another). In the
+client, over 3,600 frames: no answer late, 1 of 133 for a place it was not in, 120 frames
+over 18.5 ms (11 with nobody thinking), the longest 23 ms.
 
 ### When it is made
 

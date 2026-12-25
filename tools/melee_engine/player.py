@@ -36,7 +36,7 @@ if __name__ == "__main__":
 from native import NativeError
 from melee_engine import sense as S
 from melee_engine.general import _ask, think as plan_of
-from melee_engine.recover import Pilot, copies
+from melee_engine.recover import DAMAGE, Pilot, copies
 
 NONE = (0, 0, 0, 0, 0, 0, 0)
 SHIELD = (0x20, 0, 0, 0, 0, 0, 255)
@@ -45,6 +45,8 @@ AERIALS = range(65, 70)
 SHIELDS = (178, 179, 181)               # raising it, holding it, stunned
 GONE = 13                               # dead, or on the platform back
 FAR = 6.0                               # units from where it was to be
+HURT = 60.0                             # percent from which it DIs to live
+EDGE = 35.0                             # units from the edge: too near to DI out
 
 
 def packed(raws):
@@ -184,7 +186,21 @@ class Player:
             return TAP
         if state in S.CAPTURED and (self.frame + k) % 4 < 2:
             return (0x100, 127, 0, 0, 0, 0, 0)      # mashing out
+        if state in DAMAGE or state in S.THROWN:
+            return self._di(st)
         return NONE
+
+    def _di(self, st):
+        """The stick it holds while it is sent flying: hurt, up and toward
+        the middle, to live; else away from the player, out of reach of
+        what follows, but not off a near edge."""
+        me, them = st["p"][self.port], st["p"][self.target]
+        if me["percent"] >= HURT:
+            return (0, -90 if me["x"] > 0 else 90, 90, 0, 0, 0, 0)
+        away = 127 if me["x"] > them["x"] else -127
+        if me["x"] * away > 0 and abs(me["x"]) > self.half - EDGE:
+            away = -away
+        return (0, away, 0, 0, 0, 0, 0)
 
     def _drop(self):
         """What it was doing is over, and what it was thinking of."""
@@ -196,13 +212,27 @@ class Player:
     def _off(self, me):
         """Off the stage, able to move or not: the Pilot's. On the ledge
         too."""
-        return me["state"] > GONE and (
+        return me["state"] > GONE and not self._beaten(me) and (
             me["state"] in S.LEDGE or
             bool(me["air"]) and (abs(me["x"]) > self.half or
                                  me["y"] < -5.0))
 
+    def _beaten(self, me):
+        """Hit, held, thrown or down over the stage: not a recovery, though
+        a fighter knocked down there can be read below its floor. (The
+        Pilot gives the fighter back only once it stands free: it kept one
+        for eleven seconds of throws, pressing nothing.)"""
+        state = me["state"]
+        return abs(me["x"]) < self.half - 5.0 and me["y"] > -15.0 and (
+            state in DAMAGE or state in S.CAPTURED or
+            state in S.THROWN or state in S.DOWN)
+
     def _recover(self, st, their):
         me = st["p"][self.port]
+        if self.pilot is not None and self._beaten(me):
+            self.pilot.stop()
+            self.pilot = None
+            self.quick = True
         if self.pilot is None:
             if not self._off(me):
                 return None

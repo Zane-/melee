@@ -7,7 +7,10 @@
   the game itself will not be played on that way;
 - it plays: against a fighter that stands still it hits, and its decisions
   are for places it then is in;
-- knocked off the stage it comes back.
+- knocked off the stage it comes back;
+- hit, held or thrown over the stage it is not "off" it, whatever height
+  it is read at, and a recovery under way ends there; it mashes and holds
+  a direction, never away over a near edge.
 """
 import os
 import random
@@ -92,6 +95,41 @@ def main():
               abs(me["x"]) < half and not me["air"] or
               came["dealt"] > 0 and came["died"] == 0,
               "%r at %.0f, %.0f" % (came, me["x"], me["y"]))
+        p.close()
+
+        p = Player(n, Later(n), 0, 1, half=half)
+
+        def at(state, x, y, percent=0.0, them=0.0):
+            return dict(p=[dict(state=state, x=x, y=y, air=1, percent=percent),
+                           dict(state=14, x=them, y=0.0, air=0, percent=0.0)])
+
+        hit = at(86, -25.0, -6.0)           # knocked down, read below 0
+        over, off = p._off(hit["p"][0]), p._off(at(86, half + 10.0, -6.0)[
+            "p"][0])
+        check("hit over the stage it is not off it, past the edge it is",
+              not over and off, repr((over, off)))
+
+        class Going:
+            stopped = done = False
+
+            def pad(self, st, their):
+                return NONE
+
+            def stop(self):
+                self.stopped = True
+
+        p.pilot = going = Going()
+        raw = p._recover(at(227, -15.0, 0.0), NONE)     # held
+        check("held over the stage, a recovery under way ends",
+              raw is None and going.stopped and p.pilot is None)
+        mash = {p._idle(at(227, -15.0, 0.0), k) for k in range(4)}
+        check("held, it mashes", len(mash) > 1, repr(mash))
+        low, high, edge = (p._idle(s)[1:3] for s in (
+            at(88, 10.0, 5.0), at(88, 10.0, 5.0, 100.0),
+            at(88, half - 10.0, 5.0)))
+        check("sent flying it holds away, up and in when hurt, never out "
+              "over a near edge", low[0] > 0 and high[0] < 0 < high[1] and
+              edge[0] < 0, repr((low, high, edge)))
         p.close()
     return done()
 
