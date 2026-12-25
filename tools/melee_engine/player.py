@@ -23,6 +23,12 @@ follows it was thought of before it landed.
 
 Off the stage the search knows no way back past one move; there it is
 recover.py's Pilot, the edgeguard drill's recovery.
+
+Having thrown the player at the floor it is the tech chase's tables
+(behave.Chase, chase.py). The search plans from one guess of the frames it
+has not seen, a player who presses nothing, and so for a missed tech: a
+roll away was met 1 time in 100 by Captain Falcon, where the tables, which
+have an answer ready for each tech, meet nearly all.
 """
 import argparse
 import math
@@ -145,7 +151,8 @@ class Player:
     it takes to see what the player does, `ms`: the time a decision may
     take, None in a run nobody watches (then `depth` alone limits it).
     `without`: parts left out, to measure what each is worth (judge.py):
-    "home" (a move with no way back costs the stock), "habits" (the unseen
+    "home" (a move with no way back costs the stock), "chase" (the tech
+    chase's tables after its throws), "habits" (the unseen
     frames guessed; else the player holds what they hold), "kept" (hits
     the copy had foreseen do not end what it does). Of itself without
     "habits": measured, they guess where the player will be no better.
@@ -163,7 +170,11 @@ class Player:
 
     def __init__(self, n, think, port, target, react=18, workers=8, ms=100,
                  depth=3, half=85.0, rng=None, model=None,
-                 without=("habits", "worlds", "model"), strict=False):
+                 without=("habits", "worlds", "model"), strict=False,
+                 ctx=None):
+        # `ctx`: the behave.Ctx of the script it is part of, kept up to
+        # date there (its senses, what it remembers of the player); else
+        # one of its own
         self.n, self.think = n, think
         self.without = frozenset(without)
         self.model = model if "model" not in self.without else None
@@ -188,6 +199,10 @@ class Player:
         self.quick = False        # hit, or having hit: no wait to react
         self.percents = None
         self.pilot = None
+        self.ctx, self.own_ctx = ctx, ctx is None
+        self.chaser = None        # the tech chase it is in
+        self.met = False          # the throw under way has been looked at
+        self.chases = self.chased = 0     # begun; ended by a hit or grab
         self.memory = {}
         self.decisions = []
         self.late = self.missed = 0
@@ -511,6 +526,75 @@ class Player:
             self.quick = True
         return raw
 
+    # -- the tech chase -------------------------------------------------------
+
+    def chase(self, throw=None):
+        """A tech chase from now: of the throw under way or, holding them,
+        of `throw`, which it then makes."""
+        from melee_engine import behave as B
+        self._drop()
+        self.chaser = B.Chase(self.ctx, dict(throw=throw) if throw else {})
+        self.chases += 1
+
+    def _sense(self, st, their):
+        if not self.own_ctx:
+            return
+        if self.ctx is None:
+            from melee_engine import behave as B
+            self.ctx = B.Ctx(
+                self.think, self.port, self.target,
+                S.Sense(self.port, self.target, react=self.react,
+                        think=self.think, half=self.half),
+                rng=random.Random(self.rng.random()), react=self.react,
+                half=self.half)
+        self.ctx.sense.update(st, their)
+        self.ctx.their = their
+
+    def _end_chase(self):
+        if self.chaser is not None:
+            self.chaser.stop()
+            self.chaser = None
+            self.quick = True
+
+    def _chasing(self, st):
+        """The tech chase's pad, or None: there is none, or it is over."""
+        me, them = st["p"][self.port], st["p"][self.target]
+        thrown = them["state"] in S.THROWN
+        if self.chaser is None:
+            if thrown and not self.met and "chase" not in self.without:
+                self.chase()
+            self.met = thrown
+            if self.chaser is None:
+                return None
+        self.met = thrown
+        c = self.chaser
+        tables = any(g["tab"] is not None for g in c.stages)
+        # (the throw's own damage is no hit of the chase's)
+        hits = c.mode == "live" or any(g["answer"] is not None
+                                       for g in c.stages)
+        hurt = c.start is not None and them["percent"] > c.start
+        if not hits:
+            c.start = None        # (counted from its first answer on)
+        elif hurt:
+            self.chased += 1
+            self._end_chase()
+            return None
+        if me["state"] in DAMAGE or me["state"] in S.CAPTURED or \
+                me["state"] in S.THROWN or min(me["state"],
+                                               them["state"]) <= GONE:
+            self._end_chase()
+            return None
+        raw = c.pad(st)
+        if c.mode == "live" and not tables and not any(
+                g["tab"] is not None for g in c.stages):
+            self._end_chase()     # this throw does not send them down
+            return None
+        if c.done:
+            self.chased += them["state"] in S.CAPTURED
+            self._end_chase()
+            return None
+        return raw
+
     def pad(self, st, their=NONE):
         """The raw pad for the next frame."""
         self.frame += 1
@@ -529,7 +613,13 @@ class Player:
                 not p[self.target]:
             return NONE
         me, them = p[self.port], p[self.target]
+        self._sense(st, tuple(their))
         raw = self._recover(st, tuple(their))
+        if raw is not None:
+            self._end_chase()
+            self.percents = None
+            return raw
+        raw = self._chasing(st)
         if raw is not None:
             self.percents = None
             return raw
@@ -572,19 +662,22 @@ class Player:
     def take_over(self, pads):
         """The fighter is its own from now; `pads` are already decided."""
         self._drop()
+        self._end_chase()
         self.queue = [tuple(raw) for raw in pads]
         self.last_plan = None
 
     def at_rest(self):
         """Nothing it chose is still being played."""
-        return not self.queue and self.pilot is None or \
-            self.playing in RESTS and self.pilot is None
+        return self.pilot is None and self.chaser is None and (
+            not self.queue or self.playing in RESTS)
 
     def let_go(self):
         self._drop()
+        self._end_chase()
 
     def close(self):
         self._drop()
+        self._end_chase()
         if self.pilot is not None:
             self.pilot.stop()
             self.pilot = None

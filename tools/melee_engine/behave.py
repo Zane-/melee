@@ -2279,8 +2279,10 @@ class Think(Behaviour):
     general tree"). It has no goal but the score: damage, the stock, where
     both stand. What the player did in the last `react` frames it has not
     seen, not after a hit either, headless as live. `throw`: holding them,
-    it throws that way first (a drill that needs that throw). Over only
-    when its step is."""
+    it throws that way first (a drill that needs that throw). After a
+    throw at the floor it plays the tech chase's tables (`Chase`).
+    `tables` false: the search alone, to compare. Over only when its step
+    is."""
     name = "think"
 
     def __init__(self, ctx, spec):
@@ -2295,7 +2297,8 @@ class Think(Behaviour):
             think.n, think, ctx.port, ctx.target, react=ctx.react,
             ms=100 if live else None, depth=3 if live else 1,
             half=ctx.half, rng=random.Random(self.rng.random()),
-            strict=True)
+            strict=True, ctx=ctx, without=("habits", "worlds", "model") + (
+                () if spec.get("tables", True) else ("chase",)))
         self.throw = spec.get("throw")
         self.controller = self.player
 
@@ -2303,6 +2306,12 @@ class Think(Behaviour):
         me = st["p"][self.ctx.port]
         if self.throw is not None:
             if me["state"] in S.CATCHING and me["state"] < 219:
+                if "chase" not in self.player.without and \
+                        st["p"][self.ctx.target]["state"] in S.CAPTURED:
+                    # (asked for as the grab connects, thrown by the chase)
+                    self.player.chase(self.throw)
+                    self.throw = None
+                    return self.controller.pad(st, tuple(self.ctx.their))
                 # (the stick from rest: one held since before is no throw)
                 from melee_engine import chase as CH
                 return CH.throw_pad(self.throw, me["facing"]) \
@@ -2316,6 +2325,9 @@ class Think(Behaviour):
         return raw
 
     def plan(self, st, k):
+        for other in (self.player.chaser, self.player.pilot):
+            if other is not None and hasattr(other, "plan"):
+                return other.plan(st, k)
         out = list(self.player.queue[:k])
         return out + [NONE] * (k - len(out))
 
@@ -2486,7 +2498,8 @@ PARAMS = {
                          not isinstance(v, bool) and 0 <= v <= 60,
                          "units, 0 to 60"),
                "throw": (lambda v: v in THROWS, ", ".join(THROWS))},
-    "think": {"throw": (lambda v: v in THROWS, ", ".join(THROWS))},
+    "think": {"throw": (lambda v: v in THROWS, ", ".join(THROWS)),
+              "tables": (lambda v: isinstance(v, bool), "true or false")},
     "recover": {"budget": (lambda v: isinstance(v, int) and 8 <= v <= 200,
                            "routes a decision plays ahead, 8 to 200"),
                 "to": (lambda v: v in ("ledge", "stage"), "ledge or stage"),

@@ -159,7 +159,7 @@ def chase_once(n, option, then, react=15, seed=1, percent=20.0, gap=12.0,
         {"do": "chase", "throw": throw, "ahead": bool(ahead),
          "reads": bool(reads)} if not engine else
         # the general search in the place of its tables
-        {"do": "think", "throw": throw}])
+        {"do": "think", "throw": throw, "tables": engine != "alone"}])
     opp = Opponent(Here(n), 1, 0, spec, seed=seed, half=half, memory=memory)
     player = Player(n, option, then, di=di, late=late)
     released = None
@@ -237,9 +237,10 @@ def main():
     ap.add_argument("--ahead", type=int, default=1,
                     help="0: the first version (stands, searches when it "
                     "has seen the option)")
-    ap.add_argument("--engine", action="store_true",
-                    help="the general search (behave.Think) in the place "
-                    "of the tables")
+    ap.add_argument("--engine", nargs="?", const="tables", default="",
+                    choices=("tables", "alone"),
+                    help="behave.Think plays: the general search with the "
+                    "tables for its throws, or alone")
     ap.add_argument("--reads", type=int, default=1)
     ap.add_argument("--forget", action="store_true",
                     help="each chase with nothing remembered of the "
