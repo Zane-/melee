@@ -1040,7 +1040,22 @@ against 228 (126). It plans from one guess of the frames it has not seen, a play
 presses nothing, so for a missed tech. So `Player` gives its throws at the floor to
 `behave.Chase`, as it gives recoveries to the Pilot (`without=("chase",)`: the search alone;
 `chases.py --engine alone`). Only after its own throws: a knockdown by a hit is still the
-search's. Written after those numbers; not run in the game yet.
+search's. So handed over, on the same rows and seeds:
+
+| 240 chases each | Tables | The search, its throws to the tables | The search alone |
+|-|-|-|-|
+| Sheik, reaction 15 | 240 | 240 | 240 |
+| Sheik, 24 | 221 | 225 | 136 |
+| Captain Falcon, 15 | 240 | 240 | 125 |
+| Captain Falcon, 24 | 228 | 220 | 77 |
+
+All eleven, the stand-in drawing its tech (`--each`'s mix, 660 a cell): 615 against 618 at
+reaction 15, 425 against 446 at 24. Single characters differ by up to 26 of 60 at 24, both
+ways: the draws are twelve. Jigglypuff catches 25 of 60 at 15 either way. **An up throw is
+left to the search**: waiting for a tech after one let its combo go (Marth at 0%: 16.3 damage
+before the player was free, 7.5 with a chase; Fox 26.9 and 19.0). At 60 frames a second, six
+throws each, the search alone against the tables: Captain Falcon's down throw at 0% 14.8 and
+20.0, at 120% 13.2 and 16.2; Marth's at 0% 16.2 and 19.5; Sheik's at 100% 21.7 and 16.5.
 
 **In a drill** (the owner, 2026-12-25: "Our own AI model for the macro shape of the drill,
 but the engine to make fine adjustments when interactions demand it"). `think` hands a
@@ -1049,7 +1064,79 @@ body moves it (a script's step, or the goal-following Fox model once that is rea
 the search plays each interaction. It takes over with the pads the body had already
 decided, since it answers for a frame its reaction ahead, and gives the fighter back when
 both stand free and apart. `tests/engine/hybrid.py` checks who has it when, without the
-game; neither step has been run in the game, and no drill uses them.
+game; `tests/engine/think.py` runs `think` in it. No drill uses either.
+
+**Against pressure on its shield** (`think` once its shield is hit, on the setup of
+`fox-shield-pressure`: nine opponents, eight runs each, 72 a cell, a scripted Fox; the drill
+and "15" at the drill's own reaction time of 15 frames; headless, one move deep). How often
+it punished Fox; in nearly all other runs the pressure beat it. The gap: actionable frames
+between Fox's first two hits.
+
+| Fox's pressure (gap) | Drill, grabs at once | Drill, holds one hit | `think`, 15 | 14 | 12 |
+|-|-|-|-|-|-|
+| tightest (4) | 0 | 0 | 1 | 1 | 3 |
+| multishine (4) | 0 | 0 | 0 | 1 | 2 |
+| 2 frames late (6) | 0 | 62 | 0 | 0 | 13 |
+| 5 late (9) | 64 | 64 | 36 | 46 | 52 |
+| 10 late (14) | 64 | 64 | 58 | 53 | 62 |
+| stops after one hit | 72 | 0 (shield breaks) | 70 | 62 | 63 |
+| crosses up | 0 | 0 | 19 | 23 | 18 |
+
+It varies its answer (a grab 30 of 72, up smash, spot dodge, down special, jump) and answers
+a cross-up, but hardly ever holds through the first gap. As a third answer beside the drill's
+two (the average of the two, worked out from these runs; percent punished):
+
+| | Today | 15% at 15 | 30% at 15 | 15% at 12 | 30% at 12 |
+|-|-|-|-|-|-|
+| tightest | 0 | 0.2 | 0.4 | 0.6 | 1.2 |
+| 2 late | 43 | 37 | 30 | 39 | 36 |
+| 5 late | 89 | 83 | 77 | 86 | 84 |
+| 10 late | 89 | 88 | 86 | 89 | 88 |
+| crosses up | 0 | 4 | 8 | 4 | 7 |
+
+Mistakes would go unpunished more often than today, so no drill has it. `check.py` on copies
+of the drill with `think` in every attempt (Fox): every example passes, 11 of the mistakes
+fail on "Hit", not on the "Shield grabbed" they name. `think` takes a `react` of its own.
+
+**The hybrid with a script's body** (Marth and Sheik against a scripted Fox that dash
+dances, walks in, attacks or shields; reaction 18, headless; about 8 minutes a row).
+`Meeting` holds on for CALM frames, and until what the engine began is played out: without
+the latter it gave the fighter back when the player was near again, for a frame or two.
+
+| Body, CALM | Engine's share | Taken back within 30 frames | Dealt / taken a minute |
+|-|-|-|-|
+| footsies, 12: Marth | 78% | 13 of 42 | 146 / 45 |
+| 8 | 75% | 15 of 53 | 146 / 41 |
+| 6 | 73% | 10 of 55 | 136 / 41 |
+| 4 | 72% | 8 of 55 | 143 / 34 |
+| footsies, 12: Sheik | 73% | 27 of 74 | 175 / 34 |
+| 8 | 73% | 32 of 84 | 175 / 35 |
+| 6 | 79% | 26 of 72 | 213 / 44 |
+| 4 | 73% | 30 of 83 | 190 / 43 |
+| approach, 12: Marth (and one who stands still) | 90% | 28 of 53 | 230 / 47 |
+| approach, 12: Sheik (the same) | 85% | 30 of 75 | 263 / 54 |
+
+9 to 13% of the engine's frames had no reason left, 1 to 4% waited for CALM alone: mostly its
+own move was still going (its fighter not free, or `at_rest` false). Over the 64 runs of a
+CALM (both fighters) the engine's share is 75, 74, 76 and 73% for 12, 8, 6 and 4 (standard
+deviation between runs 14 to 15), and every other measure overlaps too. So CALM stays 12; CLOSE
+10 and 28, ROOM 2 gave nothing clearly better (three runs each). **A body must come in by
+itself**: with footsies at a distance as its body it never attacked a player who stands
+still; with `{"do": "approach", "moves": ..., "wait": [20, 80]}` it does (Marth 49 connects
+in 1.7 minutes, Sheik 71 in 1.5). While the engine has it and neither is hit or held, they are
+within 30 units 70 to 96% of the time; its fighter drifts away on balance and the player
+comes in, but beside a player who only shields it stays by its own choice. Pads promised at a takeover are
+the ones played but for 1 to 4% of them, mostly after a hit or a fall in between.
+
+**With the Fox model as the body** (an experiment on an unscored mid-run checkpoint, the
+goal a dash dance 40 to 60 units away; Fox against scripted Foxes and Marths, 50 runs, 11.3
+minutes; not in this branch). The handover works: 161 takeovers, control back to the engine
+within 5 frames of a handback once in 111, within 30 frames 30 times; no pad late headless.
+At 60 frames a second, searches in forks: every frame of the
+engine's under 6 ms, a takeover 1.4 ms at most. But a script asks its step for the pads to
+come each frame (`sense.ask`), and right after a handback the model has none: `ModelBody`
+with its `wait` of 1 s held 11 of 11 handbacks for 22 to 63 ms. With `wait` 0 no frame was
+over 9 ms, and 2 pads in 0.9 minutes came late. So `wait` 0 beside a live game.
 
 ### When it is made
 
