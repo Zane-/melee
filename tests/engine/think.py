@@ -82,6 +82,15 @@ def main():
         opp, again, _ = played(n, 11)
         opp.stop()
         check("the same seed, the same pads", again == first)
+        opp = Opponent(Here(n), 1, 0, dict(react=REACT, script=[
+            {"do": "think", "react": REACT - 5}]), seed=1, half=FD_HALF)
+        restart(n, "fox", "marth")
+        drive(n, opp, lambda f, st: NONE, 60)
+        check("its own reaction time, the script's as it was",
+              opp.cur.log[:1] and opp.cur.log[0][0] == REACT - 5 and
+              opp.ctx.react == REACT and problems(dict(script=[
+                  {"do": "think", "react": 7.5}])), repr(opp.cur.log[:2]))
+        opp.stop()
         others = []
         for seed in (12, 13):
             opp, pads, _ = played(n, seed)

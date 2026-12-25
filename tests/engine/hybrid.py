@@ -99,6 +99,18 @@ def main():
     check("the player's attacks out of reach do not hold it",
           [t[1] for t in d.turns] == ["engine", "body"], repr(d.turns))
 
+    # what the engine began is still being played when they are free and
+    # apart; the player comes near again by its end
+    player = Player(None, Never(), 1, 0, react=REACT, strict=True)
+    body, played = Body(), []
+    d = H.Driver(body, player, H.Meeting(1, 0, REACT, 85.0))
+    player.at_rest = lambda: len(played) >= 60
+    for x in [10.0] * 20 + [40.0] * 30 + [25.0] * 30 + [40.0] * 30:
+        played.append(d.pad({"p": [fighter(0.0), fighter(x)]}))
+    check("not given back for a moment as the player comes near again",
+          d.turns == [(0, "engine", "close"),
+                      (80 + H.CALM - 1, "body", "over")], repr(d.turns))
+
     # its own throw is the tech chase's from the first frame, once
     class Table:
         def __init__(self, ctx, spec):

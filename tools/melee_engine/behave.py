@@ -2281,20 +2281,22 @@ class Think(Behaviour):
     seen, not after a hit either, headless as live. `throw`: holding them,
     it throws that way first (a drill that needs that throw). After a
     throw at the floor it plays the tech chase's tables (`Chase`).
-    `tables` false: the search alone, to compare. Over only when its step
-    is."""
+    `tables` false: the search alone, to compare. `react`: frames, for the
+    search's own decisions (the script's if left out; its conditions and a
+    tech chase keep the script's). Over only when its step is."""
     name = "think"
 
     def __init__(self, ctx, spec):
         super().__init__(ctx, spec)
         from melee_engine.player import Later, Player
         think, live = ctx.think, True
+        react = spec.get("react", ctx.react)
         if not think.lead_for(Player.KIND):
             # headless decisions are made at once, in the game itself, and
             # would see everything: here in a copy, for `react` frames on
-            think, live = Later(think.n, max(1, ctx.react)), False
+            think, live = Later(think.n, max(1, react)), False
         self.player = Player(
-            think.n, think, ctx.port, ctx.target, react=ctx.react,
+            think.n, think, ctx.port, ctx.target, react=react,
             ms=100 if live else None, depth=3 if live else 1,
             half=ctx.half, rng=random.Random(self.rng.random()),
             strict=True, ctx=ctx, without=("habits", "worlds", "model") + (
@@ -2507,7 +2509,10 @@ PARAMS = {
                          "units, 0 to 60"),
                "throw": (lambda v: v in THROWS, ", ".join(THROWS))},
     "think": {"throw": (lambda v: v in THROWS, ", ".join(THROWS)),
-              "tables": (lambda v: isinstance(v, bool), "true or false")},
+              "tables": (lambda v: isinstance(v, bool), "true or false"),
+              "react": (lambda v: isinstance(v, int) and
+                        not isinstance(v, bool) and 1 <= v <= 60,
+                        "whole frames, 1 to 60")},
     "recover": {"budget": (lambda v: isinstance(v, int) and 8 <= v <= 200,
                            "routes a decision plays ahead, 8 to 200"),
                 "to": (lambda v: v in ("ledge", "stage"), "ledge or stage"),

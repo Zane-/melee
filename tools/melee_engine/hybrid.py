@@ -44,8 +44,9 @@ class Meeting:
     """Is an interaction on? Begun when either is hit, held, down, on the
     ledge or off the stage, when the player attacks in reach (seen `react`
     frames late, as all it does by its own choice), or when they are
-    `close`; over when none of that has been so for CALM frames and the
-    fighter can move."""
+    `close`; over when none of that has been so for CALM frames, the
+    fighter can move and what the engine began is played out (`rest`).
+    Until it is over, `close` is ROOM further."""
 
     def __init__(self, port, target, react, half, close=CLOSE):
         self.port, self.target, self.react = port, target, react
@@ -68,7 +69,7 @@ class Meeting:
             return "close"
         return None
 
-    def update(self, st):
+    def update(self, st, rest=True):
         me, them = st["p"][self.port], st["p"][self.target]
         self.seen.append(them)
         del self.seen[:-(self.react + 1)]
@@ -82,7 +83,8 @@ class Meeting:
         # (a hop's landing, or the player's attack out of reach, is no part
         # of it; given back only when it can move)
         self.calm = self.calm + 1 if why is None else 0
-        if self.calm >= CALM and self.since >= LEAST and S.free(me):
+        if self.calm >= CALM and self.since >= LEAST and rest and \
+                S.free(me):
             self.on = False
         return self.on
 
@@ -137,13 +139,14 @@ class Driver:
         if len(p) <= max(self.player.port, self.player.target) or \
                 not p[self.player.port] or not p[self.player.target]:
             return NONE
-        on = self.meeting.update(st)
+        on = self.meeting.update(
+            st, not self.engine or self.player.at_rest())
         if on and not self.engine:
             # what the body has decided is played while the engine thinks
             self.engine = True
             self.player.take_over(self.body.plan(st, self._lead()))
             self.turns.append((self.frame, "engine", self.meeting.why))
-        elif self.engine and not on and self.player.at_rest():
+        elif self.engine and not on:
             self.engine = False
             self.player.let_go()
             self.body.again(st)
