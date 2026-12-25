@@ -3129,7 +3129,14 @@ static void search_main(void)
     } else {
         node(1, 0, eng.budget);
     }
-    back_to(1, 0);
+    if (eng.game && game_ask.what == ASK_GO) {
+        /* it stays where it was played to: the mirror catches up, and
+           there is nothing to go back to before it */
+        host_rb_unsync();
+        host_rb_start();
+    } else {
+        back_to(1, 0);
+    }
     reply();
     eng.finished = 1;
     /* returns to eng.game_co (uc_link) */

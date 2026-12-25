@@ -1,0 +1,413 @@
+"""An opponent that plays a whole match by the general search
+(tools/melee_engine/general.py): no script, no list of answers. Whenever
+what it was doing runs out it asks what both fighters should do from there,
+draws one of its own moves by the shares the search gives them, and plays
+it.
+
+    python tools/melee_engine/player.py fox marth --cpu 9 --seconds 60
+
+    p = Player(n, think, port=1, target=0)
+    raw = p.pad(n.state(), their_raw)       # once a frame, before the step
+
+A decision takes some 130 ms beside a live game and the game does not wait,
+so it is made for a frame `lead` frames on, never fewer than its reaction
+(`react`): a copy of the game is forked now, played on those frames with
+the pads it has already chosen and the player holding what they hold
+("go=1", src/host/engine_game.h), and searched from there. What the player
+does in those frames it has not seen, as a person would not have. Back in
+the game, the answer is used only if the fighter is where the copy had it.
+
+Hit, or having hit, it drops what it was doing and decides again, for as
+soon as the search can answer: what follows a hit was thought of before it.
+
+Off the stage the search knows no way back past one move; there it is
+recover.py's Pilot, the edgeguard drill's recovery.
+"""
+import argparse
+import os
+import random
+import sys
+
+if __name__ == "__main__":
+    _HERE = os.path.dirname(os.path.abspath(__file__))
+    sys.path.insert(0, os.path.join(_HERE, "..", "melee_native"))
+    sys.path.insert(0, os.path.join(_HERE, ".."))
+
+from native import NativeError
+from melee_engine import sense as S
+from melee_engine.general import _ask, think as plan_of
+from melee_engine.recover import Pilot, copies
+
+NONE = (0, 0, 0, 0, 0, 0, 0)
+SHIELD = (0x20, 0, 0, 0, 0, 0, 255)
+TAP = (0x20, 0, 0, 0, 0, 0, 255)
+AERIALS = range(65, 70)
+SHIELDS = (178, 179, 181)               # raising it, holding it, stunned
+GONE = 13                               # dead, or on the platform back
+FAR = 6.0                               # units from where it was to be
+
+
+def packed(raws):
+    """Raw pads, one a frame, as the search's a= and b= take them."""
+    out = []
+    for raw in raws:
+        raw = tuple(raw)
+        if out and out[-1][1] == raw:
+            out[-1][0] += 1
+        else:
+            out.append([1, raw])
+    return ",".join("%d:%x:%d:%d:%d:%d:%d:%d" % ((k,) + raw)
+                    for k, raw in out) or "-"
+
+
+def go(copy, port, target, mine, theirs):
+    """A forked copy played on by both sides' pads: [(state, x, y)] of PORT
+    and TARGET where it then stands."""
+    line = next(x for x in _ask(copy, port, target, 18, 1, 0, "go=1 a=%s "
+                                "b=%s" % (packed(mine), packed(theirs)))
+                if x.startswith("went "))
+    copy._state = None
+    w = line.split()
+    if int(w[1]) < max(len(mine), len(theirs)):
+        return None               # a fighter lost on the way
+    return [(int(w[i]), float(w[i + 1]), float(w[i + 2])) for i in (2, 5)]
+
+
+class Player:
+    """`think`: where decisions are made (fork.InFork). `react`: the frames
+    it takes to see what the player does, `ms`: the time a decision may
+    take, None in a run nobody watches (then `depth` alone limits it).
+    `decisions`: [(frame, move, its share, the plan)], `late`, `missed`:
+    answers that came too late, or to a place it was not in."""
+
+    KIND = "engine"
+
+    def __init__(self, n, think, port, target, react=18, workers=8, ms=100,
+                 depth=3, half=85.0, rng=None):
+        self.n, self.think = n, think
+        self.port, self.target, self.react = port, target, react
+        self.workers, self.ms, self.depth, self.half = workers, ms, depth, \
+            half
+        self.rng = rng or random.Random(0)
+        self.frame = -1
+        self.queue = []
+        self.pending = None       # (tag, the frame it is for)
+        self.answer = None        # (that frame, its move, where, the plan)
+        self.tag = 0
+        self.quick = False        # hit, or having hit: no wait to react
+        self.percents = None
+        self.pilot = None
+        self.memory = {}
+        self.decisions = []
+        self.late = self.missed = 0
+
+    # -- a decision ----------------------------------------------------------
+
+    def _decide(self, mine, theirs):
+        port, target, react, depth = (self.port, self.target, self.react,
+                                      self.depth)
+        live = bool(mine)
+        workers, ms = self.workers, self.ms if live else None
+
+        def fn(n):
+            where = None
+            if mine:
+                where = go(n, port, target, mine, theirs)
+                if where is None:
+                    return None
+            more = copies(n, workers - 1)
+            try:
+                return where, plan_of([n] + more, port, target, react,
+                                      depth, ms)
+            finally:
+                for g in more:
+                    g.close()
+        return fn
+
+    def _ask(self, st, their):
+        lead = self.think.lead_for(self.KIND)
+        if lead and not self.quick:
+            lead = max(lead, self.react)
+        if len(self.queue) > lead:
+            return
+        mine = self.queue[:lead]
+        mine += [self._idle(st, k) for k in range(lead - len(mine))]
+        self.queue = list(mine)   # (as promised to the copy)
+        self.tag += 1
+        tag = ("player", id(self), self.tag)
+        self.pending = (tag, self.frame + lead)
+        self.quick = False
+        self.think.submit(tag, self._decide(mine, [their] * lead),
+                          self.KIND)
+
+    def _collect(self):
+        if self.pending is None or not self.think.ready(self.pending[0]):
+            return
+        tag, at = self.pending
+        self.pending = None
+        out = self.think.result(tag)
+        if out is None:
+            return
+        if self.frame > at:
+            self.late += 1
+            self.quick = True
+            return
+        self.answer = (at,) + out
+
+    def _take(self, st):
+        """The answer for this frame, if it still fits."""
+        at, where, plan = self.answer
+        if self.frame < at:
+            return
+        self.answer = None
+        me = st["p"][self.port]
+        if where is not None and (
+                me["state"] != where[0][0] or
+                abs(me["x"] - where[0][1]) + abs(me["y"] - where[0][2]) >
+                FAR):
+            self.missed += 1
+            self.quick = True
+            return
+        move = plan.pick(0, self.rng)
+        self.queue = move.raw() or [NONE] * 4
+        self.decisions.append((self.frame, move.name, move.share, plan))
+
+    # -- meanwhile -----------------------------------------------------------
+
+    def _idle(self, st, k=0):
+        """What it holds with nothing decided: a shield it is in, an
+        aerial's landing cancelled."""
+        state = st["p"][self.port]["state"]
+        if state in SHIELDS:
+            return SHIELD
+        if state in AERIALS and (self.frame + k) % 6 == 3:
+            return TAP
+        if state in S.CAPTURED and (self.frame + k) % 4 < 2:
+            return (0x100, 127, 0, 0, 0, 0, 0)      # mashing out
+        return NONE
+
+    def _drop(self):
+        """What it was doing is over, and what it was thinking of."""
+        self.queue, self.answer = [], None
+        if self.pending is not None:
+            self.think.forget(self.pending[0])
+            self.pending = None
+
+    def _off(self, me):
+        """Off the stage, able to move or not: the Pilot's. On the ledge
+        too."""
+        return me["state"] > GONE and (
+            me["state"] in S.LEDGE or
+            bool(me["air"]) and (abs(me["x"]) > self.half or
+                                 me["y"] < -5.0))
+
+    def _recover(self, st, their):
+        me = st["p"][self.port]
+        if self.pilot is None:
+            if not self._off(me):
+                return None
+            self._drop()
+            self.pilot = Pilot(
+                self.think, self.port, self.target,
+                rng=random.Random(self.rng.random()), react=self.react,
+                half=self.half, memory=self.memory)
+        raw = self.pilot.pad(st, their)
+        if self.pilot.done or me["state"] <= GONE:
+            self.pilot.stop()
+            self.pilot = None
+            self.quick = True
+        return raw
+
+    def pad(self, st, their=NONE):
+        """The raw pad for the next frame."""
+        self.frame += 1
+        p = st.get("p") or []
+        if len(p) <= max(self.port, self.target) or not p[self.port] or \
+                not p[self.target]:
+            return NONE
+        me, them = p[self.port], p[self.target]
+        raw = self._recover(st, tuple(their))
+        if raw is not None:
+            self.percents = None
+            return raw
+        if me["state"] <= GONE or them["state"] <= GONE:
+            self._drop()
+            self.percents = None
+            return NONE
+        now = me["percent"], them["percent"]
+        if self.percents is not None and (
+                now[0] > self.percents[0] or now[1] > self.percents[1]):
+            self._drop()
+            self.quick = True
+        self.percents = now
+        # (headless the answer is there at once; while a person plays it
+        # is asked for on one frame and taken on another)
+        for _ in range(2):
+            self._collect()
+            if self.answer is not None:
+                self._take(st)
+            if self.pending is not None or self.answer is not None:
+                break
+            self._ask(st, tuple(their))
+            if not self.think.ready(self.pending[0] if self.pending
+                                    else None):
+                break
+        return self.queue.pop(0) if self.queue else self._idle(st)
+
+    def close(self):
+        self._drop()
+        if self.pilot is not None:
+            self.pilot.stop()
+            self.pilot = None
+
+
+def raw_of(pad):
+    """The client's pad of a person (a dict, or None) as a raw one."""
+    if not pad:
+        return NONE
+    return tuple(int(pad.get(k, 0)) for k in (
+        "buttons", "lx", "ly", "cx", "cy", "lt", "rt"))
+
+
+class Bot:
+    """`Player` with the face of a trained model (melee_client.opponents
+    .Bot), so that Versus and the Lab play it the same way. Nothing to
+    load, no process: it thinks in copies of the game itself."""
+
+    loaded, error = True, ""
+
+    def __init__(self, n, model, port=1, opponent=0, stage=None, react=18):
+        from melee_engine.fork import InFork
+        self.n, self.model = n, model
+        self.port, self.opponent = port, opponent
+        self.delay = react
+        self.stage_told = stage
+        self.think = InFork(n)
+        self.player = None
+        self.their = NONE
+        self.asked = False
+
+    def ready(self):
+        return True
+
+    def _start(self):
+        try:
+            half = abs(self.n.ledge(side="right")[0])
+        except NativeError:
+            half = 0.0
+        if half < 1.0:
+            half = 85.0           # (a stage with no ledge there)
+        return Player(self.n, self.think, self.port, self.opponent,
+                      react=self.delay, half=half, rng=random.Random())
+
+    def ask(self, fighters, pads):
+        self.their = raw_of(pads[self.opponent]
+                            if self.opponent < len(pads) else None)
+        self.asked = True
+
+    def answer(self, wait=0.0):
+        """This frame's pad, as keywords for Native.pad()."""
+        from melee_engine.opponent import raw_to_pad
+        if not self.asked:
+            return None
+        if self.player is None:
+            self.player = self._start()
+        return raw_to_pad(self.player.pad(self.n.state(), self.their))
+
+    def tell_stage(self, stage):
+        self.stage_told = stage
+        self.again()
+
+    def again(self):
+        if self.player is not None:
+            self.player.close()
+        self.player = None
+        self.asked = False
+
+    def close(self):
+        self.again()
+
+
+class Later:
+    """Decisions as a live game has them, in a run nobody watches: made in
+    a copy forked at the frame they are asked on, for one `lead` frames on,
+    the game waiting meanwhile."""
+    timed = False
+
+    def __init__(self, n, lead=12):
+        self.n, self.lead, self.results = n, lead, {}
+
+    def lead_for(self, kind):
+        return self.lead
+
+    def submit(self, tag, fn, kind="any"):
+        from melee_engine.fork import Fork
+        with Fork(self.n) as copy:
+            self.results[tag] = fn(copy)
+
+    def ready(self, tag):
+        return tag in self.results
+
+    def result(self, tag):
+        return self.results.pop(tag, None)
+
+    forget = result
+
+
+def match(n, p, seconds):
+    """`p` plays its port of the match `n` stands in: {what came of it}."""
+    dealt, lost = [0.0, 0.0], [0, 0]
+    was = [dict(x) for x in n.state()["p"][:2]]
+    for _ in range(int(seconds * 60)):
+        n.pad(p.port, **_pad(p.pad(n.state())))
+        n.step()
+        now = n.state()["p"][:2]
+        for i in (0, 1):
+            if not now[i]:
+                continue
+            if was[i]:
+                dealt[i] += max(0.0, now[i]["percent"] - was[i]["percent"])
+                lost[i] += now[i]["state"] <= 10 < was[i]["state"]
+            was[i] = dict(now[i])
+    return dict(taken=dealt[p.port], dealt=dealt[p.target],
+                died=lost[p.port], killed=lost[p.target])
+
+
+def _pad(raw):
+    from melee_engine.opponent import raw_to_pad
+    return raw_to_pad(raw)
+
+
+def main():
+    ap = argparse.ArgumentParser(description="The search against the "
+                                 "game's own CPU, as fast as it goes.")
+    ap.add_argument("p1", nargs="?", default="fox", help="the search's")
+    ap.add_argument("p2", nargs="?", default="fox", help="the CPU's")
+    ap.add_argument("--cpu", type=int, default=9)
+    ap.add_argument("--seconds", type=float, default=60)
+    ap.add_argument("--copies", type=int, default=8)
+    ap.add_argument("--ms", type=float, default=100)
+    ap.add_argument("--lead", type=int, default=12)
+    ap.add_argument("--react", type=int, default=18)
+    ap.add_argument("--seed", type=int, default=1)
+    args = ap.parse_args()
+    from collections import Counter
+    from native import Native
+    with Native() as n:
+        n.start(args.p1, args.p2, "final-destination", args.seed,
+                p2_human=False, levels=(9, args.cpu))
+        p = Player(n, Later(n, args.lead), 0, 1, react=args.react,
+                   workers=args.copies, ms=args.ms,
+                   rng=random.Random(args.seed),
+                   half=abs(n.ledge(side="right")[0]))
+        print(match(n, p, args.seconds))
+        print("%d decisions, %d not where they were for; %d settled" % (
+            len(p.decisions), p.missed,
+            sum(d[3].settled for d in p.decisions)))
+        print("  ".join("%s %d" % x for x in Counter(
+            d[1] for d in p.decisions).most_common(20)))
+        p.close()
+
+
+if __name__ == "__main__":
+    main()
