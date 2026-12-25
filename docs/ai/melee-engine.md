@@ -910,9 +910,11 @@ each first copy wrote over that old mirror, shared, page by page. `host_rb_start
 of it.) Frames over 18.5 ms: 1% without it, 6% with it. Not Python (thinking in another
 process is as late) and not the fork: the game's drawing takes 12 ms of a frame's
 processor time on a fast core, and beside busy copies the system moves it to an efficiency
-core two thirds of the time, where it takes 21 (a processor with both kinds). Kept on the
-fast cores (sched_setaffinity, every thread) 5 of 564 frames were late while it thought
-where 84 of 580 were, the fork's own frames aside. The client does not do that yet.
+core two thirds of the time, where it takes 21 (a processor with both kinds). So the
+window build keeps to the fast cores where the system says which they are, and its copies
+have every core (`src/host/cores.c`; `MELEE_ALL_CORES=1` turns it off;
+`tests/native/cores.py`): 0.4% of frames late without thinking (1.8% before), 2.2% with it
+(5.0%), 4 of 581 while it thinks (71 of 579) but for the fork's own frames.
 
 Two faults of its score, found by playing it: a hit fighter about to land with no tech
 planned was worth its hitstun alone, so not teching looked free (it now counts the bounce

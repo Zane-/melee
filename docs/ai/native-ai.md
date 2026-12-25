@@ -138,6 +138,8 @@ by eye, not pixel by pixel.
 It runs faster than the game needs: a frame of that match takes about 6 ms with the
 software renderer and 4 ms on this machine's GPU (240 a second), where the game wants one
 every 16.7 ms. `MELEE_TIMING=1` logs where a frame's time goes every 60 frames;
+`MELEE_ALL_CORES=1`
+lets the game run on a processor's efficiency cores too (`src/host/cores.c`);
 `MELEE_DEBUGGER=1` lets a debugger that is not the game's parent attach (the kernel's
 default forbids it), which is how the slow part below was found.
 

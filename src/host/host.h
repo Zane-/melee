@@ -299,6 +299,10 @@ void host_frame_tick(void);
 /// The window build only (window.c): open the window; end one drawn frame
 /// and begin the next.
 void host_window_init(void);
+
+/* cores.c: the game on the processor's fast cores, its copies on all */
+void host_cores_fast(void);
+void host_cores_all(void);
 void host_window_frame(void);
 /* audio.c: sound */
 void host_audio_frame(void);

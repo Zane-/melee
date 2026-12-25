@@ -682,6 +682,7 @@ static const char* engine_fork(const char* line)
 #ifndef _WIN32
         setpriority(PRIO_PROCESS, 0, 10);
 #endif
+        host_cores_all();
         /* whoever stops it, it goes quietly */
         signal(SIGPIPE, SIG_DFL);
         printf("@ ok fork\n");

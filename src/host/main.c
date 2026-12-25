@@ -263,6 +263,7 @@ int main(int argc, char** argv)
 #endif
     {
         host.draw = 1;
+        host_cores_fast(); /* (its threads keep to them too) */
         host_window_init();
     }
 #endif
