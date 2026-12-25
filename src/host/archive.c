@@ -272,16 +272,85 @@ RAW_COPY(2)
 RAW_COPY(4)
 RAW_COPY(8)
 
+/// The descriptors are constants: unprotect one to patch it.
+static DatType* patchable(const DatType* t)
+{
+    long page = sysconf(_SC_PAGESIZE);
+    uintptr_t start = (uintptr_t) t & ~(uintptr_t) (page - 1);
+    uintptr_t end = (uintptr_t) (t + 1);
+    mprotect((void*) start, end - start, PROT_READ | PROT_WRITE);
+    return (DatType*) t;
+}
+
+/* --- numbers a header calls bytes ------------------------------------------
+ * Yoshi's attributes are read through two structs. The one the readers
+ * convert by (_ftYoshiAttributes) has bytes from 0xEC to 0x113 (pad_xEC);
+ * his egg throw reads ten floats there through the other (ftYs_DatAttrs).
+ * Left as the file's big-endian bytes they were garbage: the egg left at
+ * 7e7 units a frame, spinning so fast (1e23) that the game could loop for
+ * ever on its angle (it_80271830). So these words are converted after the
+ * rest. The other fighters' attributes have such gaps too (the Ice
+ * Climbers', Jigglypuff's, Link's), which nothing in the game reads.
+ */
+#define YOSHI_WORDS 0xEC
+#define YOSHI_WORDS_END 0x114
+
+static void (*yoshi_convert)(DatArchive*, uint32_t, void*);
+static void (*yoshi_read)(DatArchive*, uint32_t, void*, const DatParent*);
+
+static void yoshi_words(DatArchive* a, uint32_t offset, void* native)
+{
+    if (native == NULL ||
+        (uint64_t) offset + YOSHI_WORDS_END > a->archive->size)
+    {
+        return;
+    }
+    for (int i = YOSHI_WORDS; i < YOSHI_WORDS_END; i += 4) {
+        uint32_t word = be32(a->archive->data + offset + i);
+        memcpy((char*) native + i, &word, 4);
+    }
+}
+
+static void yoshi_convert_words(DatArchive* a, uint32_t offset, void* native)
+{
+    yoshi_convert(a, offset, native);
+    yoshi_words(a, offset, native);
+}
+
+static void yoshi_read_words(DatArchive* a, uint32_t offset, void* native,
+                             const DatParent* parent)
+{
+    yoshi_read(a, offset, native, parent);
+    yoshi_words(a, offset, native);
+}
+
+static void convert_byte_gaps(void)
+{
+    const DatType* t =
+        melee_dat_schema.types[DAT_TYPE_struct__ftYoshiAttributes];
+    DatType* w;
+    /* (a host with another layout would need other offsets) */
+    if (t->size != t->native_size) {
+        host_fatal("Yoshi's attributes: 0x%X bytes here, 0x%X on the disc",
+                   (unsigned) t->native_size, (unsigned) t->size);
+    }
+    w = patchable(t);
+    yoshi_convert = t->convert;
+    yoshi_read = t->read;
+    w->convert = yoshi_convert_words;
+    w->read = yoshi_read_words;
+}
+
 static void keep_disc_order(void)
 {
     static int done;
     const DatSchema* s = &melee_dat_schema;
-    long page = sysconf(_SC_PAGESIZE);
 
     if (done) {
         return;
     }
     done = 1;
+    convert_byte_gaps();
     for (uint32_t i = 1; i < s->ntypes; i++) {
         DatType* t = (DatType*) s->types[i];
         void (*copy)(DatArchive*, uint32_t, void*);
@@ -298,11 +367,7 @@ static void keep_disc_order(void)
         for (int n = 0; copy != NULL && host_ppc_layout_names[n] != NULL; n++)
         {
             if (strcmp(host_ppc_layout_names[n], t->name) == 0) {
-                /* The descriptors are constants: unprotect to patch one. */
-                uintptr_t start = (uintptr_t) t & ~(uintptr_t) (page - 1);
-                uintptr_t end = (uintptr_t) (t + 1);
-                mprotect((void*) start, end - start, PROT_READ | PROT_WRITE);
-                t->convert = copy;
+                patchable(t)->convert = copy;
                 break;
             }
         }
