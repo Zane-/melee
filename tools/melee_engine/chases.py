@@ -19,6 +19,7 @@ special, nothing). "caught": grabbed or hit again after the throw;
 "escaped": free and untouched for half a second.
 """
 import argparse
+import json
 import os
 import random
 import sys
@@ -203,6 +204,9 @@ def chase_once(n, option, then, react=15, seed=1, percent=20.0, gap=12.0,
                back=chase.back if chase else None,
                log=list((chase or thought).log) if chase or thought
                else [],
+               # where it ended: units apart, and what the opponent did
+               apart=round(abs(me["x"] - st["p"][1]["x"]), 1),
+               doing=st["p"][1]["state"],
                memory=opp.ctx.memory)
     if show:
         print("    %s then %s (react %d): %s%s after %d frames; waited: %s; "
@@ -249,9 +253,10 @@ def main():
                     "from each time, 0-3")
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--show", action="store_true")
+    ap.add_argument("--json", help="every chase too, written here")
     args = ap.parse_args()
     lates = [int(x) for x in args.late.split("-")]
-    t0 = time.time()
+    t0, every = time.time(), []
     cpus = TOP if args.cpu == "top" else args.cpu.split(",")
     for cpu in cpus:
         throw = args.throw or THROWS.get(cpu, ("dthrow", 20))[0]
@@ -280,6 +285,11 @@ def main():
                                     "down": (0, -1)}.get(args.di))
                             memory = {"chase": r["memory"].get("chase", {})}
                             caught += r["end"] == "caught"
+                            every.append(dict(
+                                {k: v for k, v in r.items()
+                                 if k not in ("memory", "option")},
+                                cpu=cpu, react=react, option=o, then=then,
+                                run=run))
                             key = "%s/%s" % (r["stance"], r["cover"])
                             ways[key] = ways.get(key, 0) + 1
                         print("%-15s %s react %2d  %-9s then %-9s caught "
@@ -289,6 +299,9 @@ def main():
                                       "%s x%d" % kv
                                       for kv in sorted(ways.items()))),
                               flush=True)
+    if args.json:
+        with open(args.json, "w") as f:
+            json.dump(every, f)
     print("%.0f s" % (time.time() - t0))
     return 0
 

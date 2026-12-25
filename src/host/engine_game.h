@@ -530,6 +530,7 @@ static int game_deep(int m)
 static int game_ready(GameNode* nd, int s, int limit, int* moves)
 {
     GameSide* me = &game_side[s];
+    int waited = 0;
     game_back(nd->at, nd->t0);
     take_side(s);
     for (int k = 0; k < 2; k++) {
@@ -546,6 +547,12 @@ static int game_ready(GameNode* nd, int s, int limit, int* moves)
     while (eng.t >= me->end && !eng.scene_end) {
         int n;
         mark();
+        if (waited++ > 0) {
+            /* (one record for the wait, not one a frame: rollback keeps
+               24, and a reaction can be longer) */
+            host_rb_merge();
+            eng.marks--;
+        }
         n = moves_for(moves, eng.marks, eng.t);
         if (n > 1) {
             return n;
