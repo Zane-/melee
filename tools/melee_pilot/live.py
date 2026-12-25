@@ -86,6 +86,7 @@ class Live(arena.Agent):
         self.rest = self.prev
         self.log = collections.deque(maxlen=N - 1)    # the last steps
         self.away = False           # somebody else plays
+        self.early = None           # what first() worked out
         graph, rest = self.graph, self.rest
 
         def game(e):
@@ -148,6 +149,7 @@ class Live(arena.Agent):
             self.queue = collections.deque(
                 [np.zeros(1, arena.RAW)] * (G.DELAY - self.late))
         self.log.clear()
+        self.early = None
 
     def played(self, raw, me, them, stage, goal=None):
         """After frame n's game: another pressed `raw` for frame n + 1."""
@@ -172,6 +174,7 @@ class Live(arena.Agent):
             e = dict(e, goal=np.zeros((1, G.DIM), np.float32)
                      if goal is None else np.array(goal, np.float32))
             self.base = self.force(self.params, e, self.last, self.base)
+        self.early = None
         self.hold.append(self._entry(me, them, stage, None))
         self.fresh = np.zeros(1, bool)
         self.last = self._pressed(raw)
@@ -194,9 +197,13 @@ class Live(arena.Agent):
         self.log.clear()
         for part in PARTS:
             x = jax.tree.map(lambda *v: np.stack(v), *es[part])
-            carry, (axes, buttons, prev, hidden) = self.decide(
-                self.params, carry[0], x, there[part], carry[1],
-                self.strength, carry[2])
+            if part.stop == 1 and there[0] and self.early is not None and \
+                    np.array_equal(self.early[0], es[0]["goal"]):
+                carry, (axes, buttons, prev, hidden) = self.early[1]
+            else:
+                carry, (axes, buttons, prev, hidden) = self.decide(
+                    self.params, carry[0], x, there[part], carry[1],
+                    self.strength, carry[2])
             got = arena.raw(np.asarray(axes)[:, 0], np.asarray(buttons)[:, 0])
             pads += [got[i:i + 1] for i in range(len(got))]
             for i in range(len(got)):
@@ -211,16 +218,18 @@ class Live(arena.Agent):
 
     def first(self, goal=None):
         """After played(): the pad of n + 2 if it is handed back on the next
-        frame, with this goal [1, DIM]. Changes nothing: the handback
-        decides the same."""
+        frame, with this goal [1, DIM]. The handback then begins with it,
+        if its goal is the same, instead of working it out again."""
         e = self.hold[0]
         if e is None:
             return np.zeros(1, arena.RAW)
         e = dict(e, goal=np.zeros((1, G.DIM), np.float32) if goal is None
                  else np.array(goal, np.float32))
-        axes, buttons, _, _ = self.decide(
+        got = self.decide(
             self.params, self.key, jax.tree.map(lambda v: v[None], e),
-            np.ones(1, bool), self.last, self.strength, self.base)[1]
+            np.ones(1, bool), self.last, self.strength, self.base)
+        axes, buttons, _, _ = got[1]
+        self.early = e["goal"], got
         return arena.raw(np.asarray(axes)[:, 0], np.asarray(buttons)[:, 0])
 
     def _pressed(self, raw):

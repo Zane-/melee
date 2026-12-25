@@ -128,10 +128,24 @@ def main():
     at[0] = "a new match"
     away(50, "before a new match")
     body.reset()
-    got = [body.pad(state(i)) for i in range(40)]
-    ok["a new match: 18 frames at rest, then its own"] = \
-        got[:18] == [NONE] * 18 and len(set(got[18:])) >= 1 and \
+    got, plans = [], []
+    for i in range(60):
+        plans.append(body.plan(state(i), 18))
+        got.append(body.pad(state(i)))
+    ok["a match ended while away: 18 frames at rest, then its own"] = \
+        got[:18] == [NONE] * 18 and len(set(got[18:])) > 1 and \
         body.missed == 0
+    ok["  and nothing wrong said %s" % body.errors] = not body.errors
+    ok["  and its pads in their places"] = all(
+        got[i + j] == p for i, plan in enumerate(plans)
+        for j, p in enumerate(plan) if i + j < 60)
+    body.played(NONE, state(60))      # and one ended on its first frame
+    body.reset()
+    body.played(NONE, state(0))       # one that begins away
+    body.again(state(1))
+    got = [body.pad(state(i)) for i in range(1, 40)]
+    ok["a match that begins away"] = not body.errors and \
+        body.missed == 0 and got[:17] == [NONE] * 17
     at[0] = "closing"
     body.close()
     signal.alarm(0)

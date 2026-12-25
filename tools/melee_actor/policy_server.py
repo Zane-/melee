@@ -111,8 +111,13 @@ class Pilot:
         now = self.p[:, 0], self.p[:, 1], np.zeros(1, np.uint8)
         key, prev = self.agent.key, self.agent.prev
         hidden, queue = self.agent.hidden, list(self.agent.queue)
-        self.agent.step(*now)
-        self.agent.played((0,) * 7, *now)
+        # (a takeover as in a match, after frames of its own: else the first
+        # one compiles what an empty memory never ran, and its pads are late)
+        for _ in range(goals.DELAY + 2):
+            self.agent.step(*now)
+        for _ in range(2):
+            self.agent.played((0,) * 7, *now)
+        self.agent.first(np.zeros((1, goals.DIM), np.float32))
         list(self.agent.handback(*now))
         self.agent.again()
         self.agent.key, self.agent.prev = key, prev
@@ -120,11 +125,16 @@ class Pilot:
         self.agent.queue.clear()
         self.agent.queue.extend(queue)
 
-    def see(self):
-        """The game's state as the network's players and stage."""
+    def begin(self):
+        """A new match, if one was said: before anything asks whose turn it
+        is, or a match that ended with the engine playing leaves it away."""
         if self.first:
             self.agent.again()
             self.first, self.goal = False, None
+
+    def see(self):
+        """The game's state as the network's players and stage."""
+        self.begin()
         for j, i in enumerate((self.port, self.opponent)):
             self.arena.seen(self.game.p[i], self.p[0, j])
         return self.p[:, 0], self.p[:, 1], self.np.full(
@@ -152,6 +162,7 @@ class Pilot:
             goal.get("move"), age)[None]
 
     def act(self, goal=None):
+        self.begin()
         if self.agent.away:         # asked for a pad: its own again
             pads = [p for part in self.handback(goal) for p in part]
             self.game.out = self.pad(dict(zip(
@@ -301,8 +312,11 @@ def main():
                             n += len(pads)
                             say(dict(pads=pads, more=n < 19))
                 except Exception as e:       # said, and it goes on
-                    say(dict(pads=[], error="%s: %s" % (
-                        type(e).__name__, str(e)[:300])))
+                    # (a pad was asked for: one, so the others stay in
+                    # their places)
+                    say(dict(pads=[[0] * 7] if msg.get("fixed") else [],
+                             error="%s: %s" % (type(e).__name__,
+                                               str(e)[:300])))
                 continue
             if isinstance(player, Pilot):
                 player.act(msg.get("goal"))

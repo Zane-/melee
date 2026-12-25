@@ -70,6 +70,12 @@ def main():
     a.add_argument("model")
     a.add_argument("--seconds", type=float, default=30)
     a.add_argument("--driver")
+    a.add_argument("--wait", type=float, default=0.005,
+                   help="with --live: seconds a pad may take")
+    a.add_argument("--live", action="store_true",
+                   help="as the client: a pad may take --wait, a plan nothing; "
+                   "a plan is asked on every frame of its own, a handback's "
+                   "too")
     o = a.parse_args()
     n = Native(exe=os.path.expanduser("~/melee-training/bin/melee_headless"),
                disc=os.path.expanduser("~/Projects/melee/build/disc"))
@@ -84,19 +90,22 @@ def main():
             spec.loader.exec_module(hy)
             driver = hy.Driver(body, other, hy.Meeting(1, 0, 12, 85))
         body.wait, plans, played, away = 1.0, {}, {}, 0
+        if o.live:
+            body.wait, body.plan_wait = o.wait, 0.0
         whose, backs, gone = [], 0, 0
         frames = int(o.seconds * 60)
         t0 = time.perf_counter()
         for f in range(frames):
-            due = t0 + f / 60
-            if time.perf_counter() < due:
-                time.sleep(due - time.perf_counter())
+            time.sleep(max(0.0, t0 + f / 60 - time.perf_counter()))
             st = n.state()
             body.goal = GOALS[f // 100 % 3]
             s = time.perf_counter()
             if driver:
                 was = driver.engine
                 raw = driver.pad(st)
+                if o.live and not driver.engine:
+                    # (as script.py asks, after the pad)
+                    body.plan(st, 18)
                 if was and not driver.engine:
                     backs += 1
                     after.append((time.perf_counter() - s) * 1000)
@@ -116,7 +125,8 @@ def main():
                     raw = other.pad(st)
                     body.played(raw, st)
                 else:
-                    if f % 7 == 0 and not any(whose[-6:]) and not back:
+                    if o.live or f % 7 == 0 and not any(whose[-6:]) and \
+                            not back:
                         plans[f] = body.plan(st, 18)
                     raw = body.pad(st)
                     if back:
@@ -137,6 +147,8 @@ def main():
             n.step()
         good = bad = 0
         for f, plan in plans.items():
+            while o.live and plan and plan[-1] == (0,) * 7:
+                plan = plan[:-1]  # not decided or not come yet
             for i, q in enumerate(plan):
                 if f + i >= frames or whose[f + i]:
                     break
@@ -152,7 +164,7 @@ def main():
                 good > 500 and bad == 0
         # (whose turn it is with --driver is the engine side's to say)
         ok["%d handbacks" % backs] = backs >= (1 if driver else 3)
-        ok["no pad late"] = body.missed == 0
+        ok["no pad late (%d)" % body.missed] = body.missed == 0
         ok["nothing wrong said"] = not body.errors
         mine = [played[f] for f in range(frames) if not whose[f]]
         ok["it plays"] = len(set(mine)) > 30
@@ -162,6 +174,7 @@ def main():
             frames=frames, seconds=round(time.perf_counter() - t0, 1),
             engine_frames=sum(whose),
             pad_ms_p50=round(took[len(took) // 2], 2),
+            pad_ms_most=round(took[-1], 2),
             pad_ms_p99=round(took[int(len(took) * .99)], 2),
             handback_ms_p50=round(after[len(after) // 2], 2),
             handback_ms_most=round(after[-1], 2), errors=body.errors[:3])))

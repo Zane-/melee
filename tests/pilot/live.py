@@ -176,7 +176,9 @@ for before, length in ((60, 25), (60, 1), (60, 7), (60, 90), (5, 40), (0, 30),
         said.append(ref.step(*at(t), ages[t - n + 18:t - n + 19])
                     if t >= 0 else np.zeros(1, arena.RAW))
         ref.queue.clear() if t < 0 else None
-    early = b.first(ages[:1])
+    # (worked out ahead for this goal, for another, or not at all)
+    early = b.first(ages[:1]) if length % 3 == 0 else \
+        b.first(goal) if length % 3 == 1 else None
     parts = list(b.handback(*at(n), goals=ages))
     pads2 = np.concatenate(parts)
     same = sum((x == y).all() for x, y in zip(pads2, np.concatenate(said)))
@@ -189,7 +191,7 @@ for before, length in ((60, 25), (60, 1), (60, 7), (60, 90), (5, 40), (0, 30),
         before, length), ok, "%.1e" % d)
     check("  handback: the plain agent from there", same == 19 and d2 < 1e-4
           and d3 < 1e-4 and [len(x) for x in parts] == [1, 1, 1, 4, 12]
-          and more and (early == parts[0]).all(),
+          and more and (length % 3 != 0 or (early == parts[0]).all()),
           "%d of 19 pads, %.1e, then %.1e" % (same, d2, d3))
     check("  18 pads kept for the frames after", len(b.queue) == 18)
     # taken again at once, and given back

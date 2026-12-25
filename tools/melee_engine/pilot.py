@@ -93,13 +93,18 @@ class ModelBody:
     a Pilot already running, which stays."""
 
     def __init__(self, goal, model, port=1, target=0,
-                 stage="final-destination", strength=3.0, wait=1.0):
-        """wait: seconds `pad`, `plan` and `again` may wait for a pad that
-        is not there yet."""
+                 stage="final-destination", strength=3.0, wait=1.0,
+                 plan_wait=None):
+        """wait: seconds `pad` may wait for a pad that is not there yet;
+        plan_wait: `plan`'s (None: the same). For a game a person plays
+        wait=0.005, plan_wait=0: a few frames after a handback `plan` then
+        has at rest what is not decided yet, instead of holding a frame up
+        until it is."""
         self.mine = not isinstance(model, Pilot)
         self.pilot = Pilot(model, port, target, stage, strength) \
             if self.mine else model
         self.bot, self.goal, self.wait = self.pilot.bot, goal, wait
+        self.plan_wait = plan_wait
         self.missed = 0           # frames whose pad had not come
         self.errors = []
         self.reset(tell=not self.mine)
@@ -142,10 +147,10 @@ class ModelBody:
             self.q += pads[late:]
         return True
 
-    def _until(self, n):
+    def _until(self, n, wait=None):
         """Wait for `n` pads; those that have come are always taken."""
         import time
-        end = time.time() + self.wait
+        end = time.time() + (self.wait if wait is None else wait)
         while self._waiting():
             left = max(0.0, end - time.time()) if len(self.q) < n else 0.0
             if not self._read(left):
@@ -192,9 +197,14 @@ class ModelBody:
         return self.last
 
     def plan(self, st, k):
-        k = min(k, AHEAD)
-        self._until(k)
-        return self.q[:k] + [NONE] * (k - len(self.q))
+        """The next k pads (18 are decided at most), and at rest (NONE)
+        from the first not decided or not come. That matters to nobody's
+        memory: what is really pressed is told (`played`)."""
+        self._until(min(k, AHEAD), self.plan_wait)
+        out = self.q[:k]
+        if self.back and not out and self.first and self.then == self.goal:
+            out = [self.first]    # (handed back this frame)
+        return out + [NONE] * (k - len(out))
 
     def played(self, raw, st, their=None):
         if not self.away:
