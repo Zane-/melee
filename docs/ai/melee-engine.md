@@ -877,6 +877,18 @@ What it leaves out: a side free early waits for `react` before it chooses again 
 into a jab is not found unless the first connects); a hit fighter does not steer its
 flight; no transposition table. No drill uses it yet.
 
+**Spread over copies** (`tools/melee_engine/general.py`, `think`). Settling one exchange in
+one game took 386 ms (median of 18 positions, 19 to 1,069). Its parts depend only on the
+position, so forked copies standing at the same frame take them one at a time: `list=1`
+(what each side may do), `try=SIDE:MACRO` (one move alone), `a=PADS b=PADS` (one pair, and
+with DEPTH over 1 searched on from its end). The choosing between them is done in Python.
+Not measured yet; from the costs of the parts, about 65 ms with 8 copies and 52 with 12.
+
+Two faults of its score, found by playing it: a hit fighter about to land with no tech
+planned was worth its hitstun alone, so not teching looked free (it now counts the bounce
+and the floor); and with the other fighter past the ledge the centre was the best place to
+stand (now that ledge is).
+
 ### When it is made
 
 The answers are wanted before the opponent can first act after its throw, so the table

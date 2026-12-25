@@ -2905,6 +2905,7 @@ static void tree(int at, int t0)
 /* ---- the general tree --------------------------------------------------- */
 
 static void print_pads(const Line* l);
+static float parse_weight(const char* line, const char* key, float def);
 #include "engine_game.h"
 
 /// A line's pads: "N BUTTONS LX LY CX CY L R" segments joined by ",".
@@ -3292,6 +3293,12 @@ const char* host_engine_begin(const char* line)
         eng.w.ko = parse_weight(line, "ko", 100.0F);
         eng.w.taken = parse_weight(line, "taken", 1.0F);
         eng.w.held = parse_weight(line, "held", 8.0F);
+        {
+            const char* why = game_parse(line);
+            if (why != NULL) {
+                return why;
+            }
+        }
     }
     eng.trial_end = 0;
     eng.hold_allowed = (1u << H_IN) | (1u << H_NONE);

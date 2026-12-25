@@ -33,9 +33,10 @@
  * matrix; OPEN: what each side could still gain by a move left out of it,
  * -1 if there was no time to ask them all), for each side's candidates in
  * the game "@ choice SIDE SHARE NAME FRAMES PADS" (SIDE 0 PORT,
- * 1 TARGET), the matrix row by row "@ row VALUE,...", each followed by "@ cells FRAMES:HURT0:HURT1,..." (that row's
- * exchanges: how long, the damage each side has taken by its end), and
- * "@ end".
+ * 1 TARGET), the matrix row by row "@ row VALUE,...", each followed by
+ * "@ cells FRAMES:HURT0:HURT1,..." (that row's exchanges: how long, the
+ * damage each side has taken by its end), and "@ end". Or one part of it,
+ * for a search spread over copies of the game (ASK_*, below).
  */
 
 #define GAME_DEPTH 4  /* exchanges at most */
@@ -45,6 +46,10 @@
 #define GAME_SPAN 120 /* frames of an exchange at most */
 #define GAME_LEFT 500 /* a node deeper needs this many frames of budget */
 #define GAME_DOWN 24.0F /* lying down is worth this many frames of lag */
+#define GAME_BOUNCE 26.0F /* a missed tech's bounce, before that */
+#define GAME_FALL 20.0F /* a floor this close below is about to be hit */
+#define MS_DOWN_BOUND_U 183
+#define MS_DOWN_BOUND_D 191
 #define GAME_SEEN 0.02F /* a cell played less often is not searched deeper */
 
 enum { KIND_DEFEND, KIND_STRIKE, KIND_GRAB, KIND_RETREAT, KIND_APPROACH,
@@ -125,6 +130,33 @@ static int side_stuck(int s)
                                        : game_side[s].ia_own[eng.t]);
 }
 
+/// Hit and falling onto a floor it will reach before long, with nothing
+/// planned: a missed tech.
+static int game_falls(Fighter* fp)
+{
+    int m = (int) fp->motion_id;
+    return airborne(fp) && fp->self_vel.y + fp->x8c_kb_vel.y < 0.0F &&
+           (m == MS_DAMAGE_FALL ||
+            (m >= MS_DAMAGE_FIRST && m <= MS_DAMAGE_LAST)) &&
+           floor_below(fp, GAME_FALL) >= 0.0F;
+}
+
+/// Where a fighter stands: place_of, but on the stage with the other past
+/// the ledge, that ledge is the place to be and not the centre.
+static float game_place(Fighter* fp, Fighter* other, float half)
+{
+    float x = fp->cur_pos.x, edge;
+    if (other == NULL || fabsf(x) > half ||
+        fabsf(other->cur_pos.x) <= half ||
+        (int) fp->motion_id <= MS_DEAD_LAST)
+    {
+        return place_of(fp, half);
+    }
+    edge = other->cur_pos.x > 0.0F ? half : -half;
+    return 200.0F * (1.0F - fabsf(x - edge) / (2.0F * half)) -
+           4.0F * hitstun_of(fp);
+}
+
 /// The position now, from side 0's view.
 static float game_value(void)
 {
@@ -145,7 +177,10 @@ static float game_value(void)
         }
         v[s] = -(s == 0 ? eng.w.taken : eng.w.dmg) *
                    (f[s]->dmg.x1830_percent - game_pct[s]) +
-               eng.w.pos * place_of(f[s], half);
+               eng.w.pos * game_place(f[s], fighter_of(s == game_cur
+                                                           ? eng.target
+                                                           : eng.port),
+                                      half);
         if ((int) f[s]->motion_id >= MS_CAPTURE_FIRST &&
             (int) f[s]->motion_id <= MS_CAPTURE_LAST)
         {
@@ -156,6 +191,13 @@ static float game_value(void)
             (int) f[s]->motion_id <= MS_DOWN_LAST)
         {
             lag[s] = GAME_DOWN; /* (whatever it does next is that slow) */
+            if ((int) f[s]->motion_id == MS_DOWN_BOUND_U ||
+                (int) f[s]->motion_id == MS_DOWN_BOUND_D)
+            {
+                lag[s] += GAME_BOUNCE;
+            }
+        } else if (game_side[s].end <= eng.t && game_falls(f[s])) {
+            lag[s] += GAME_BOUNCE + GAME_DOWN; /* about to lie there */
         }
         if ((float) (game_side[s].end - eng.t) > lag[s]) {
             lag[s] = (float) (game_side[s].end - eng.t);
@@ -279,12 +321,11 @@ static int game_deep(int m)
     return 0;
 }
 
-/// What side `s` may do at node `nd`: its macros, or the one candidate of
-/// going on as it was.
-static void game_gather(GameNode* nd, int s, int limit, int depth)
+/// Side `s` at node `nd`, taken to the first frame it can choose on, that
+/// frame marked (eng.marks): how many macros it may begin there (`moves`),
+/// or 0 where it cannot before frame `limit`.
+static int game_ready(GameNode* nd, int s, int limit, int* moves)
 {
-    int moves[M_COUNT], n = 0, ready = 0, at, t, base;
-    long spent = eng.spent;
     GameSide* me = &game_side[s];
     game_back(nd->at, nd->t0);
     take_side(s);
@@ -294,28 +335,55 @@ static void game_gather(GameNode* nd, int s, int limit, int depth)
         game_side[k].end = nd->t0 + nd->left[k];
         game_side[k].idle = nd->idle[k];
     }
-    nd->n[s] = 0;
     while (eng.t < me->end && eng.t < limit) {
         if (!play(me->plan[eng.t])) {
             break;
         }
     }
-    base = eng.t;
-    while (base >= me->end && !eng.scene_end) {
+    while (eng.t >= me->end && !eng.scene_end) {
+        int n;
         mark();
         n = moves_for(moves, eng.marks, eng.t);
         if (n > 1) {
-            ready = 1;
-            break;
+            return n;
         }
         if (eng.t >= limit || !play(me->idle)) {
             break;
         }
     }
-    at = eng.marks;
-    t = eng.t;
-    for (int i = 0; ready && i < n; i++) {
-        Candidate* c;
+    return 0;
+}
+
+/// Macro `m` of side `s` tried alone from the frame it can choose on
+/// (marked `at`, `t` frames from the root), into `c`.
+static void game_try(GameNode* nd, int s, int m, int at, int t, Candidate* c)
+{
+    game_back(at, t);
+    eng.exact = 2;
+    eng.over = 0;
+    run_macro(m);
+    eng.exact = 0;
+    eng.trials++;
+    c->move = m;
+    /* (over: the last frame is the next move's first) */
+    c->len = eng.t - nd->t0 - eng.over;
+    if (c->len > GAME_SPAN) {
+        c->len = GAME_SPAN;
+    }
+    memcpy(c->pads, eng.path + nd->t0, sizeof(HostPad) * (size_t) c->len);
+    game_side[s].end = eng.t;
+    c->solo = s == 0 ? game_value() : -game_value();
+}
+
+/// What side `s` may do at node `nd`: its macros, or the one candidate of
+/// going on as it was.
+static void game_gather(GameNode* nd, int s, int limit, int depth)
+{
+    int moves[M_COUNT], n = game_ready(nd, s, limit, moves);
+    int at = eng.marks, t = eng.t;
+    long spent = eng.spent;
+    nd->n[s] = 0;
+    for (int i = 0; i < n; i++) {
         int slot = nd->n[s];
         if (!game_allows(moves[i]) || (depth > 0 && !game_deep(moves[i]))) {
             continue;
@@ -326,23 +394,7 @@ static void game_gather(GameNode* nd, int s, int limit, int depth)
         {
             break;
         }
-        game_back(at, t);
-        eng.exact = 2;
-        eng.over = 0;
-        run_macro(moves[i]);
-        eng.exact = 0;
-        eng.trials++;
-        c = &nd->c[s][slot];
-        c->move = moves[i];
-        /* (over: the last frame is the next move's first) */
-        c->len = eng.t - nd->t0 - eng.over;
-        if (c->len > GAME_SPAN) {
-            c->len = GAME_SPAN;
-        }
-        memcpy(c->pads, eng.path + nd->t0,
-               sizeof(HostPad) * (size_t) c->len);
-        me->end = eng.t;
-        c->solo = s == 0 ? game_value() : -game_value();
+        game_try(nd, s, moves[i], at, t, &nd->c[s][slot]);
         nd->n[s]++;
     }
     if (nd->n[s] == 0) {
@@ -595,6 +647,22 @@ static void game_settle(GameNode* nd, long start, long budget)
     }
 }
 
+/// Node `nd` is the position here, marked `at`, `t0` frames from the root.
+static void game_enter_node(GameNode* nd, int at, int t0)
+{
+    nd->at = at;
+    nd->t0 = t0;
+    nd->still = game_value();
+    for (int s = 0; s < 2; s++) {
+        int left = game_side[s].end - t0;
+        left = left < 0 ? 0 : left > GAME_SPAN ? GAME_SPAN : left;
+        nd->left[s] = left;
+        memcpy(nd->plan[s], game_side[s].plan + t0,
+               sizeof(HostPad) * (size_t) left);
+        nd->idle[s] = game_side[s].idle;
+    }
+}
+
 /// The position here (marked `at`, `t0` frames from the root), `depth`
 /// exchanges from it: its value to side 0, both playing their best.
 static float game_node(int depth, int at, int t0, long budget)
@@ -607,17 +675,7 @@ static float game_node(int depth, int at, int t0, long budget)
     if (depth + 1 > game_deepest) {
         game_deepest = depth + 1;
     }
-    nd->at = at;
-    nd->t0 = t0;
-    nd->still = game_value();
-    for (int s = 0; s < 2; s++) {
-        int left = game_side[s].end - t0;
-        left = left < 0 ? 0 : left > GAME_SPAN ? GAME_SPAN : left;
-        nd->left[s] = left;
-        memcpy(nd->plan[s], game_side[s].plan + t0,
-               sizeof(HostPad) * (size_t) left);
-        nd->idle[s] = game_side[s].idle;
-    }
+    game_enter_node(nd, at, t0);
     for (int s = 0; s < 2; s++) {
         game_gather(nd, s, t0 + eng.game_react, depth);
     }
@@ -687,6 +745,158 @@ static float game_node(int depth, int at, int t0, long budget)
     return nd->value;
 }
 
+/* One part of the search, for whoever spreads it over copies of the game
+   (tools/melee_engine/general.py), each at the same root: what the sides may
+   do ("list=1"), one macro tried alone ("try=SIDE:MACRO", its number in
+   "engine macros"), one pair of candidates played ("a=PADS b=PADS", "-":
+   that side goes on as it is) and, DEPTH more than 1, searched on from.
+   The replies: "@ still VALUE" (the position as it is) and "@ can SIDE
+   MACRO:KIND:NAME,..." for both (none: it goes on); "@ tried SOLO FRAMES
+   PADS"; "@ pair VALUE OVER FRAMES HURT0 HURT1 NODES DEEPEST". */
+enum { ASK_ALL, ASK_LIST, ASK_TRY, ASK_PAIR };
+static struct {
+    int what, side, move;
+    int moves[2][M_COUNT], n[2];
+    float value, hurt[2];
+    int over, frames;
+} game_ask;
+
+/// "N:BUTTONS:LX:LY:CX:CY:L:R,..." (or "-") after `key` in `line`, into
+/// `c`. 0: no such key, or not pads.
+static int parse_pads(const char* line, const char* key, Candidate* c)
+{
+    const char* p = strstr(line, key);
+    c->len = 0;
+    c->move = M_WAIT; /* (any: its pads are what is played) */
+    if (p == NULL) {
+        return 0;
+    }
+    p += strlen(key);
+    if (*p == '-') {
+        c->move = -1;
+        return 1;
+    }
+    for (;;) {
+        int n = 0, lx, ly, cx, cy, lt, rt, used = 0;
+        unsigned buttons;
+        if (sscanf(p, "%d:%x:%d:%d:%d:%d:%d:%d%n", &n, &buttons, &lx, &ly,
+                   &cx, &cy, &lt, &rt, &used) < 8)
+        {
+            return 0;
+        }
+        for (int i = 0; i < n && c->len < GAME_SPAN; i++) {
+            HostPad* q = &c->pads[c->len++];
+            *q = pad_of((int) buttons, lx, ly, cx, cy, rt);
+            q->lt = (uint8_t) lt;
+        }
+        p += used;
+        if (*p != ',') {
+            return 1;
+        }
+        p++;
+    }
+}
+
+/// What part "search ... game=1" asks for. NULL, or why not.
+static const char* game_parse(const char* line)
+{
+    GameNode* nd = &game_nodes[0];
+    const char* p = strstr(line, " try=");
+    game_ask.what = ASK_ALL;
+    if (parse_weight(line, "list", 0.0F) != 0.0F) {
+        game_ask.what = ASK_LIST;
+    } else if (p != NULL) {
+        game_ask.what = ASK_TRY;
+        if (sscanf(p + 5, "%d:%d", &game_ask.side, &game_ask.move) != 2 ||
+            game_ask.side < 0 || game_ask.side > 1 || game_ask.move < 0 ||
+            game_ask.move >= M_COUNT)
+        {
+            return "try=SIDE:MACRO";
+        }
+    } else if (strstr(line, " a=") != NULL) {
+        game_ask.what = ASK_PAIR;
+        if (!parse_pads(line, " a=", &nd->c[0][0]) ||
+            !parse_pads(line, " b=", &nd->c[1][0]))
+        {
+            return "a=N:BUTTONS:LX:LY:CX:CY:L:R,... b=... (or -)";
+        }
+    }
+    return NULL;
+}
+
+static void game_part(void)
+{
+    GameNode* nd = &game_nodes[0];
+    int moves[M_COUNT];
+    game_enter_node(nd, 1, 0);
+    if (game_ask.what == ASK_LIST) {
+        for (int s = 0; s < 2; s++) {
+            int n = game_ready(nd, s, eng.game_react, moves);
+            game_ask.n[s] = 0;
+            for (int i = 0; i < n; i++) {
+                if (game_allows(moves[i])) {
+                    game_ask.moves[s][game_ask.n[s]++] = moves[i];
+                }
+            }
+        }
+        game_ask.value = nd->still;
+    } else if (game_ask.what == ASK_TRY) {
+        Candidate* c = &nd->c[0][0];
+        c->len = 0;
+        c->solo = 0.0F;
+        if (game_ready(nd, game_ask.side, eng.game_react, moves) > 0) {
+            game_try(nd, game_ask.side, game_ask.move, eng.marks, eng.t, c);
+        }
+    } else {
+        for (int s = 0; s < 2; s++) {
+            Candidate* c = &nd->c[s][0];
+            if (c->move < 0) {
+                c->len = nd->left[s];
+                memcpy(c->pads, nd->plan[s],
+                       sizeof(HostPad) * (size_t) c->len);
+            }
+        }
+        game_ask.value = game_cell(nd, 0, 0, &game_ask.over);
+        game_ask.frames = eng.t;
+        for (int s = 0; s < 2; s++) {
+            Fighter* fp = side_fighter(s);
+            game_ask.hurt[s] =
+                fp != NULL ? fp->dmg.x1830_percent - game_pct[s] : 0.0F;
+        }
+        if (!game_ask.over && eng.depth_max > 1) {
+            mark();
+            game_ask.value = game_node(1, eng.marks, eng.t, eng.budget);
+        }
+    }
+}
+
+static void print_part(void)
+{
+    static Line l;
+    if (game_ask.what == ASK_LIST) {
+        printf("@ still %.4f\n", game_ask.value);
+        for (int s = 0; s < 2; s++) {
+            printf("@ can %d ", s);
+            for (int i = 0; i < game_ask.n[s]; i++) {
+                int m = game_ask.moves[s][i];
+                printf("%s%d:%d:%s", i ? "," : "", m, kind_of_move(m),
+                       macro_names[m]);
+            }
+            printf("\n");
+        }
+    } else if (game_ask.what == ASK_TRY) {
+        const Candidate* c = &game_nodes[0].c[0][0];
+        printf("@ tried %.4f %d ", c->solo, c->len);
+        l.len = c->len;
+        memcpy(l.pads, c->pads, sizeof(HostPad) * (size_t) c->len);
+        print_pads(&l);
+    } else {
+        printf("@ pair %.4f %d %d %.2f %.2f %d %d\n", game_ask.value,
+               game_ask.over, game_ask.frames, game_ask.hurt[0],
+               game_ask.hurt[1], game_count, game_deepest);
+    }
+}
+
 /// The search from the root (search_main).
 static void game_main(void)
 {
@@ -705,7 +915,11 @@ static void game_main(void)
     follow_fighter(fighter_of(eng.target), game_side[1].ia_state,
                    game_side[1].ia_own);
     eng.last = game_side[0].root;
-    game_node(0, 1, 0, eng.budget);
+    if (game_ask.what == ASK_ALL) {
+        game_node(0, 1, 0, eng.budget);
+    } else {
+        game_part();
+    }
     game_back(1, 0);
     take_side(0);
 }
@@ -715,6 +929,10 @@ static void print_game(void)
     static Line l;
     struct timespec now;
     GameNode* nd = &game_nodes[0];
+    if (game_ask.what != ASK_ALL) {
+        print_part();
+        return;
+    }
     clock_gettime(CLOCK_MONOTONIC, &now);
     printf("@ game %.4f %.4f %.4f %.4f %d %d %.3f\n", nd->value, nd->gap,
            nd->open[0], nd->open[1], game_count, game_deepest,
