@@ -970,6 +970,14 @@ None is clearly better or worse than another against the model. `Habits` is off
 (`without=("habits",)`): with it the player was where the copy had them in 47% of the
 decisions, 50% when they are taken to hold what they hold.
 
+**Several guesses at once** (`tools/melee_engine/worlds.py`; off until it is shown to help).
+What the player does in the unseen frames was guessed right about half the time, and a move
+made for the other half's position hits nothing. The search stands copies in up to three
+guesses of it (they hold what they hold; they do again what they have been doing; they
+begin what the last search would have them do), each believed as often as it has been
+right, and solves for one mix of its own moves against all of them, the player's best reply
+in each (`host_nash_worlds`, `src/host/nash.c`). One exchange deep. Not run in the game yet.
+
 ### When it is made
 
 The answers are wanted before the opponent can first act after its throw, so the table

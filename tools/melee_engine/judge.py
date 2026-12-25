@@ -78,6 +78,11 @@ def play(version, me, them, seed, seconds, ms, lead, name):
                 a = p.answer
                 if a and p.frame >= a[0] and a[1] is not None:
                     t, w = st["p"][1], a[1][1]
+                    # (of several guesses, whether one of them was right)
+                    w = min((x[1] for x in getattr(a[2], "where_in", None)
+                             or [a[1]]), key=lambda w: (
+                                 abs(t["x"] - w[1]) + abs(t["y"] - w[2]) +
+                                 (t["state"] != w[0])))
                     out["guesses"].append(
                         [t["state"] == w[0],
                          round(abs(t["x"] - w[1]) + abs(t["y"] - w[2]), 2)])

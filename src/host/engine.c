@@ -181,6 +181,7 @@
 #define TECH_AHEAD 8.0F /* game=1: a tech is pressed this long before the floor */
 #define TECH_WAIT 60 /* and waited for this long at most */
 #define WIDE 12 /* moves of a node searched deeper at most */
+#define WORLDS_MAX 8 /* "engine solve-worlds" */
 #define GAME_MARK_COST 3 /* measured, and what game=1 counts */
 #define MARK_COST 8   /* a mark and a rewind cost about as much as 8 frames */
 /* A waveland is offered in the air with a floor this close below. */
@@ -3526,6 +3527,44 @@ const char* host_engine_command(const char* line)
             printf("%s%.5f", i ? "," : "", p[i]);
         }
         for (int i = 0; i < cols; i++) {
+            printf("%s%.5f", i ? "," : " ", q[i]);
+        }
+        printf("\n");
+        return "";
+    }
+    if (strcmp(what, "solve-worlds") == 0) {
+        /* "engine solve-worlds ROWS WORLDS COLS... U...": host_nash_worlds,
+           the reply as solve's */
+        static float u[HOST_NASH_MAX * HOST_NASH_MAX];
+        float p[HOST_NASH_MAX], q[HOST_NASH_MAX], gap, value;
+        int cols[WORLDS_MAX], rows = 0, worlds = 0, all = 0;
+        if (sscanf(line, "%d %d%n", &rows, &worlds, &used) < 2 || rows < 1 ||
+            rows > HOST_NASH_MAX || worlds < 1 || worlds > WORLDS_MAX)
+        {
+            return "engine solve-worlds ROWS WORLDS COLS... U...";
+        }
+        for (int w = 0; w < worlds; w++) {
+            line += used;
+            if (sscanf(line, "%d%n", &cols[w], &used) < 1 || cols[w] < 1 ||
+                cols[w] > HOST_NASH_MAX - all)
+            {
+                return "engine solve-worlds: 32 columns at most in all";
+            }
+            all += cols[w];
+        }
+        for (int i = 0; i < rows * all; i++) {
+            line += used;
+            if (sscanf(line, "%f%n", &u[i], &used) < 1 || !isfinite(u[i])) {
+                return "engine solve-worlds: too few numbers";
+            }
+        }
+        value = host_nash_worlds(u, rows, worlds, cols, 2000, 0.01F, p, q,
+                                 &gap);
+        printf("@ ok %.5f %.5f ", value, gap);
+        for (int i = 0; i < rows; i++) {
+            printf("%s%.5f", i ? "," : "", p[i]);
+        }
+        for (int i = 0; i < all; i++) {
             printf("%s%.5f", i ? "," : " ", q[i]);
         }
         printf("\n");

@@ -380,6 +380,8 @@ int host_predicting(void);
 #define HOST_NASH_MAX 32
 float host_nash(const float* u, int rows, int cols, int rounds, float eps,
                 float* p, float* q, float* gap);
+float host_nash_worlds(const float* u, int rows, int worlds, const int* cols,
+                       int rounds, float eps, float* p, float* q, float* gap);
 /* engine.c: the search engine */
 /* camera.c: the match camera, as a drill sets it */
 const char* host_camera_command(const char* line);

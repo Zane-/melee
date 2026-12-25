@@ -28,6 +28,7 @@ import argparse
 import os
 import random
 import sys
+import threading
 
 if __name__ == "__main__":
     _HERE = os.path.dirname(os.path.abspath(__file__))
@@ -36,6 +37,7 @@ if __name__ == "__main__":
 
 from native import NativeError
 from melee_engine import sense as S
+from melee_engine import worlds
 from melee_engine.general import _ask, think as plan_of
 from melee_engine.recover import DAMAGE, Pilot, copies
 
@@ -144,13 +146,16 @@ class Player:
     frames guessed; else the player holds what they hold), "kept" (hits
     the copy had foreseen do not end what it does). Of itself without
     "habits": measured, they guess where the player will be no better.
+    "worlds": several guesses of the unseen frames at once, one mix for
+    all of them (worlds.py), each believed as often as it was right;
+    without it one guess.
     `decisions`: [(frame, move, its share, the plan)], `late`, `missed`:
     answers that came too late, or to a place it was not in."""
 
     KIND = "engine"
 
     def __init__(self, n, think, port, target, react=18, workers=8, ms=100,
-                 depth=3, half=85.0, rng=None, without=("habits",)):
+                 depth=3, half=85.0, rng=None, without=("habits", "worlds")):
         self.n, self.think = n, think
         self.without = frozenset(without)
         self.port, self.target, self.react = port, target, react
@@ -162,7 +167,9 @@ class Player:
         self.pending = None       # (tag, the frame it is for)
         self.answer = None        # (that frame, its move, where, the plan)
         self.tag = 0
-        self.ahead = {}           # where the copy stood, once it is there
+        self.ahead = {}           # where the copies stood, once there
+        self.right = {}           # guess: how often it was, fading
+        self.last_plan = None
         self.habits = Habits()
         self.quick = False        # hit, or having hit: no wait to react
         self.percents = None
@@ -173,6 +180,86 @@ class Player:
         self.kept = 0             # hits foreseen, the answer after them kept
 
     # -- a decision ----------------------------------------------------------
+
+    # what each guess of the unseen frames is believed at first
+    PRIOR = {"hold": 3.0, "habit": 1.5, "search": 1.5}
+    FADE = 0.93
+
+    def _guesses(self, lead):
+        """[(name, its chance, their pads for the unseen frames)]: they
+        hold what they hold, do again what they have been doing, or begin
+        now what the last search would have them do."""
+        out = [("hold", (self.habits.seen[-1:] or [NONE]) * lead),
+               ("habit", self.habits.guess(lead))]
+        theirs = [m for m in self.last_plan.sides[1] if m.pads] \
+            if self.last_plan is not None else []
+        if theirs:
+            best = max(theirs, key=lambda m: m.share)
+            out.append(("search", (best.raw() + [NONE] * lead)[:lead]))
+        same = {}                 # (guesses alike are one)
+        for name, pads in out:
+            weight = self.PRIOR[name] + self.right.get(name, 0.0)
+            had = same.setdefault(tuple(pads), [name, 0.0, pads])
+            had[1] += weight
+        return [tuple(x) for x in same.values()]
+
+    def _decide_worlds(self, mine, guesses):
+        port, target, react = self.port, self.target, self.react
+        workers, ms, depth = self.workers, self.ms, self.depth
+        ahead = self.ahead = {}
+        weights = "home=0" if "home" in self.without else ""
+
+        def fn(n):
+            heads = [n] + copies(n, len(guesses) - 1)
+            games = list(heads)
+            try:
+                there = {}        # (guesses that end alike are one)
+                for head, (name, chance, pads) in zip(heads, guesses):
+                    where = go(head, port, target, mine, pads)
+                    if where is None:
+                        continue
+                    key = tuple((w[0], round(w[1]), round(w[2]),
+                                 round(w[3])) for w in where)
+                    had = there.setdefault(key, [0.0, head, where, []])
+                    had[0] += chance
+                    had[3].append(name)
+                if not there:
+                    return None
+                ws = sorted(there.values(), key=lambda w: -w[0])
+                ahead["where"] = ws[0][2]
+                ahead["all"] = [w[2] for w in ws]
+                each = max(1, workers // len(ws))
+                teams = [None] * len(ws)
+
+                def team(i):
+                    teams[i] = [ws[i][1]] + copies(ws[i][1], each - 1)
+                ts = [threading.Thread(target=team, args=(i,), daemon=True)
+                      for i in range(len(ws))]
+                for t in ts:
+                    t.start()
+                for t in ts:
+                    t.join()
+                for t in teams:
+                    games += (t or [])[1:]
+                if None in teams:
+                    return None
+                plan = None
+                if len(ws) > 1:
+                    plan = worlds.think(
+                        [(w[0], t) for w, t in zip(ws, teams)], port,
+                        target, react, ms, weights)
+                if plan is None:
+                    plan = plan_of(teams[0], port, target, react, depth, ms,
+                                   weights=weights)
+                    ws = ws[:1]
+                plan.where_in = [w[2] for w in ws]
+                plan.guessed = [w[3] for w in ws]
+                return ws[0][2], plan
+            finally:
+                for g in games:
+                    if g is not n:
+                        g.close()
+        return fn
 
     def _decide(self, mine, theirs):
         port, target, react, depth = (self.port, self.target, self.react,
@@ -211,6 +298,10 @@ class Player:
         tag = ("player", id(self), self.tag)
         self.pending = (tag, self.frame + lead)
         self.quick = False
+        if lead and "worlds" not in self.without:
+            self.think.submit(tag, self._decide_worlds(
+                mine, self._guesses(lead)), self.KIND)
+            return
         self.think.submit(tag, self._decide(
             mine, self.habits.guess(lead) if "habits" not in self.without
             else self.habits.seen[-1:] * lead), self.KIND)
@@ -235,17 +326,48 @@ class Player:
         if self.frame < at:
             return
         self.answer = None
-        me = st["p"][self.port]
-        if where is not None and (
-                me["state"] != where[0][0] or
-                abs(me["x"] - where[0][1]) + abs(me["y"] - where[0][2]) >
-                FAR or not self._hits_as(where, st)):
-            self.missed += 1
-            self.quick = True
-            return
+        w = 0
+        if where is not None:
+            # the world it is in: the nearest of those that have its own
+            # fighter where it is (a mix was drawn for all of them)
+            wheres = getattr(plan, "where_in", None) or [where]
+            fits = [i for i, x in enumerate(wheres)
+                    if self._apart(st, x, 0) <= FAR and self._hits_as(x, st)]
+            self._learn(st, plan, wheres)
+            if not fits:
+                self.missed += 1
+                self.quick = True
+                return
+            w = min(fits, key=lambda i: self._apart(st, wheres[i], 1))
         move = plan.pick(0, self.rng)
+        share = move.share
+        if hasattr(plan, "move_in"):
+            move = plan.move_in(move, w)
+        self.last_plan = plan
         self.queue = move.raw() or [self._idle(st, k) for k in range(4)]
-        self.decisions.append((self.frame, move.name, move.share, plan))
+        self.decisions.append((self.frame, move.name, share, plan))
+
+    def _apart(self, st, where, side):
+        """How far a side is from where a copy had it (its own fighter in
+        another state is not there at all)."""
+        f = st["p"][(self.port, self.target)[side]]
+        state, x, y, _ = where[side]
+        off = abs(f["x"] - x) + abs(f["y"] - y)
+        if f["state"] != state:
+            off += 1000.0 if side == 0 else 10.0
+        return off
+
+    def _learn(self, st, plan, wheres):
+        """Which guess was nearest, for the next ones' chances."""
+        names = getattr(plan, "guessed", None)
+        if not names or len(names) < 2:
+            return
+        for k in self.right:
+            self.right[k] *= self.FADE
+        best = min(range(len(wheres)),
+                   key=lambda i: self._apart(st, wheres[i], 1))
+        for name in names[best]:
+            self.right[name] = self.right.get(name, 0.0) + 1.0
 
     # -- meanwhile -----------------------------------------------------------
 
@@ -288,10 +410,12 @@ class Player:
     def _foreseen(self, st):
         """A hit the decision being made (or made) already counts with:
         what follows it was searched before it landed."""
-        where = self.ahead.get("where") if "kept" not in self.without \
-            else None
-        return where is not None and self._hits_as(where, st) and (
-            self.pending is not None or self.answer is not None)
+        if "kept" in self.without or (self.pending is None and
+                                      self.answer is None):
+            return False
+        where = self.ahead.get("where")
+        return any(self._hits_as(x, st) for x in self.ahead.get("all") or
+                   ([where] if where is not None else []))
 
     def _drop(self):
         """What it was doing is over, and what it was thinking of."""
