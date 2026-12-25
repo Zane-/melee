@@ -190,3 +190,10 @@ Written as it happens; a number here was measured.
 - The long run (`runs/long`) started 2026-12-24 20:02 Pacific from
   check-v3's end; the added games joined at 2.06 h of its clock. It ends at
   25.5 h (the first 2 are check 2's). best.pkl is by the first games' `val`.
+- Written 2026-12-25 05:50, before the long run's end and any acceptance
+  test: best.pkl is still check-v3's, since it goes by the first games
+  alone. The model that is tested for acceptance is instead the one of
+  `runs/long/saves` (hourly), latest.pkl and best.pkl with the lowest mean of
+  the two held-out losses, all frames, right goals (`losses.py` on the
+  validation split of the first games and of the added ones, 1,024 sides
+  each). No acceptance test or pass mark changes.
