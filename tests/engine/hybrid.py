@@ -94,6 +94,10 @@ def main():
     check("a hit at once", d.turns[:1] == [(10, "engine", "contact")],
           repr(d.turns))
 
+    _, d, _ = drive([(10.0, 14)] * 30 + [(50.0, 14), (50.0, 60)] * 15)
+    check("the player's attacks out of reach do not hold it",
+          [t[1] for t in d.turns] == ["engine", "body"], repr(d.turns))
+
     def wrong(step):
         return script.problems(dict(react=18, script=[step]))
     check("the script step is checked", not wrong(
