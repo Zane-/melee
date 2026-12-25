@@ -883,7 +883,11 @@ position, so forked copies standing at the same frame take them one at a time: `
 (what each side may do), `try=SIDE:MACRO` (one move alone), `a=PADS b=PADS` (one pair, and
 with DEPTH over 1 searched on from its end). The choosing between them is done in Python.
 Measured on the same 18 positions (2026-12-24): one exchange settled in 107 ms (median;
-worst 254) with 8 copies, 86 (worst 200) with 12.
+worst 254) with 8 copies, 86 (worst 200) with 12. Held to 100 ms it loses 0.4 to 0.7
+points against the best reply (median; one game: 14.3), though 17 of 108 answers still
+lost more than 5. Deeper, each copy but one searches on from a pair of its own and is
+given the next as soon as it is back (not measured yet; in rounds, the copies were busy
+43 to 55% of the time).
 
 Two faults of its score, found by playing it: a hit fighter about to land with no tech
 planned was worth its hitstun alone, so not teching looked free (it now counts the bounce

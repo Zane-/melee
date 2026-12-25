@@ -13,9 +13,11 @@ the choosing between them here:
 2. the best of each kind of move of both sides against each other ("a= b="),
    the matrix solved, then every move left out against the mixes: those that
    beat them come in, until none does (`Plan.settled`);
-3. the pairs both would play most, searched on from where they end, as many
-   at once as there are copies, and the matrix settled again, while there is
-   time.
+3. the pairs both would play most, searched on from where they end, one in
+   each copy but the last, which is kept for the quick questions; whenever
+   one is back the matrix is settled again and the pair that now matters
+   most takes its place, while there is time. A pair is first searched on
+   briefly, and at length once the others have had their turn (`DEEP`).
 
 When the time is up what has been found is the answer: a pair not played is
 a guess from what its two moves did alone.
@@ -23,8 +25,8 @@ a guess from what its two moves did alone.
     python tools/melee_engine/general.py fox marth --at -20,20 --copies 12
 """
 import argparse
+import heapq
 import os
-import queue
 import random
 import sys
 import threading
@@ -44,19 +46,35 @@ COME_IN = 2                   # moves of a side that come in at a time
 SUPPORT = 0.03                # a mix's moves played less are not asked about
 SEEN = 0.02                   # a pair met less is not searched deeper
 GAIN = 0.25                   # what a move left out must gain to come in
-DEEP_BUDGET = 6000            # frames a pair is searched on for
+DEEP = (1500, 6000)           # frames a pair is searched on for: first, again
+AGAIN = 0.25                  # a pair's turn to be searched again, against
+                              # one met as often that has not been once
+
+
+class Job:
+    """A question asked of whichever copy is free: `out` once `done` (None:
+    not begun in time, or failed twice)."""
+
+    def __init__(self, fn, item, until):
+        self.fn, self.item, self.until = fn, item, until
+        self.out, self.done, self.again = None, False, False
 
 
 class Crew:
     """The copies, each with a thread of its own that waits for work: a
     search is some hundreds of questions of a millisecond, and a thread
-    made for each round of them costs as much as the round."""
+    made for each round of them costs as much as the round. What waits is
+    taken by rank: the matrix to be solved (SOLVE), a move or a pair
+    (QUICK), a pair searched on from (DEEP)."""
+
+    SOLVE, QUICK, DEEP = range(3)
 
     def __init__(self, games):
         self.games = list(games)
-        self.work = queue.SimpleQueue()
         self.lock = threading.Condition()
-        self.left = 0
+        self.work = []            # (rank, number, Job), a heap
+        self.count = 0
+        self.closed = False
         self.lost = []            # copies that failed a question
         self.errors = []
         self.threads = [threading.Thread(target=self._run, args=(g,),
@@ -66,60 +84,83 @@ class Crew:
 
     def _run(self, game):
         while True:
-            job = self.work.get()
-            if job is None:
-                return
-            fn, item, out, i, until, again = job
-            failed = False
-            if until is None or time.time() < until:
+            with self.lock:
+                while not self.work and not self.closed:
+                    self.lock.wait()
+                if self.closed:
+                    return
+                rank, number, job = heapq.heappop(self.work)
+            out, error = None, None
+            if job.until is None or time.time() < job.until:
                 try:
-                    out[i] = fn(game, item)
+                    out = job.fn(game, job.item)
                 except Exception as e:
+                    error = e
+            with self.lock:
+                if error is not None:
                     # (its reply may still come, and be read as the next
                     # question's: it is asked nothing more)
-                    failed = True
-                    self.errors.append(e)
-            with self.lock:
-                if failed:
                     self.lost.append(game)
-                    if not again and len(self.lost) < len(self.games):
-                        self.work.put((fn, item, out, i, until, True))
-                        return
-                self.left -= 1
-                if failed and len(self.lost) == len(self.games):
-                    # no copy is left to do what still waits
-                    self.left = 0
-                if self.left <= 0:
-                    self.lock.notify_all()
-            if failed:
+                    self.errors.append(error)
+                    if not job.again:
+                        job.again = True
+                        heapq.heappush(self.work, (rank, number, job))
+                    else:
+                        job.done = True
+                    if len(self.lost) == len(self.games):
+                        # no copy is left to do what still waits
+                        for _, _, waiting in self.work:
+                            waiting.done = True
+                        self.work = []
+                else:
+                    job.out, job.done = out, True
+                self.lock.notify_all()
+            if error is not None:
                 return
 
-    def map(self, fn, items, until=None):
+    def alive(self):
+        return len(self.games) - len(self.lost)
+
+    def ask(self, fn, items, until=None, rank=QUICK):
+        """fn(game, item) asked for each: their Jobs, not waited for."""
+        jobs = [Job(fn, x, until) for x in items]
+        with self.lock:
+            if not self.alive():
+                raise self.errors[0]
+            for job in jobs:
+                self.count += 1
+                heapq.heappush(self.work, (rank, self.count, job))
+            self.lock.notify_all()
+        return jobs
+
+    def wait(self, jobs, some=False):
+        """Until all of `jobs` are done (`some`: one of them)."""
+        enough = any if some else all
+        with self.lock:
+            while jobs and not enough(j.done for j in jobs):
+                self.lock.wait()
+            if not self.alive():
+                raise self.errors[0]
+
+    def map(self, fn, items, until=None, rank=QUICK):
         """fn(game, item) for each, in order; None for those not begun by
         `until` and those that failed twice."""
-        items = list(items)
-        out = [None] * len(items)
-        if not items:
-            return out
-        if len(self.lost) == len(self.games):
-            raise self.errors[0]
-        with self.lock:
-            self.left = len(items)
-            for i, x in enumerate(items):
-                self.work.put((fn, x, out, i, until, False))
-            while self.left > 0:
-                self.lock.wait()
-        if len(self.lost) == len(self.games):
-            raise self.errors[0]
-        return out
+        jobs = self.ask(fn, items, until, rank)
+        self.wait(jobs)
+        return [j.out for j in jobs]
 
-    def one(self):
-        """A copy that answers, for a question between two rounds."""
-        return next(g for g in self.games if g not in self.lost)
+    def one(self, fn, item=None):
+        """One question that must be answered, before all others."""
+        while True:               # (`ask` raises once no copy is left)
+            job, = self.ask(fn, [item], None, self.SOLVE)
+            self.wait([job])
+            if job.out is not None:
+                return job.out
 
     def close(self):
-        for _ in self.threads:
-            self.work.put(None)
+        with self.lock:
+            self.closed = True
+            self.lock.notify_all()
 
 
 class Move:
@@ -208,7 +249,7 @@ def think(games, port, target, react=18, depth=3, ms=None, width=WIDTH,
 
     try:
         still, can = 0.0, ([], [])
-        for line in ask(crew.one(), 1, 0, "list=1"):
+        for line in crew.one(lambda g, _: ask(g, 1, 0, "list=1")):
             w = line.split()
             if w[0] == "still":
                 still = float(w[1])
@@ -245,14 +286,15 @@ def think(games, port, target, react=18, depth=3, ms=None, width=WIDTH,
         told("moves")
 
         # -- the pairs -------------------------------------------------------
-        found = {}                # (i, j): [value, over, searched deeper]
+        found = {}                # (i, j): [value, over, times searched on]
 
         def pair(game, item):
-            (i, j), deep = item
+            (i, j), budget = item     # (0: only played)
+            deep = depth if budget else 1
             left = "" if until is None else \
                 " ms=%.1f" % max(1.0, (until - time.time()) * 1000.0)
             line = next(x for x in ask(
-                game, deep, DEEP_BUDGET, "width=%d a=%s b=%s%s" % (
+                game, deep, budget, "width=%d a=%s b=%s%s" % (
                     width, moves[0][i].text, moves[1][j].text,
                     left if deep > 1 else ""))
                 if x.startswith("pair "))
@@ -261,10 +303,10 @@ def think(games, port, target, react=18, depth=3, ms=None, width=WIDTH,
 
         def play(cells):
             cells = [c for c in dict.fromkeys(cells) if c not in found]
-            for c, r in zip(cells, crew.map(pair, [(c, 1) for c in cells],
+            for c, r in zip(cells, crew.map(pair, [(c, 0) for c in cells],
                                             until)):
                 if r is not None:
-                    found[c] = [r[0], r[1], False]
+                    found[c] = [r[0], r[1], 0]
 
         def value(i, j):
             if (i, j) in found:
@@ -285,7 +327,7 @@ def think(games, port, target, react=18, depth=3, ms=None, width=WIDTH,
         mix = [[], []]
 
         def solved():
-            plan.value, mix[0], mix[1] = solve(crew.one(), [
+            plan.value, mix[0], mix[1] = crew.one(solve, [
                 [value(i, j) for j in within[1]] for i in within[0]])
 
         def fill():
@@ -350,22 +392,41 @@ def think(games, port, target, react=18, depth=3, ms=None, width=WIDTH,
         told("settled")
 
         # -- on from the pairs that matter -----------------------------------
-        while depth > 1 and not late():
-            cells = sorted(
-                ((p * q, (i, j)) for i, p in zip(within[0], mix[0])
-                 for j, q in zip(within[1], mix[1])
-                 if p * q > SEEN and (i, j) in found and
-                 not found[i, j][1] and not found[i, j][2]), reverse=True)
-            cells = [c for _, c in cells[:len(crew.games)]]
-            if not cells:
-                break
-            for c, r in zip(cells, crew.map(
-                    pair, [(c, depth) for c in cells], until)):
-                if r is not None:
-                    found[c] = [r[0], r[1], True]
+        going = {}                # (i, j): its Job
+        try:
+            while depth > 1 and not late():
+                cells = sorted(
+                    ((p * q * AGAIN ** found[i, j][2], (i, j))
+                     for i, p in zip(within[0], mix[0])
+                     for j, q in zip(within[1], mix[1])
+                     if p * q > SEEN and (i, j) in found and
+                     (i, j) not in going and not found[i, j][1] and
+                     found[i, j][2] < len(DEEP)), reverse=True)
+                room = max(1, crew.alive() - 1) - len(going)
+                for _, c in cells[:max(0, room)]:
+                    going[c], = crew.ask(pair, [(c, DEEP[found[c][2]])],
+                                         until, crew.DEEP)
+                if not going:
+                    break
+                crew.wait(list(going.values()), some=True)
+                for c in [c for c, job in going.items() if job.done]:
+                    r = going.pop(c).out
+                    if r is None:
+                        found[c][2] = len(DEEP)   # (not asked again)
+                        continue
+                    found[c] = [r[0], r[1], found[c][2] + 1]
                     plan.deepest = max(plan.deepest, r[2])
+                solved()
+                settle()
+        finally:
+            # (the copies are the caller's again after this)
+            crew.wait(list(going.values()))
+        if going:
+            for c, job in going.items():
+                if job.out is not None:
+                    found[c] = [job.out[0], job.out[1], found[c][2] + 1]
+                    plan.deepest = max(plan.deepest, job.out[2])
             solved()
-            settle()
         told("deeper")
         plan.pairs = len(found)
         for side in (0, 1):

@@ -162,8 +162,12 @@ def main():
             put(n, 1, FSMASH if f < 2 else NONE)
             n.step()
         g = game(n, 0, 1, react=10)
+        idle = [row[0] for c, row in zip(g.sides[0], g.table)
+                if c.name == "wait"]
         check("beside a smash that missed: they go on, and it pays to act",
-              names(g.sides[1]) == ["goes_on"] and g.value > 5.0, show(g))
+              names(g.sides[1]) == ["goes_on"] and len(idle) == 1 and
+              g.value > 0.0 and g.value - idle[0] > 1.0,
+              "%s; waiting %s" % (show(g), idle))
     return done()
 
 
