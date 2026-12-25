@@ -7,8 +7,10 @@ judge, a forked copy of the game knows what it will do.
     python tools/melee_engine/judge.py --seeds 6 --out DIR   # and kept
 
 One line a version (each `--without` is one, "none" leaving nothing out,
-"none:react=12" with another reaction): stocks and damage a minute with
-the range 95% of resampled runs fall in, and how it plays. The versions
+"none:react=12" with another reaction, "...:react=12,model=master-v2" with
+the unseen frames foreseen by another model than Grandmaster): stocks and
+damage a minute with the range 95% of resampled runs fall in, and how it
+plays. A decision is there after the time it really took. The versions
 are played by turns with the same pairings and seeds. `--out DIR` keeps
 every match, frame by frame, and goes on where it was stopped; `--show`
 only reads what is there. The model runs on the processor, a match of 120
@@ -53,7 +55,7 @@ def play(version, me, them, seed, seconds, ms, lead, name, copies=8,
     import opponents
     from native import Native
     from melee_engine import player as P
-    without, react = parse(version)
+    without, react, foresees = parse(version)
     out = dict(version=version, me=me, them=them, seed=seed, model=name,
                frames=[], decisions=[], guesses=[])
     cpu = name == "cpu"
@@ -62,6 +64,7 @@ def play(version, me, them, seed, seconds, ms, lead, name, copies=8,
     if file is None:
         raise SystemExit("no model %r for %s against %s" % (name, them, me))
     bot = None if cpu else opponents.Bot(file, port=1, opponent=0)
+    foresight = None
     try:
         start = time.time()
         while bot and bot.ready() is None and time.time() - start < 120:
@@ -71,7 +74,14 @@ def play(version, me, them, seed, seconds, ms, lead, name, copies=8,
         with Native() as n:
             n.start(me, them, "final-destination", seed, p2_human=not cpu,
                     levels=(9, 9))
-            p = P.Player(n, P.Later(n, lead), 0, 1, react=react, ms=ms,
+            later = P.Later(n, lead, clocked=True)
+            if "model" not in without:
+                from melee_engine.human import Foresight
+                # (a model that plays the player is a frame early)
+                foresight = Foresight(foresees, 1, 0, early=0 if cpu else 1,
+                                      frames=(lead, max(lead, react)),
+                                      waits=True)
+            p = P.Player(n, later, 0, 1, react=react, ms=ms, model=foresight,
                          workers=copies,
                          rng=random.Random(seed), without=without,
                          half=abs(n.ledge(side="right")[0]))
@@ -98,9 +108,11 @@ def play(version, me, them, seed, seconds, ms, lead, name, copies=8,
                 if bot:
                     bot.ask(st["p"], [dict(zip(KEYS, mine)),
                                       dict(zip(KEYS, theirs))])
+                # (its answer first: a person does not think on the
+                # processor the player's decision is timed on)
+                pad = bot.answer(5.0) if bot else None
                 mine = p.pad(st, theirs)
                 n.pad(0, **P._pad(mine))
-                pad = bot.answer(5.0) if bot else None
                 if pad is not None:
                     n.pad(1, **pad)
                     theirs = tuple(n.h.pads[1][k] for k in KEYS)
@@ -122,19 +134,25 @@ def play(version, me, them, seed, seconds, ms, lead, name, copies=8,
                  getattr(q, "guessed", None), q.pairs, bool(q.settled),
                  len(q.sides[0]), len(q.sides[1]), round(q.ms)]
                 for _, _, _, q in p.decisions]
-            out.update(missed=p.missed, kept=p.kept,
+            out.update(missed=p.missed, kept=p.kept, late=p.late,
+                       foreseen=p.foreseen,
+                       waited=[round(1000 * x) for x in p.waited],
+                       took=[round(1000 * x) for x in later.took],
                        habits=p.habits.used, seconds=seconds)
     finally:
+        if foresight is not None:
+            foresight.close()
         if bot:
             bot.close()
     return out
 
 
 def parse(version):
-    """("home,kept:react=12") -> ({"home", "kept"}, 12)."""
+    """("home,kept:react=12") -> ({"home", "kept"}, 12, "gm-v2")."""
     parts, _, more = version.partition(":")
-    react = int(more.partition("=")[2]) if more else 18
-    return {x for x in parts.split(",") if x != "none"}, react
+    said = dict(x.split("=") for x in more.split(",") if x)
+    return ({x for x in parts.split(",") if x != "none"},
+            int(said.get("react", 18)), said.get("model", "gm-v2"))
 
 
 # ---- what came of it --------------------------------------------------------
@@ -188,6 +206,10 @@ def count(match):
         c["settled"] += settled
         c["%d worlds" % worlds] += 1
     c["missed"], c["kept"] = match["missed"], match["kept"]
+    c["late"] = match.get("late", 0)
+    for k, v in (match.get("foreseen") or {}).items():
+        c["foreseen"] += v
+        c["foreseen " + k] += v
     return c
 
 
@@ -258,7 +280,8 @@ def report(matches, base=None):
             return "%d of %d (%.0f%%)" % (t[a], t[b],
                                           100.0 * t[a] / max(1, t[b]))
         print("  lost by itself " + part("lost by itself", "lost") +
-              ", the player where guessed " + part("guessed", "guesses"))
+              ", the player where guessed " + part("guessed", "guesses") +
+              ", doing what was guessed " + part("guessed state", "guesses"))
         print("  attacks: hit %s, missed %s, beaten %s" % tuple(
             part("attacks " + x, "attacks")
             for x in ("hit", "missed", "beaten")))
@@ -266,7 +289,12 @@ def report(matches, base=None):
               "not where it was for" % (
                   t["strings hits"] / max(1, t["strings"]),
                   t["their strings hits"] / max(1, t["their strings"]),
-                  part("wait", "decided"), t["kept"], t["missed"]))
+                  part("wait", "decided"), t["kept"], t["missed"]) +
+              ", %d late" % t["late"])
+        if t["foreseen"]:
+            print("  the model's guess: used %s, too late %s, too little "
+                  "seen %s" % tuple(part("foreseen " + k, "foreseen")
+                                    for k in ("used", "late", "nothing")))
         if t["plans"]:
             print("  a decision: %.2f guesses (1: %s, 2: %s, 3: %s), %.0f "
                   "pairs, settled %s" % (

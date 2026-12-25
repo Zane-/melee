@@ -16,8 +16,11 @@ to hit with and when (opponent.Blend).
 Both run in slippi-ai's own Python, a process each (melee_client.opponents
 .Bot), on the GPU if there is one.
 """
+import json
 import os
+import subprocess
 import sys
+import threading
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -120,6 +123,123 @@ class ModelPlayer(_Model):
         if line is None or not line.get("next"):
             return []
         return [raw_of(p) for p in line["next"]]
+
+
+def fast_cores():
+    """The fast ones of a processor that has two kinds, else none: beside
+    a search on every core the model was put on slow ones, and late."""
+    speeds = {}
+    try:
+        for c in os.sched_getaffinity(0):
+            with open("/sys/devices/system/cpu/cpu%d/cpufreq/"
+                      "cpuinfo_max_freq" % c) as f:
+                speeds[c] = int(f.read())
+    except (AttributeError, OSError, ValueError):
+        return set()
+    most = max(speeds.values(), default=0)
+    fast = {c for c, s in speeds.items() if s > 0.9 * most}
+    return fast if 4 <= len(fast) < len(speeds) else set()
+
+
+class Foresight:
+    """What the player on `port` will press in the frames a decision cannot
+    see (tools/melee_actor/follow.py, a process of its own). Told every
+    frame (`see`), asked with one (`ask`), read by whoever decides
+    (`take`), who does not wait for it longer than it can.
+
+    `early`: 1 where a slippi-ai model plays the player, 0 for a person.
+    `waits`: the game does not go on while frames are not taken in, for a
+    run faster than the console's 60 a second (it would fall behind there,
+    as it does not in play)."""
+
+    def __init__(self, model="gm-v2", port=1, opponent=0, early=0,
+                 temperature=0.2, frames=(12, 18), waits=False,
+                 load_wait=180):
+        import opponents
+        self.waits, self.model = waits, model
+        self.told = self.done = self.asked = 0
+        self.answers, self.dead, self.most = {}, "", 0
+        self.lock = threading.Condition()
+        # on the processor; four threads: 30 ms for 12 frames, 37 with as
+        # many as there are, 49 with one (the network is small)
+        env = dict(os.environ, CUDA_VISIBLE_DEVICES="", JAX_PLATFORMS="cpu",
+                   TF_NUM_INTRAOP_THREADS="4", TF_NUM_INTEROP_THREADS="2")
+        self.p = subprocess.Popen(
+            [str(opponents.PYTHON), os.path.join(
+                HERE, "..", "melee_actor", "follow.py"), "--serve"],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL, env=env,
+            **({} if opponents.WIN32 else
+               dict(start_new_session=True,
+                    preexec_fn=opponents.die_with_parent)))
+        fast = fast_cores()
+        if fast:
+            os.sched_setaffinity(self.p.pid, fast)
+        threading.Thread(target=self._read, daemon=True).start()
+        self._send(dict(load=model, port=port, opponent=opponent,
+                        early=early, temperature=temperature,
+                        frames=list(frames)))
+        with self.lock:
+            self.lock.wait_for(lambda: self.most or self.dead, load_wait)
+        if not self.most:
+            self.close()
+            raise RuntimeError("model %s did not load: %s" % (
+                model, self.dead or "no answer"))
+
+    def _read(self):
+        for line in self.p.stdout:
+            msg = json.loads(line)
+            with self.lock:
+                if "ready" in msg:
+                    self.most = msg.get("most", 0)
+                    self.dead = msg.get("error", "")
+                else:
+                    self.done += 1
+                    if "id" in msg:
+                        self.answers = {msg["id"]: [
+                            tuple(p) for p in msg["next"]]}
+                self.lock.notify_all()
+        with self.lock:
+            self.dead = self.dead or "its process ended"
+            self.lock.notify_all()
+
+    def _send(self, message):
+        try:
+            self.p.stdin.write((json.dumps(message) + "\n").encode())
+            self.p.stdin.flush()
+        except (BrokenPipeError, ValueError):
+            self.dead = self.dead or "its process ended"
+
+    def see(self, fighters, pads, ask=0):
+        """This frame's fighters (None: not there) and the raw pads that
+        led to it. `ask`: the frames wanted from here; the answer's
+        number for `take`."""
+        if self.waits:
+            with self.lock:
+                self.lock.wait_for(
+                    lambda: self.done >= self.told or self.dead, 5.0)
+        msg = dict(see=list(fighters), pads=[list(p) for p in pads])
+        if ask:
+            self.asked += 1
+            msg.update(id=self.asked, frames=min(ask, self.most))
+        self.told += 1
+        self._send(msg)
+        return self.asked if ask else None
+
+    def take(self, number, wait):
+        """The raw pads of answer `number`; [] where it had seen too little
+        to say, None if it is not there within `wait` seconds."""
+        with self.lock:
+            self.lock.wait_for(
+                lambda: number in self.answers or self.dead, max(0.0, wait))
+            return self.answers.pop(number, None)
+
+    def close(self):
+        try:
+            self.p.kill()
+            self.p.wait(timeout=5)
+        except Exception:
+            pass
 
 
 class ModelBody(_Model):

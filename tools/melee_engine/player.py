@@ -25,6 +25,7 @@ Off the stage the search knows no way back past one move; there it is
 recover.py's Pilot, the edgeguard drill's recovery.
 """
 import argparse
+import math
 import os
 import random
 import sys
@@ -150,15 +151,24 @@ class Player:
     "worlds": several guesses of the unseen frames at once, one mix for
     all of them (worlds.py), each believed as often as it was right;
     without it one guess.
+    "model": their pads in the unseen frames as a trained model expects
+    them (`model`, a human.Foresight that is told every frame): the one
+    guess, or, where it does not answer in time, that they hold.
+    `foreseen`: how often it did, was late, or had seen too little.
     `decisions`: [(frame, move, its share, the plan)], `late`, `missed`:
     answers that came too late, or to a place it was not in."""
 
     KIND = "engine"
 
     def __init__(self, n, think, port, target, react=18, workers=8, ms=100,
-                 depth=3, half=85.0, rng=None, without=("habits", "worlds")):
+                 depth=3, half=85.0, rng=None, model=None,
+                 without=("habits", "worlds", "model")):
         self.n, self.think = n, think
         self.without = frozenset(without)
+        self.model = model if "model" not in self.without else None
+        self.foreseen = dict(used=0, late=0, nothing=0)
+        self.waited = []          # seconds each of its answers took
+        self.own = NONE           # what it pressed last
         self.port, self.target, self.react = port, target, react
         self.workers, self.ms, self.depth, self.half = workers, ms, depth, \
             half
@@ -266,6 +276,32 @@ class Player:
                         g.close()
         return fn
 
+    # Seconds of the lead that are neither the search's nor the model's:
+    # the copies made, the frames played on in them (23 ms, seldom 40).
+    SPARE = 0.040
+
+    def _expected(self, st, theirs):
+        """fn() that says their pads for the unseen frames, the model's if
+        it answers in time, else `theirs`. Called where the decision is
+        made: what it waits is the decision's time."""
+        lead = len(theirs)
+        start = time.time()
+        number = self.model.see(st["p"][:2], self._pads(theirs[0]), lead)
+        wait = lead / 60.0 - self.ms / 1000.0 - self.SPARE
+
+        def fn():
+            got = self.model.take(number, start + wait - time.time())
+            self.waited.append(time.time() - start)
+            self.foreseen["late" if got is None else
+                          "used" if got else "nothing"] += 1
+            return (got + got[-1:] * lead)[:lead] if got else theirs
+        return fn
+
+    def _pads(self, their):
+        out = [self.own, self.own]
+        out[self.target] = their
+        return out
+
     def _decide(self, mine, theirs):
         port, target, react, depth = (self.port, self.target, self.react,
                                       self.depth)
@@ -277,7 +313,8 @@ class Player:
         def fn(n):
             where = None
             if mine:
-                where = go(n, port, target, mine, theirs)
+                where = go(n, port, target, mine,
+                           theirs() if callable(theirs) else theirs)
                 if where is None:
                     return None
                 ahead["where"] = where
@@ -307,9 +344,12 @@ class Player:
             self.think.submit(tag, self._decide_worlds(
                 mine, self._guesses(lead)), self.KIND)
             return
-        self.think.submit(tag, self._decide(
-            mine, self.habits.guess(lead) if "habits" not in self.without
-            else self.habits.seen[-1:] * lead), self.KIND)
+        theirs = self.habits.guess(lead) if "habits" not in self.without \
+            else self.habits.seen[-1:] * lead
+        if lead and self.model is not None:
+            self.told = True      # (this frame, with the question)
+            theirs = self._expected(st, theirs)
+        self.think.submit(tag, self._decide(mine, theirs), self.KIND)
 
     def _collect(self):
         if self.pending is None or not self.think.ready(self.pending[0]):
@@ -472,6 +512,15 @@ class Player:
         """The raw pad for the next frame."""
         self.frame += 1
         self.habits.note(tuple(their))
+        self.told = False
+        raw = self._next(st, their)
+        if self.model is not None and not self.told:
+            both = (list(st.get("p") or []) + [None, None])[:2]
+            self.model.see(both, self._pads(tuple(their)))
+        self.own = tuple(raw)
+        return raw
+
+    def _next(self, st, their):
         p = st.get("p") or []
         if len(p) <= max(self.port, self.target) or not p[self.port] or \
                 not p[self.target]:
@@ -585,24 +634,32 @@ class Bot:
 class Later:
     """Decisions as a live game has them, in a run nobody watches: made in
     a copy forked at the frame they are asked on, for one `lead` frames on,
-    the game waiting meanwhile."""
+    the game waiting meanwhile. `clocked`: an answer is there only after
+    the frames it took, as if the game had not waited."""
     timed = False
 
-    def __init__(self, n, lead=12):
+    def __init__(self, n, lead=12, clocked=False):
         self.n, self.lead, self.results = n, lead, {}
+        self.clocked, self.there = clocked, {}
+        self.took = []            # seconds, each decision
 
     def lead_for(self, kind):
         return self.lead
 
     def submit(self, tag, fn, kind="any"):
         from melee_engine.fork import Fork
+        start = time.time()
         with Fork(self.n) as copy:
             self.results[tag] = fn(copy)
+        self.took.append(time.time() - start)
+        self.there[tag] = self.n.frame + (
+            math.ceil(self.took[-1] * 60) if self.clocked else 0)
 
     def ready(self, tag):
-        return tag in self.results
+        return tag in self.results and self.n.frame >= self.there[tag]
 
     def result(self, tag):
+        self.there.pop(tag, None)
         return self.results.pop(tag, None)
 
     forget = result

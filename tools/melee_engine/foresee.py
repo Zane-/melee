@@ -44,7 +44,7 @@ MODELS = {"Grandmaster": ("1,0.2", "gm-v2"),
 
 def record(me, them, seed, out, model):
     whole = []
-    judge.play("habits,worlds:react=12", me, them, seed, 120, 100, 12, model,
+    judge.play("habits,worlds,model:react=12", me, them, seed, 120, 100, 12, model,
                whole=whole)
     n = max(SPANS)
     at = [t for t in range(130, len(whole) - n - 1, EVERY)

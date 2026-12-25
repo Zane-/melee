@@ -14,7 +14,13 @@ came. A policy played through PolicyPlayer with console_delay 1 is 1 early;
 a person, 0.
 
 Runs in slippi-ai's Python. As a program: predictions for recorded
-matches (tools/melee_engine/foresee.py).
+matches (tools/melee_engine/foresee.py), or, "--serve", for a match as it
+goes (tools/melee_engine/human.py, Foresight), in lines of JSON:
+
+    {"load": MODEL, "port", "opponent", "early", "temperature", "frames"}
+        -> {"ready": true, "most": N}, or {"ready": false, "error": ...}
+    {"see": [fighter, fighter], "pads": [pad, pad]}   -> {}
+    {"see": ..., "id": N, "frames": M}  -> {"id": N, "next": [pad, ...]}
 """
 import json
 import os
@@ -115,12 +121,23 @@ class Follower:
                 rating=()), self.hidden, reset)
         self.before = self.last
 
-    def expect(self):
+    def warm(self, lengths):
+        """Both functions compiled before a match needs them (seconds)."""
+        from slippi_ai.data import StateAction
+        game = self.policy.network.dummy((1,)).state
+        pad, no = self.embed.dummy([1]), np.array([False])
+        self.agent._sample(StateAction(
+            state=game, action=pad, name=self.agent.name_code, rating=()),
+            self.hidden, no)
+        for n in lengths:
+            self.agent._multi_sample([(game, no)] * n, pad, self.hidden)
+
+    def expect(self, frames=None):
         """Their next `frames` raw pads, or [] while too little is seen."""
         if len(self.states) < self.lag + 1:
             return []
         out, _ = self.agent._multi_sample(
-            self.states[:self.frames], self.last, self.hidden)
+            self.states[:frames or self.frames], self.last, self.hidden)
         return [raw(self.embed.decode(first(o.controller_state)))
                 for o in out]
 
@@ -131,8 +148,44 @@ def first(tree):
     return utils.map_single_structure(lambda x: np.asarray(x)[0], tree)
 
 
+def serve():
+    """A match as it goes: every line is answered with one."""
+    answers = os.fdopen(os.dup(1), "w")
+    os.dup2(2, 1)                 # stray prints: to standard error
+
+    def say(**what):
+        answers.write(json.dumps(what) + "\n")
+        answers.flush()
+    f = None
+    for line in sys.stdin:
+        msg = json.loads(line)
+        if "load" in msg:
+            try:
+                f = Follower(msg["load"], msg["port"], msg["opponent"],
+                             early=msg["early"],
+                             temperature=msg["temperature"],
+                             frames=max(msg["frames"]))
+                f.warm(msg["frames"])
+                say(ready=True, most=f.lag + 1)
+            except Exception as e:
+                say(ready=False, error="%s: %s" % (type(e).__name__,
+                                                   str(e)[:300]))
+            continue
+        if not all(msg["see"]):
+            f.reset()
+            say(**({"id": msg["id"], "next": []} if "id" in msg else {}))
+            continue
+        f.see(msg["see"], msg["pads"])
+        if "id" in msg:
+            say(id=msg["id"], next=f.expect(msg["frames"]))
+        else:
+            say()
+
+
 def main():
     """follow.py MATCH OUT HOW MODEL: `HOW` "peek" or "EARLY,TEMPERATURE"."""
+    if sys.argv[1:] == ["--serve"]:
+        return serve()
     match, out, how, model = sys.argv[1:]
     m = json.load(open(match))
     frames, asked, said, took = m["whole"], set(m["at"]), {}, [[], []]
@@ -155,7 +208,8 @@ def main():
             if t in asked:
                 start = time.perf_counter()
                 got = [raw(p.agent.decode_controller(
-                    first(o.controller_state))) for o in list(p.agent._output_queue)]
+                    first(o.controller_state)))
+                    for o in list(p.agent._output_queue)]
                 took[1].append(time.perf_counter() - start)
                 said[t] = (got + got[-1:] * 18)[:18]
     else:

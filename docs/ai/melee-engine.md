@@ -1011,8 +1011,26 @@ engine's own real pads. Right (within one unit) and in the same state after 12 a
 `predict` goes on from the model's own samples; `tools/melee_actor/follow.py` keeps the
 policy's memory where the player's pads are all known and plays on from there, as it was
 trained. Grandmaster foresees Master as well as Master does: what is left is the dice it
-rolls. Alone on the processor 5 ms a frame and 32 ms for 12 frames ahead (49 for 18). Not in
-the player: 10 points were asked of it. Nobody has measured it on a person.
+rolls. Alone on the processor 5 ms a frame and 32 ms for 12 frames ahead (49 for 18).
+Nobody has measured it on a person.
+
+**Playing by it** (`Player`'s part "model", off: `human.Foresight`, told every frame, in a
+process of its own; where it does not answer in time, they hold). It does not play clearly
+better. Reaction 12, 12 copies, 100 ms, 60 matches each planned beforehand, a decision there
+only after the time it really took (`judge.py`; a minute):
+
+| Version | Lost | Won | Dealt | Taken | Right | Same state |
+|-|-|-|-|-|-|-|
+| they hold | 1.46 (1.36-1.56) | 0.47 (0.38-0.55) | 83 (78-89) | 180 (172-189) | 61% | 59% |
+| Grandmaster foresees | 1.44 (1.33-1.56) | 0.50 (0.42-0.57) | 87 (80-93) | 175 (168-182) | 67% | 73% |
+
+Stocks +0.05 (-0.12 to +0.23), damage +9 (-6 to +23). Attacks hit 40% against 39%, were
+beaten 19% against 21%. With Master foreseeing itself, over the first 20 of those pairings
+and seeds, it does as Grandmaster does there (stocks +0.28 against +0.12 over holding,
+damage +25 against +27). So not knowing the unseen frames is not what mostly loses it its
+matches. An answer took 41 ms (15 of 16,804 too late), a decision 162 ms of its 200 against
+123, 2% of them late against 0.2%. The model is kept on the processor's fast cores: on
+slow ones one in eight was late.
 
 ### When it is made
 
