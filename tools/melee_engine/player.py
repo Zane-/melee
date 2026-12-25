@@ -12,13 +12,14 @@ it.
 A decision takes some 130 ms beside a live game and the game does not wait,
 so it is made for a frame `lead` frames on, never fewer than its reaction
 (`react`): a copy of the game is forked now, played on those frames with
-the pads it has already chosen and the player holding what they hold
-("go=1", src/host/engine_game.h), and searched from there. What the player
+the pads it has already chosen and the player doing what `Habits` expects
+of them ("go=1", src/host/engine_game.h), and searched from there. What the player
 does in those frames it has not seen, as a person would not have. Back in
 the game, the answer is used only if the fighter is where the copy had it.
 
 Hit, or having hit, it drops what it was doing and decides again, for as
-soon as the search can answer: what follows a hit was thought of before it.
+soon as the search can answer, unless the copy had that hit too: then what
+follows it was thought of before it landed.
 
 Off the stage the search knows no way back past one move; there it is
 recover.py's Pilot, the edgeguard drill's recovery.
@@ -63,8 +64,8 @@ def packed(raws):
 
 
 def go(copy, port, target, mine, theirs):
-    """A forked copy played on by both sides' pads: [(state, x, y)] of PORT
-    and TARGET where it then stands."""
+    """A forked copy played on by both sides' pads: [(state, x, y,
+    percent)] of PORT and TARGET where it then stands."""
     line = next(x for x in _ask(copy, port, target, 18, 1, 0, "go=1 a=%s "
                                 "b=%s" % (packed(mine), packed(theirs)))
                 if x.startswith("went "))
@@ -72,7 +73,66 @@ def go(copy, port, target, mine, theirs):
     w = line.split()
     if int(w[1]) < max(len(mine), len(theirs)):
         return None               # a fighter lost on the way
-    return [(int(w[i]), float(w[i + 1]), float(w[i + 2])) for i in (2, 5)]
+    return [(int(w[i]), float(w[i + 1]), float(w[i + 2]),
+             float(w[i + 3])) for i in (2, 6)]
+
+
+class Habits:
+    """What the player will hold in the frames a decision cannot see. Of a
+    few guesses (they hold what they hold, they let go, they do again what
+    they did L frames ago: a dash dance, a jump on the spot repeats), the
+    one that would have been nearest over the last second."""
+
+    KEEP, LOOK = 120, 45      # frames remembered, and judged by
+    LAGS = tuple(range(8, 50, 2))
+    EASY = 1.15               # a repeat must beat holding by this much
+
+    def __init__(self):
+        self.seen = []
+        self.used = {}
+
+    def note(self, raw):
+        self.seen.append(raw)
+        del self.seen[:-self.KEEP]
+
+    @staticmethod
+    def _apart(a, b):
+        """How different two pads are to the fighter."""
+        return (abs(a[1] - b[1]) + abs(a[2] - b[2])) / 127.0 + \
+            (a[0] & 0xF70 != b[0] & 0xF70)
+
+    def guess(self, frames):
+        seen, half = self.seen, max(1, frames // 2)
+        if not seen or not frames:
+            return [NONE] * frames
+        end = len(seen)
+        judged = range(max(0, end - self.LOOK), end)
+
+        def cost(pad_for):
+            wrong = [self._apart(pad_for(t), seen[t]) for t in judged
+                     if pad_for(t) is not None]
+            # (one that could not say for most of them is not judged)
+            return sum(wrong) / len(wrong) if len(wrong) > \
+                len(judged) // 2 else 99.0
+
+        def before(t):
+            return seen[t] if t >= 0 else None
+        best, how = cost(lambda t: before(t - half)), "hold"
+        least = best / self.EASY
+        if cost(lambda t: NONE) < least:
+            how, least = "let go", cost(lambda t: NONE)
+        for lag in self.LAGS:
+            back = lag * -(-half // lag)
+            c = cost(lambda t: before(t - back))
+            if c < least and end >= lag + self.LOOK // 2:
+                how, least = lag, c
+        name = how if isinstance(how, str) else "repeat"
+        self.used[name] = self.used.get(name, 0) + 1
+        if how == "hold":
+            return [seen[-1]] * frames
+        if how == "let go":
+            return [NONE] * frames
+        return [seen[end - how + k % how] for k in range(frames)]
 
 
 class Player:
@@ -96,12 +156,15 @@ class Player:
         self.pending = None       # (tag, the frame it is for)
         self.answer = None        # (that frame, its move, where, the plan)
         self.tag = 0
+        self.ahead = {}           # where the copy stood, once it is there
+        self.habits = Habits()
         self.quick = False        # hit, or having hit: no wait to react
         self.percents = None
         self.pilot = None
         self.memory = {}
         self.decisions = []
         self.late = self.missed = 0
+        self.kept = 0             # hits foreseen, the answer after them kept
 
     # -- a decision ----------------------------------------------------------
 
@@ -110,6 +173,7 @@ class Player:
                                       self.depth)
         live = bool(mine)
         workers, ms = self.workers, self.ms if live else None
+        ahead = self.ahead = {}
 
         def fn(n):
             where = None
@@ -117,6 +181,7 @@ class Player:
                 where = go(n, port, target, mine, theirs)
                 if where is None:
                     return None
+                ahead["where"] = where
             more = copies(n, workers - 1)
             try:
                 return where, plan_of([n] + more, port, target, react,
@@ -126,7 +191,7 @@ class Player:
                     g.close()
         return fn
 
-    def _ask(self, st, their):
+    def _ask(self, st):
         lead = self.think.lead_for(self.KIND)
         if lead and not self.quick:
             lead = max(lead, self.react)
@@ -139,8 +204,8 @@ class Player:
         tag = ("player", id(self), self.tag)
         self.pending = (tag, self.frame + lead)
         self.quick = False
-        self.think.submit(tag, self._decide(mine, [their] * lead),
-                          self.KIND)
+        self.think.submit(tag, self._decide(
+            mine, self.habits.guess(lead)), self.KIND)
 
     def _collect(self):
         if self.pending is None or not self.think.ready(self.pending[0]):
@@ -166,7 +231,7 @@ class Player:
         if where is not None and (
                 me["state"] != where[0][0] or
                 abs(me["x"] - where[0][1]) + abs(me["y"] - where[0][2]) >
-                FAR):
+                FAR or not self._hits_as(where, st)):
             self.missed += 1
             self.quick = True
             return
@@ -201,6 +266,18 @@ class Player:
         if me["x"] * away > 0 and abs(me["x"]) > self.half - EDGE:
             away = -away
         return (0, away, 0, 0, 0, 0, 0)
+
+    def _hits_as(self, where, st):
+        """Nobody was hit but as the copy had it."""
+        return all(abs(st["p"][port]["percent"] - w[3]) < 0.01
+                   for port, w in zip((self.port, self.target), where))
+
+    def _foreseen(self, st):
+        """A hit the decision being made (or made) already counts with:
+        what follows it was searched before it landed."""
+        where = self.ahead.get("where")
+        return where is not None and self._hits_as(where, st) and (
+            self.pending is not None or self.answer is not None)
 
     def _drop(self):
         """What it was doing is over, and what it was thinking of."""
@@ -251,6 +328,7 @@ class Player:
     def pad(self, st, their=NONE):
         """The raw pad for the next frame."""
         self.frame += 1
+        self.habits.note(tuple(their))
         p = st.get("p") or []
         if len(p) <= max(self.port, self.target) or not p[self.port] or \
                 not p[self.target]:
@@ -267,8 +345,11 @@ class Player:
         now = me["percent"], them["percent"]
         if self.percents is not None and (
                 now[0] > self.percents[0] or now[1] > self.percents[1]):
-            self._drop()
-            self.quick = True
+            if self._foreseen(st):
+                self.kept += 1
+            else:
+                self._drop()
+                self.quick = True
         self.percents = now
         # (headless the answer is there at once; while a person plays it
         # is asked for on one frame and taken on another)
@@ -278,7 +359,7 @@ class Player:
                 self._take(st)
             if self.pending is not None or self.answer is not None:
                 break
-            self._ask(st, tuple(their))
+            self._ask(st)
             if not self.think.ready(self.pending[0] if self.pending
                                     else None):
                 break
