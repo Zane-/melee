@@ -137,6 +137,10 @@ def main():
                     break
                 good, bad = good + (played[f + i] == q), \
                     bad + (played[f + i] != q)
+        if driver:
+            print("held", json.dumps(getattr(driver.meeting, "held", None),
+                                     default=str))
+            print("turns", driver.turns)
         if not driver:
             ok["a plan is what is then played (%d pads)" % good] = \
                 good > 500 and bad == 0
