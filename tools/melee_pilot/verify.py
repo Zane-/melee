@@ -27,8 +27,12 @@ def read_game(md5):
 
 def main():
     batch = sys.argv[1]
-    want = {o + ".slp": v for o, v in json.load(open(os.path.join(
-        paths.META, "files.json"))).items() if v["batch"] == batch}
+    own = os.path.join(paths.META, batch + ".json")     # ranked.py's list
+    if os.path.exists(own):
+        want = {n: dict(size=s) for n, s in json.load(open(own)).items()}
+    else:
+        want = {o + ".slp": v for o, v in json.load(open(os.path.join(
+            paths.META, "files.json"))).items() if v["batch"] == batch}
     rows = {r["name"]: r for r in json.load(open(os.path.join(
         paths.PACKED, batch + ".json")))}
     lost = [n for n in want if n not in rows or

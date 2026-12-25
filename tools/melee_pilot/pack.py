@@ -127,9 +127,12 @@ def main():
     seen = set()
     for f in glob.glob(os.path.join(paths.PACKED, "*.json")):
         # the batches verified before this one
-        if os.path.exists(f[:-5] + ".ok") and f[:-5] != out:
+        if f[:-5] != out and (os.path.exists(f[:-5] + ".ok") or
+                              os.path.exists(f[:-5] + ".new")):
             seen |= {r["slp_md5"] for r in json.load(open(f))}
-    files = sorted(glob.glob(os.path.join(paths.RAW, o.batch, "*.slp")))
+    files = sorted(glob.glob(os.path.join(paths.RAW, o.batch, "*.slp")) or
+                   glob.glob(os.path.join(paths.RAW, o.batch, "slp",
+                                          "*.slp")))
     files = [f for f in files if not os.path.exists(f + ".aria2")]
     files = files[:o.limit]
     rows, at, t = [], 0, time.time()

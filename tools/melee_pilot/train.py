@@ -6,7 +6,9 @@
 Writes runs/NAME: latest.pkl (weights, optimizer, counters; written whole,
 then renamed) every --save minutes and at the end, best.pkl (weights, by
 validation loss), log.jsonl. Run again with the same NAME it goes on from
-latest.pkl; --hours counts all of the run's training time, so a run that was
+latest.pkl, with the batches named in runs/NAME/extra.txt (one a line) added
+to the games: those are scored on held-out games of their own (val_new), and
+val and best.pkl stay on the first ones'. --hours counts all of the run's training time, so a run that was
 stopped does not get more.
 """
 import argparse
@@ -131,7 +133,10 @@ def main():
     d = os.path.join(paths.HOME, "runs", o.name)
     os.makedirs(d, exist_ok=True)
     latest = os.path.join(d, "latest.pkl")
-    batches = o.data.split(",") if o.data else None
+    batches = o.data.split(",") if o.data else loader.ready()
+    extra = os.path.join(d, "extra.txt")
+    extra = [b for b in open(extra).read().split() if b not in batches] \
+        if os.path.exists(extra) else []
 
     pilot = M.build(o.start, o.seed)
     graph, params = nnx.split(pilot, nnx.Param)[0], nnx.state(pilot,
@@ -156,9 +161,11 @@ def main():
     params, opt = jax.device_put((params, opt))
     step, ev = make_step(graph, tx), make_eval(graph)
 
-    games = loader.Games("train", batches)
+    games = loader.Games("train", batches + extra)
     src = loader.Source(games, o.batch, o.unroll, o.seed + 1 + c["step"])
     val = Val(batches=batches)
+    new = Val(batches=extra) if extra else None
+    print("games: %s; added: %s" % (" ".join(batches), " ".join(extra)))
     print("%d games' sides, %d parameters, %d frames a step" % (
         len(games), M.count(pilot), o.batch * o.unroll), flush=True)
     it = loader.prefetch(src, 4, jax.device_put)
@@ -176,7 +183,10 @@ def main():
 
     def check():
         v = val(ev, params, hidden0)
-        note(val={k: [round(x, 5) for x in v[k]] for k in v})
+        w = new(ev, params, hidden0) if new else {}
+        note(val={k: [round(x, 5) for x in v[k]] for k in v},
+             **(dict(val_new={k: [round(x, 5) for x in w[k]] for k in w})
+                if w else {}))
         if v["right"][0] < c["best"]:
             c["best"] = v["right"][0]
             save(os.path.join(d, "best.pkl"), dict(

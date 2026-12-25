@@ -28,6 +28,13 @@ def split_of(md5):
     return "test" if k < 5 else "val" if k < 10 else "train"
 
 
+def ready():
+    """The batches of the first data set. Later ones (.new, not .ok) are
+    only read when asked for by name."""
+    return sorted(f[:-3].split("/")[-1] for f in glob.glob(
+        os.path.join(paths.PACKED, "*.ok")))
+
+
 class Games:
     def __init__(self, split, batches=None):
         self.maps, self.sides = [], []
