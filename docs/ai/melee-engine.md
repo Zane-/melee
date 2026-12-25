@@ -882,12 +882,21 @@ one game took 386 ms (median of 18 positions, 19 to 1,069). Its parts depend onl
 position, so forked copies standing at the same frame take them one at a time: `list=1`
 (what each side may do), `try=SIDE:MACRO` (one move alone), `a=PADS b=PADS` (one pair, and
 with DEPTH over 1 searched on from its end). The choosing between them is done in Python.
-Not measured yet; from the costs of the parts, about 65 ms with 8 copies and 52 with 12.
+Measured on the same 18 positions (2026-12-24): one exchange settled in 107 ms (median;
+worst 254) with 8 copies, 86 (worst 200) with 12.
 
 Two faults of its score, found by playing it: a hit fighter about to land with no tech
 planned was worth its hitstun alone, so not teching looked free (it now counts the bounce
 and the floor); and with the other fighter past the ledge the centre was the best place to
 stand (now that ledge is).
+
+Three more, found the same way and fixed for this search only (the older ones must go on
+saying what they said): `stage_half` takes the ledge on floor line 0 for none, and Final
+Destination's is, so the stage ended at 60 and not 85.6 and beside the ledge counted as
+off it (`game_half`); its techs were pressed at once and the stick let go, so a throw that
+lands on the 22nd frame was never teched and every tech was the one in place; and its
+getups were pressed in the bounce, where they do nothing. The older searches still have
+all three.
 
 ### When it is made
 

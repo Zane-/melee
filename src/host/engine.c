@@ -178,6 +178,8 @@
 /* A move ranked low still gets this much (4Stockfish's reduced budget for
  * late moves): a grab scores little until its throw is found. */
 #define REDUCED_BUDGET 160
+#define TECH_AHEAD 8.0F /* game=1: a tech is pressed this long before the floor */
+#define TECH_WAIT 60 /* and waited for this long at most */
 #define WIDE 12 /* moves of a node searched deeper at most */
 #define GAME_MARK_COST 3 /* measured, and what game=1 counts */
 #define MARK_COST 8   /* a mark and a rewind cost about as much as 8 frames */
@@ -230,6 +232,8 @@
 #define MS_DAMAGE_LAST 91
 #define MS_DOWN_FIRST 183    /* lying down after a missed tech, U and D */
 #define MS_DOWN_LAST 198
+#define MS_DOWN_BOUND_U 183  /* the bounce before that */
+#define MS_DOWN_BOUND_D 191
 #define MS_PASS 244          /* dropping through a platform */
 #define MS_CLIFF_WAIT 253
 #define MS_APPEAL_S_R 264    /* the side taunt */
@@ -1475,6 +1479,38 @@ static int press(HostPad p)
     return play(p) && settle(0);
 }
 
+/// PORT in the air and further from a floor than TECH_AHEAD frames of its
+/// fall (or still rising): too early to press for a tech.
+static int tech_early(void)
+{
+    Fighter* fp = fighter_of(eng.port);
+    float down;
+    if (fp == NULL || !airborne(fp)) {
+        return 0;
+    }
+    down = -(fp->self_vel.y + fp->x8c_kb_vel.y);
+    return down <= 0.0F || floor_below(fp, down * TECH_AHEAD) < 0.0F;
+}
+
+/// The general tree's getups wait for the bounce to end (pressed in it they
+/// do nothing). The other searches press at once, as they did.
+static int bounced(void)
+{
+    for (int i = 0; eng.game && i < TECH_WAIT; i++) {
+        Fighter* fp = fighter_of(eng.port);
+        int m = fp != NULL ? (int) fp->motion_id : 0;
+        if (fp == NULL || (m != MS_DOWN_BOUND_U && m != MS_DOWN_BOUND_D &&
+                           !airborne(fp)))
+        {
+            break; /* (in the air: moves_for looks a frame ahead) */
+        }
+        if (!play(neutral())) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
 /// A dash needs the stick from the middle: a frame of nothing first if it
 /// was held.
 static int from_middle(void)
@@ -1957,16 +1993,29 @@ static int run_macro(int m)
     case M_TECH_IN:
     case M_TECH_OUT: {
         int lx = m == M_TECH ? 0 : m == M_TECH_IN ? in : -in;
-        return press(pad_of(B_R, lx, 0, 0, 0, 255));
+        /* (the general tree: pressed as the floor comes. Pressed at once a
+           tech lasts 20 frames, and a throw that lands on the 22nd was
+           never teched. The stick is held till the floor, where the game
+           reads which way it rolls. The other searches press at once and
+           let go, as they did) */
+        if (!eng.game) {
+            return press(pad_of(B_R, lx, 0, 0, 0, 255));
+        }
+        for (int i = 0; i < TECH_WAIT && tech_early(); i++) {
+            if (!play(neutral())) {
+                return 0;
+            }
+        }
+        return play(pad_of(B_R, lx, 0, 0, 0, 255)) && settle(lx);
     }
     case M_GETUP:
-        return press(pad_of(0, 0, 127, 0, 0, 0));
+        return bounced() && press(pad_of(0, 0, 127, 0, 0, 0));
     case M_GETUP_ATTACK:
-        return press(pad_of(B_A, 0, 0, 0, 0, 0));
+        return bounced() && press(pad_of(B_A, 0, 0, 0, 0, 0));
     case M_GETUP_IN:
-        return press(pad_of(0, in, 0, 0, 0, 0));
+        return bounced() && press(pad_of(0, in, 0, 0, 0, 0));
     case M_GETUP_OUT:
-        return press(pad_of(0, -in, 0, 0, 0, 0));
+        return bounced() && press(pad_of(0, -in, 0, 0, 0, 0));
     case M_LEDGE_GETUP:
     case M_LEDGE_ROLL:
     case M_LEDGE_JUMP:

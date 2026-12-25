@@ -10,18 +10,22 @@
 - with a time limit it answers in about that;
 - a copy lost on the way changes nothing;
 - with the other past the ledge, the ledge is a better place than the
-  centre.
+  centre;
+- its techs tech, each its own way, off throws that land late (Sheik's down
+  throw, on the 22nd frame) and soon (Marth's forward throw), and its
+  getups get up out of the bounce (Fox's down throw).
 """
 import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from common import check, done, place  # noqa: E402
+from chase import to_throw  # noqa: E402
+from common import NONE, check, done, place, put  # noqa: E402
 
 from native import Native  # noqa: E402
 from melee_engine.general import Crew, _ask, think  # noqa: E402
 from melee_engine.recover import copies  # noqa: E402
-from melee_engine.search import game  # noqa: E402
+from melee_engine.search import _segments, game  # noqa: E402
 
 COPIES = 8
 
@@ -47,6 +51,38 @@ def with_copies(n, fn, count=COPIES):
     finally:
         for g in games:
             g.close()
+
+
+def played(n, cpu, throw, names):
+    """The states Fox goes through off `cpu`'s throw with each of the moves
+    `names` of the search, played by hand: {name: [state, ...]}."""
+    n.start("fox", cpu, "final-destination", 1)
+    to_throw(n, throw, release=True)
+    can = {}
+    for line in _ask(n, 1, 0, 18, 1, 0, "list=1"):
+        w = line.split()
+        if w[0] == "can" and w[1] == "1" and len(w) > 2:
+            can = {x.split(":")[2]: x.split(":")[0] for x in w[2].split(",")}
+    out = {}
+    for name in names:
+        if name not in can:
+            out[name] = []
+            continue
+        to_throw(n, throw, release=True)
+        tried = next(x for x in _ask(n, 1, 0, 18, 1, 0, "try=1:" + can[name])
+                     if x.startswith("tried ")).split(" ", 3)[3]
+        to_throw(n, throw, release=True)
+        seen = []
+        for count, *raw in _segments(tried):
+            for _ in range(count):
+                put(n, 1, NONE)
+                put(n, 0, tuple(raw))
+                n.step()
+                state = n.fighter(0).state
+                if state not in seen[-1:]:
+                    seen.append(state)
+        out[name] = seen
+    return out
 
 
 def main():
@@ -104,6 +140,20 @@ def main():
             worth[x] = still(n)
         check("the other past the ledge: beside it is better than centre",
               worth[75.0] > worth[0.0], repr(worth))
+
+        # -- techs and getups ------------------------------------------------
+        for cpu, throw in (("sheik", "dthrow"), ("marth", "fthrow")):
+            got = played(n, cpu, throw, ("tech", "tech_in", "tech_out"))
+            check("%s's %s: a tech in place, and one each way" % (cpu, throw),
+                  199 in got["tech"] and
+                  sorted(s for k in ("tech_in", "tech_out") for s in got[k]
+                         if s in (200, 201)) == [200, 201], repr(got))
+        got = played(n, "fox", "dthrow", ("getup", "getup_attack",
+                                          "getup_in", "getup_out"))
+        check("fox's dthrow: the getups get up", 186 in got["getup"] and
+              187 in got["getup_attack"] and
+              sorted(s for k in ("getup_in", "getup_out") for s in got[k]
+                     if s in (188, 189)) == [188, 189], repr(got))
     return done()
 
 

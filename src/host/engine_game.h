@@ -48,8 +48,6 @@
 #define GAME_DOWN 24.0F /* lying down is worth this many frames of lag */
 #define GAME_BOUNCE 26.0F /* a missed tech's bounce, before that */
 #define GAME_FALL 20.0F /* a floor this close below is about to be hit */
-#define MS_DOWN_BOUND_U 183
-#define MS_DOWN_BOUND_D 191
 #define GAME_SEEN 0.02F /* a cell played less often is not searched deeper */
 
 enum { KIND_DEFEND, KIND_STRIKE, KIND_GRAB, KIND_RETREAT, KIND_APPROACH,
@@ -141,6 +139,18 @@ static int game_falls(Fighter* fp)
            floor_below(fp, GAME_FALL) >= 0.0F;
 }
 
+/// Half the stage. (stage_half takes a ledge on floor line 0 for none, and
+/// Final Destination's is: it says 60 there, not 85.6, and everything past
+/// 60 counts as off the stage. The other searches are still scored so.)
+static float game_half(void)
+{
+    float x = 0.0F, y = 0.0F;
+    if (host_left_ledge(&x, &y) >= 0 && fabsf(x) > 1.0F) {
+        return fabsf(x);
+    }
+    return 60.0F;
+}
+
 /// Where a fighter stands: place_of, but on the stage with the other past
 /// the ledge, that ledge is the place to be and not the centre.
 static float game_place(Fighter* fp, Fighter* other, float half)
@@ -160,7 +170,7 @@ static float game_place(Fighter* fp, Fighter* other, float half)
 /// The position now, from side 0's view.
 static float game_value(void)
 {
-    float v[2], half = stage_half(), dist = 0.0F, lag[2], reach;
+    float v[2], half = game_half(), dist = 0.0F, lag[2], reach;
     Fighter* f[2];
     for (int s = 0; s < 2; s++) {
         int port = s == game_cur ? eng.port : eng.target;
