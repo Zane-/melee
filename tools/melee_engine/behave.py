@@ -2325,10 +2325,11 @@ class Think(Behaviour):
         return raw
 
     def plan(self, st, k):
-        for other in (self.player.chaser, self.player.pilot):
-            if other is not None and hasattr(other, "plan"):
-                return other.plan(st, k)
-        out = list(self.player.queue[:k])
+        if self.player.chaser is not None:
+            return self.player.chaser.plan(st, k)
+        # (a recovery is planned by its Pilot, frame by frame)
+        out = [] if self.player.pilot is not None else \
+            list(self.player.queue[:k])
         return out + [NONE] * (k - len(out))
 
     def stop(self):

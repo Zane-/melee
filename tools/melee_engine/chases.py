@@ -175,6 +175,7 @@ def chase_once(n, option, then, react=15, seed=1, percent=20.0, gap=12.0,
             chase = opp.cur
         if opp.doing == "think":
             thought = opp.cur
+            chase = thought.player.chaser or chase
         if player.thrown and released is None and \
                 me["state"] not in S.THROWN:
             released, base = f, me["percent"]
