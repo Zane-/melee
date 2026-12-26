@@ -122,6 +122,15 @@ pilot, and the steered baseline: `fox_d18_imitation_v3` unchanged, many
 futures of it played ahead in the game and the one that fits the goal best
 kept. The engine is off.
 
+**The baseline knows the future** (noticed 2026-12-26, after the scoring; the
+rows and marks stay as they are): its futures are played with the pads the
+opponent has really decided for its next 18 frames (`players.Steered`), and
+only guessed after them. No player of a live game has those. So its rows are
+what steering reaches with that knowledge, not what could be played against a
+person, and they are no fair measure for the pilot, which has none of it:
+"no worse on other rows" and the 20 points on Sequence are harder than they
+look. "Choosing among its own futures" below has none of it either.
+
 An attempt starts at a moment as in check 2 (both in neutral, Fox free). The
 19 frames already decided when a goal is given are not scored. An attempt
 Fox is hit, grabbed or knocked off its feet in is scored up to there, and
@@ -147,7 +156,8 @@ its own movement is left out, and one that comes in at once leaves no dash
 dance to judge.)
 
 Code: `accept.py` (the goal rows), `players.py` (the pilot told, the steered
-baseline: 16 futures, chosen again every 10 frames), `likeness.py` (contact,
+baseline: 16 futures, chosen again every 10 frames, the opponent's next 18
+frames known), `likeness.py` (contact,
 human or model, strength), `tests/pilot/script_goals.py --seconds 300` (time).
 
 "No worse on other rows": the pilot's share on every other goal row is at
@@ -288,7 +298,8 @@ Written as it happens; a number here was measured.
   39%; stand 43%, 26%; shield 7%, 2%), move (dash attack 51%, 47%; up smash
   58%, 56%; grab 79%, 74%; the others 87% or more), sequence (53%, 52%), time
   (10.15 ms on the graphics card, no frame missed). The steered baseline is
-  better than the pilot on gap (59%, 75%) and on every stance: so "no worse
+  better than the pilot on gap (59%, 75%) and on every stance (it knew the
+  opponent's next 18 frames: see Acceptance): so "no worse
   on other rows" fails too. The other baseline rows: `scoring/status.txt`.
 - **Why gap and stance fail** (`~/melee-training/diagnosis/`; held-out labels
   and seeds 4700 to 4704 only):
@@ -316,7 +327,8 @@ Written as it happens; a number here was measured.
   the steered futures and what that costs live, the 2 h run, its tests, the
   verdict.
 - **The whole table (2026-12-26 02:46): v1 is not accepted, 5 of 10 rows.**
-  `scoring/table.json`. Against the steered baseline (Fox, Marth): sequence
+  `scoring/table.json`. Against the steered baseline, which knew the
+  opponent's next 18 frames (Fox, Marth): sequence
   53, 52% to 36, 40%, a lead of 17.5 and 11.5 points where 20 are needed;
   worse on gap (28, 33% to 59, 75%), dash dance (36, 39 to 63, 67), stand
   (43, 26 to 50, 54), shield (7, 2 to 9, 6); better on hold and every move.
@@ -335,7 +347,9 @@ Written as it happens; a number here was measured.
   gap 35, 46 to 38, 41%; dash dance 55, 58 to 45, 48; sequence 51, 46 to 75,
   70. So little of distance was won by them.
 - v1 as the source of the 16 futures (100 attempts): gap 53, 71%, dash dance
-  85, 88%. The plain Fox, on the acceptance seeds: 59, 75 and 63, 67%.
+  85, 88%. The plain Fox, on the acceptance seeds: 59, 75 and 63, 67%. **Both
+  knew the opponent's next 18 frames**, so neither can be had against a
+  person; what can is in the next section.
 - In play the pilot is told a goal's age up to 0.5 s (`melee_engine/pilot.py`,
   `AGE`; `pilot:FILE:STRENGTH:AGE` to the server; None: as the file says).
   The acceptance scripts load the model themselves and are as they were:
@@ -372,7 +386,7 @@ Beside a game at 60 frames a second, 40 s (`tests/pilot/choose_live.py`):
 | Late pads, copies apart | 0, 0 | 0, 0 |
 | Load of the machine (28 threads) | 5 | 11 |
 
-The game was headless: a window drawing on the same card is not measured.
+The game was headless; with a window drawing: the next section.
 
 Tuning seeds 6000, 200 attempts, strength 3, age 0.5 s; Fox, Marth. No
 acceptance result (those seeds were not touched):
@@ -390,3 +404,73 @@ acceptance result (those seeds were not touched):
 Moves have nothing chosen: the pilot itself, pad for pad
 (`tests/pilot/choose_same.py`). Up smash came out 57, 57 for 70, 64; again
 with 400 each: 58, 54 choosing, 55, 52 alone.
+
+## Playing against it in the client (2026-12-26, experimental)
+
+    python tools/melee_client/client.py --fox-pilot marth
+
+Straight into a Lab match on Final Destination, as Marth or any character
+(`--fox-pilot sheik`), once the model has loaded (about 20 s, in the
+terminal). D-pad down puts both back, left and right set its damage, START
+is the menu. `--fox-pilot-on processor` keeps the graphics card free.
+Without the option the client is as before; the crouch cancel drill is not
+touched.
+
+- **The script** is `data/pilot/dash_dance.json`, in the conditions scripts
+  had already: hold back at 40 to 60 with a dash dance; the opening is the
+  player committed (an attack, its landing, a hit) within 55, or within 30,
+  or five seconds of neither; close in to 32, then nair (3 of 5) or grab;
+  back to 45 to 65 for at least 45 frames. Hit, held, down, on the ledge or
+  off the stage, or the player off it: no goal, v1's own play. Told "go"
+  from 50 units without closing in first, it attacked where it stood (2 of 18
+  met anybody).
+- **How it is wired**: `foxpilot.PilotBot` (the client), `script.Opponent`
+  with a `ModelBody(..., game=)` as its body, `choose.Guide` in the policy
+  server. A goal with a gap or a stance uses look-ahead, every other goal is
+  v1. The server asks for its fork of the game over the pipe; the game says
+  what pads it read ("pressed": a person's, after the input delay).
+- **The engine may take the fighter** and hand it back as before
+  (`tests/pilot/body.py --choose --live`, also with the engine side's own
+  `hybrid.Driver`): no choice while it plays, the copies follow what it
+  presses. While a choice is being made `plan` has fewer than 18 pads (10 to
+  16) with `plan_wait=0`, the rest at rest: an engine line made with those is
+  dropped when the body plays otherwise. Refused, with the reason: a frame by
+  frame `Pilot`, no `game`, Windows (no copies of the game there).
+- **A copy misses the 1% a second taken off the screen** (it draws nothing,
+  so nothing is off its screen). Up to 10% apart is let be; the hit after it
+  makes new copies: 0 to 2 times in 200 s.
+
+`tests/client/fox_pilot.py`, the window drawing on the graphics card but on a
+virtual display (not on a monitor), 60 s each, the same moving stand-in:
+
+| | Pictures over 20 ms | Worst | Controller read late | A choice, half / 99% |
+|-|-|-|-|-|
+| No pilot | 95 of 3,540 | 33 ms | 27 | |
+| v1, no look-ahead | 34 | 30 ms | 1 | |
+| Look-ahead, graphics card | 41 | 30 ms | 1 | 50 / 94 ms, 4 frames, 8 most |
+| Look-ahead, processor | 210 | 39 ms | 82 | 74 / 113 ms, 5 frames, 8 most |
+| The same, on every core | 949 | 44 ms | 642 | 94 / 134 ms |
+
+No pad of the pilot's was late in any run. On the processor its process
+therefore keeps off the first four cores (`leave_the_game_room`); the window
+still runs at 57 frames a second there. Making new copies costs one frame of
+some 40 ms with a window (8 ms headless). Load 2 to 7 of 28.
+
+**What a person sees**, three minutes each, on the graphics card:
+
+| | A Marth walking to and fro | A Marth model |
+|-|-|-|
+| Told to hold back, go in, nothing | 53, 34, 14% | 21, 19, 60% |
+| Within 35 to 65 after 40 frames of holding back | 64% | 53% |
+| Stood still 20 frames or more | 0 | 0 |
+| Times it went in, attacked, met the player | 61, 58, 35 | 29, 25, 11 |
+| Attacks more than 25 frames after "hold back" | 0 | 0 |
+| Stick turned and back within 4 frames | 4 (3 at a new choice) | 1 |
+
+- It misses four attacks in ten against a Marth who only walks, more against
+  one who fights: it attacks 19 frames after what it saw.
+- Against the Marth model it is grabbed and chained much of the time: 60% of
+  the match it has no goal. Nothing in the script gets it out.
+- One attack more often follows its first: decided before "back" was told.
+- Nothing in the goals says where the stage is: 14 and 18% of its holding
+  back is within 20 units of a ledge.

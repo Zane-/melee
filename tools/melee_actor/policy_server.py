@@ -16,7 +16,7 @@ end):
         frames the model has already decided (it plays them DELAY frames
         late, so they are fixed now): what it will press next, the model
         of a player the search engine plays against (tools/melee_engine)
-    {"load": "pilot:FILE[:STRENGTH[:AGE]]", ...}: the Fox pilot
+    {"load": "pilot:FILE[:STRENGTH[:AGE[:choose]]]", ...}: the Fox pilot
         (tools/melee_pilot, docs/ai/fox-pilot.md). AGE: it is told how long
         a goal has stood up to so many seconds (else, or if the file says
         less, as the file says: for v1 3 s). Each frame may carry its goal beside it:
@@ -37,6 +37,15 @@ end):
         "more": true or false}, several, 19 pads in all: its own again, from
         the next frame on; the goal begins now (tools/melee_pilot/live.py,
         melee_engine/pilot.py)
+    With ":choose" (tools/melee_pilot/choose.py: while a goal has a gap or a
+        stance it plays the game ahead in forked copies of it and takes the
+        best of 16 futures; every other goal as without): only the three
+        messages above, each frame with "pressed": [raw, raw], the pads the
+        game read for it (its command `pressed`), and
+    {"fork": COMMAND}  ->  from the other side, after the frame it is on:
+        {"forked": reply} or {"error": why, "forked": null}: the command run
+        in the live game; the answers to "fixed" say "chose": {"took": ms
+        by part or null, "copies": times made, "apart": times lost, "error"}
     {"again": true}                                            a new match: -> {"ok": true}
 
 The game is never made to wait for an answer: the client asks about the
@@ -45,9 +54,12 @@ told about (`console_delay=1`: it reacts one frame sooner to make up).
 Anything a library prints goes to standard error; the answers have this
 process's original standard output to themselves.
 """
+import collections
 import json
 import os
+import select
 import sys
+import time
 
 answers = os.fdopen(os.dup(1), "w")
 os.dup2(2, 1)                      # stray prints: to standard error
@@ -86,10 +98,79 @@ class Game:
         p["lt"] = int(l * 255)
 
 
-class Pilot:
-    """The Fox pilot in PolicyPlayer's place: act(goal)."""
+class Lines:
+    """What the other side says, a line at a time, and whether more is
+    waiting. An answer (`{"forked": ...}`) can be waited for while the frames
+    that come meanwhile are kept, in their order."""
 
-    def __init__(self, game, port, opponent, what, stage):
+    def __init__(self, fd=0):
+        self.fd, self.buf = fd, b""
+        self.kept = collections.deque()
+
+    def _take(self):
+        while b"\n" in self.buf:
+            line, _, self.buf = self.buf.partition(b"\n")
+            try:
+                self.kept.append(json.loads(line))
+            except ValueError:
+                pass
+
+    def _read(self):
+        got = os.read(self.fd, 1 << 16)
+        self.buf += got
+        self._take()
+        return bool(got)
+
+    def __iter__(self):
+        while True:
+            while not self.kept:
+                if not self._read():
+                    return
+            yield self.kept.popleft()
+
+    def pending(self):
+        while select.select([self.fd], [], [], 0)[0]:
+            if not self._read():
+                break
+        return len(self.kept)
+
+    def wait(self, key, seconds):
+        """-> (the first message with `key`, taken out, how many frames
+        came before it)."""
+        end = time.time() + seconds
+        while True:
+            for i, m in enumerate(self.kept):
+                if key in m:
+                    del self.kept[i]
+                    return m, sum("frame" in x for x in
+                                  list(self.kept)[:i])
+            left = end - time.time()
+            if left <= 0 or not select.select([self.fd], [], [], left)[0]:
+                raise RuntimeError("no word from the game")
+            if not self._read():
+                raise RuntimeError("the game's side ended")
+
+
+class Asked:
+    """The live game, asked for a fork over the pipe (copies.Copies' `n`):
+    the other side runs the command between two of its frames."""
+
+    def __init__(self, lines):
+        self.lines, self.before = lines, 0
+
+    def _cmd(self, text):
+        say(dict(fork=text))
+        m, self.before = self.lines.wait("forked", 5)
+        if m.get("error"):
+            raise RuntimeError(m["error"])
+        return m["forked"]
+
+
+class Pilot:
+    """The Fox pilot in PolicyPlayer's place: act(goal). `lines`: given if it
+    may choose among its futures (choose.py; "FILE:STRENGTH:AGE:choose")."""
+
+    def __init__(self, game, port, opponent, what, stage, lines=None):
         sys.path.insert(0, os.path.join(HERE, "..", "melee_pilot"))
         # the graphics card is shared (training, the game's own window)
         os.environ.setdefault("XLA_PYTHON_CLIENT_PREALLOCATE", "false")
@@ -99,7 +180,12 @@ class Pilot:
         import arena
         import live
         path, _, rest = what.partition(":")
-        strength, _, age = rest.partition(":")
+        strength, age, how = (rest.split(":") + ["", "", ""])[:3]
+        if how not in ("", "choose"):
+            raise ValueError("a pilot is told FILE:STRENGTH:AGE:choose")
+        if how and sys.platform == "win32":
+            raise ValueError("choosing among futures needs copies of the "
+                             "game, which Windows cannot make")
         self.G, self.np, self.arena = goals, np, arena
         self.game, self.port, self.opponent = game, port, opponent
         self.stage = policy.STAGES.get(stage, 0)
@@ -131,6 +217,30 @@ class Pilot:
         self.agent.hidden = hidden
         self.agent.queue.clear()
         self.agent.queue.extend(queue)
+        self.guide, self.lines = None, lines
+        if how:
+            import choose
+            self.guide = choose.Guide(
+                self.agent, pilot, port, self.copy, float(strength or 1),
+                self.stage)
+            self.guide.warm(dict(gap=[40, 60], stance="dash_dance"))
+
+    def copy(self):
+        import copies
+        game = Asked(self.lines)
+        return copies.Copies(game, self.guide.mind.k), game.before
+
+    def saw(self, now, msg):
+        """The frame shown to the guide. Without the pads the game read
+        there is no choosing."""
+        pads = msg.get("pressed")
+        if not pads:
+            raise ValueError("a pilot that chooses is told the pads the "
+                             "game read (\"pressed\")")
+        if self.guide.mind.stage[0] != self.stage:
+            self.guide.mind.stage[:] = self.stage
+        self.guide.saw(self.p, self.np.array(
+            [tuple(p[:5]) + (max(p[5:]),) for p in pads], self.arena.RAW))
 
     def begin(self):
         """A new match, if one was said: before anything asks whose turn it
@@ -138,6 +248,8 @@ class Pilot:
         if self.first:
             self.agent.again()
             self.first, self.goal = False, None
+            if self.guide:
+                self.guide.again()
 
     def see(self):
         """The game's state as the network's players and stage."""
@@ -182,13 +294,31 @@ class Pilot:
         r = self.agent.step(*now, self.vector(goal, self.age))[0]
         self.game.out = self.pad(r)
 
-    def fixed(self, goal):
+    def fixed(self, goal, msg=None):
         """The pad newly decided, for 19 frames on."""
+        self.took = None
+        g = self.guide
+        if g is None:
+            self.act(goal)
+            return [self.raw(self.agent.queue[-1])]
+        self.saw(self.see(), msg)
+        told = self.told(goal)
+        idle = not self.lines.pending()
+        if idle and g.due(told):
+            self.took = g.think(told, self.age if told == self.goal else 0)
+        elif idle and g.behind():
+            g.catch_up()
         self.act(goal)
+        g.put(self.goal)
         return [self.raw(self.agent.queue[-1])]
 
-    def played(self, raw, goal=None):
+    def played(self, raw, goal=None, msg=None):
         now = self.see()
+        if self.guide:
+            self.saw(now, msg)
+            self.guide.away()
+            if self.guide.behind() and not self.lines.pending():
+                self.guide.catch_up()
         self.goal = self.told(goal)
         self.agent.played(raw, *now, self.vector(self.goal, 0))
         return []
@@ -197,15 +327,19 @@ class Pilot:
         """The first pad, should it be handed back on the next frame."""
         return self.raw(self.agent.first(self.vector(self.told(goal), 0)))
 
-    def handback(self, goal):
+    def handback(self, goal, msg=None):
         """Its own again: the pads of the next 19 frames, in parts."""
         now = self.see()
+        if self.guide:
+            self.saw(now, msg)
         if not self.agent.away:
             raise ValueError("handed back but never taken")
         self.goal, self.age = self.told(goal), 18
         goals = None if self.goal is None else self.np.concatenate(
             [self.vector(self.goal, i) for i in range(19)])
         for pads in self.agent.handback(*now, goals):
+            if self.guide:
+                self.guide.back([pads[i:i + 1] for i in range(len(pads))])
             yield [self.raw(pads[i:i + 1]) for i in range(len(pads))]
 
     @staticmethod
@@ -254,17 +388,15 @@ def say(message):
 
 def main():
     game, player, port, opponent = Game(), None, 1, 0
-    for line in sys.stdin:
-        try:
-            msg = json.loads(line)
-        except ValueError:
-            continue
+    lines = Lines()
+    for msg in lines:
         if "load" in msg:
             port, opponent = msg.get("port", 1), msg.get("opponent", 0)
             try:
                 if msg["load"].startswith("pilot:"):
                     player = Pilot(game, port, opponent, msg["load"][6:],
-                                   msg.get("stage", "final-destination"))
+                                   msg.get("stage", "final-destination"),
+                                   lines)
                     say(dict(ready=True, delay=int(player.delay)))
                     continue
                 player = policy.PolicyPlayer(
@@ -307,15 +439,22 @@ def main():
                 try:
                     if "played" in msg:
                         pads = player.played(msg["played"],
-                                             msg.get("goal"))
+                                             msg.get("goal"), msg)
                         say(dict(pads=pads, first=player.early(
                             msg["then"]) if "then" in msg else None))
                     elif msg.get("fixed"):
-                        pads = player.fixed(msg.get("goal"))
-                        say(dict(pads=pads, goal_error=player.error))
+                        pads = player.fixed(msg.get("goal"), msg)
+                        out = dict(pads=pads, goal_error=player.error)
+                        if player.guide:
+                            g = player.guide
+                            out["chose"] = dict(
+                                took=player.took, copies=g.made,
+                                apart=g.apart, error=g.error)
+                            g.error = None
+                        say(out)
                     else:
                         n = 0
-                        for pads in player.handback(msg.get("goal")):
+                        for pads in player.handback(msg.get("goal"), msg):
                             n += len(pads)
                             say(dict(pads=pads, more=n < 19))
                 except Exception as e:       # said, and it goes on
@@ -326,6 +465,11 @@ def main():
                                                str(e)[:300])))
                 continue
             if isinstance(player, Pilot):
+                if player.guide:
+                    say(dict(pad=None, goal_error="a pilot that chooses "
+                             "among its futures is asked ahead "
+                             "(pilot.ModelBody), not frame by frame"))
+                    continue
                 player.act(msg.get("goal"))
             else:
                 player.act()

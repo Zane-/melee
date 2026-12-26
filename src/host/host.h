@@ -228,6 +228,7 @@ void host_window_rumble_test(int port, int frames);
 void host_window_rumble_state(int allowed[4], int running[4]);
 /// The game's own motor command for a port: 1 running (hw.c).
 int host_motor(int chan);
+const HostPad* host_pad_read(int port);
 
 /// The last frame's wait for the driver on the control pipe, in ms.
 extern double host_driver_ms;

@@ -1,0 +1,338 @@
+{
+  "name": "Dash dance out of range, go in on an opening",
+  "about": "Experimental. The Fox pilot (docs/ai/fox-pilot.md) holds back out of range with a dash dance; when you commit to something near it, come in close, or do neither for five seconds, it closes in with a neutral air or a grab, then backs off again. While it is hit, held, down, on the ledge or off the stage, or you are off the stage, it plays by itself.",
+  "loop": true,
+  "script": [
+    {
+      "repeat": [
+        {
+          "do": "pilot",
+          "for": 4
+        }
+      ],
+      "while": {
+        "any": [
+          "offstage",
+          {
+            "me": {
+              "any": [
+                "offstage",
+                "on_ledge",
+                {
+                  "state": "damage"
+                },
+                {
+                  "state": "grabbed"
+                },
+                {
+                  "state": "thrown"
+                },
+                {
+                  "state": "down"
+                },
+                {
+                  "state": "tech"
+                },
+                {
+                  "state": "dead"
+                },
+                {
+                  "state": "special_fall"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "do": "pilot",
+      "stance": "dash_dance",
+      "gap": [
+        45,
+        65
+      ],
+      "commit": "hold",
+      "for": 45,
+      "until": {
+        "any": [
+          "offstage",
+          {
+            "me": {
+              "any": [
+                "offstage",
+                "on_ledge",
+                {
+                  "state": "damage"
+                },
+                {
+                  "state": "grabbed"
+                },
+                {
+                  "state": "thrown"
+                },
+                {
+                  "state": "down"
+                },
+                {
+                  "state": "tech"
+                },
+                {
+                  "state": "dead"
+                },
+                {
+                  "state": "special_fall"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "do": "pilot",
+      "stance": "dash_dance",
+      "gap": [
+        40,
+        60
+      ],
+      "commit": "hold",
+      "until": {
+        "any": [
+          {
+            "all": [
+              "committed",
+              {
+                "distance": [
+                  0,
+                  55
+                ]
+              }
+            ]
+          },
+          {
+            "distance": [
+              0,
+              30
+            ]
+          },
+          {
+            "after": 300
+          },
+          {
+            "any": [
+              "offstage",
+              {
+                "me": {
+                  "any": [
+                    "offstage",
+                    "on_ledge",
+                    {
+                      "state": "damage"
+                    },
+                    {
+                      "state": "grabbed"
+                    },
+                    {
+                      "state": "thrown"
+                    },
+                    {
+                      "state": "down"
+                    },
+                    {
+                      "state": "tech"
+                    },
+                    {
+                      "state": "dead"
+                    },
+                    {
+                      "state": "special_fall"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "if": {
+        "not": {
+          "any": [
+            "offstage",
+            {
+              "me": {
+                "any": [
+                  "offstage",
+                  "on_ledge",
+                  {
+                    "state": "damage"
+                  },
+                  {
+                    "state": "grabbed"
+                  },
+                  {
+                    "state": "thrown"
+                  },
+                  {
+                    "state": "down"
+                  },
+                  {
+                    "state": "tech"
+                  },
+                  {
+                    "state": "dead"
+                  },
+                  {
+                    "state": "special_fall"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "then": [
+        {
+          "mix": [
+            {
+              "weight": 3,
+              "steps": [
+                {
+                  "do": "pilot",
+                  "gap": [
+                    5,
+                    25
+                  ],
+                  "for": 50,
+                  "until": {
+                    "any": [
+                      {
+                        "distance": [
+                          0,
+                          32
+                        ]
+                      },
+                      {
+                        "any": [
+                          "offstage",
+                          {
+                            "me": {
+                              "any": [
+                                "offstage",
+                                "on_ledge",
+                                {
+                                  "state": "damage"
+                                },
+                                {
+                                  "state": "grabbed"
+                                },
+                                {
+                                  "state": "thrown"
+                                },
+                                {
+                                  "state": "down"
+                                },
+                                {
+                                  "state": "tech"
+                                },
+                                {
+                                  "state": "dead"
+                                },
+                                {
+                                  "state": "special_fall"
+                                }
+                              ]
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                },
+                {
+                  "do": "pilot",
+                  "commit": "go",
+                  "move": "nair",
+                  "for": 70,
+                  "gap": [
+                    0,
+                    20
+                  ]
+                }
+              ]
+            },
+            {
+              "weight": 2,
+              "steps": [
+                {
+                  "do": "pilot",
+                  "gap": [
+                    5,
+                    25
+                  ],
+                  "for": 50,
+                  "until": {
+                    "any": [
+                      {
+                        "distance": [
+                          0,
+                          32
+                        ]
+                      },
+                      {
+                        "any": [
+                          "offstage",
+                          {
+                            "me": {
+                              "any": [
+                                "offstage",
+                                "on_ledge",
+                                {
+                                  "state": "damage"
+                                },
+                                {
+                                  "state": "grabbed"
+                                },
+                                {
+                                  "state": "thrown"
+                                },
+                                {
+                                  "state": "down"
+                                },
+                                {
+                                  "state": "tech"
+                                },
+                                {
+                                  "state": "dead"
+                                },
+                                {
+                                  "state": "special_fall"
+                                }
+                              ]
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                },
+                {
+                  "do": "pilot",
+                  "commit": "go",
+                  "move": "grab",
+                  "for": 70,
+                  "gap": [
+                    0,
+                    20
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -214,9 +214,19 @@ int host_motor(int chan)
     return motor[chan & 3];
 }
 
+/// The controllers as the game last read them: the pads of the frame it has
+/// just played (host.pads may hold the coming frame's already).
+static HostPad pads_read[4];
+
+const HostPad* host_pad_read(int port)
+{
+    return &pads_read[port & 3];
+}
+
 u32 PADRead(PADStatus* status)
 {
     u32 mask = 0;
+    memcpy(pads_read, host.pads, sizeof pads_read);
     for (int i = 0; i < 4; i++) {
         const HostPad* p = &host.pads[i];
         memset(&status[i], 0, sizeof status[i]);

@@ -31,28 +31,45 @@ AGE = 0.5                     # seconds: see Pilot
 
 class Pilot:
     def __init__(self, model, port=1, target=0, stage="final-destination",
-                 strength=None, wait=1.0, age=AGE):
+                 strength=None, wait=1.0, age=AGE, choose=False, load=True):
         """wait: seconds a frame may wait for the answer to the one before
         (0 in the client: the last pad is held instead).
         age: it is told how long a goal has stood up to so many seconds and
         no further (None: as far as its file says, 3 s for v1, how the
         acceptance tests played it). v1 saw few goals older than this in
         training and lets go of older ones; docs/ai/fox-pilot.md has what it
-        changes."""
+        changes.
+        choose: it chooses among its futures while a goal has a gap or a
+        stance; only ModelBody can play it so.
+        load: False does not wait for it to load (`bot.ready()` says)."""
         from melee_engine.human import _Model
-        self.port, self.wait = port, wait
+        self.port, self.target, self.wait = port, target, wait
         name = "pilot:" + os.path.abspath(os.path.expanduser(model))
         if strength is not None or age is not None:
             name += ":%g" % (1 if strength is None else strength)
         if age is not None:
             name += ":%g" % age
-        self.bot = _Model(name, port, target, stage).bot
+        self.choose = choose
+        if choose:
+            name = "pilot:%s:%g:%s:choose" % (
+                os.path.abspath(os.path.expanduser(model)),
+                1 if strength is None else strength,
+                "" if age is None else "%g" % age)
+        if load:
+            self.bot = _Model(name, port, target, stage).bot
+        else:
+            import opponents
+            self.bot = opponents.Bot(name, port=port, opponent=target,
+                                     stage=stage)
         self.last = (0,) * 7
         self.missed = 0           # frames whose answer had not come
 
     def ready(self):
         """The raw pad for the next frame: what it said of the state before
         the one now. Then ask()."""
+        if self.choose:
+            raise ValueError("a pilot that chooses among its futures is "
+                             "played by a ModelBody")
         from melee_engine.human import raw_of
         if self.bot.asked:
             a = self.bot.answer(self.wait)
@@ -98,19 +115,37 @@ class ModelBody:
     neutral. After `again` the goal is new and all pads are decided afresh.
 
     `model`: a run's file, its process started here and ended by close(), or
-    a Pilot already running, which stays."""
+    a Pilot already running, which stays.
+
+    `game` (Native or Window): with it the pilot chooses among its futures
+    while the goal has a gap or a stance (tools/melee_pilot/choose.py). It
+    forks this game once, between two frames, reads from it which pads were
+    pressed, and is told `reset()` whenever a fighter is put anywhere or a
+    match begins. A choice takes 2 to 12 frames, and only the pads decided
+    before it are there meanwhile: `plan` then has fewer than 18 with
+    plan_wait=0. `chose`: what the last choices took, `lost`: what went
+    wrong with the copies.
+
+    It is a script's body too (script.Opponent's `pilot`): ready(), then
+    ask(st, goal)."""
 
     def __init__(self, goal, model, port=1, target=0,
                  stage="final-destination", strength=3.0, wait=1.0,
-                 plan_wait=None, age=AGE):
+                 plan_wait=None, age=AGE, game=None):
         """age: Pilot's. wait: seconds `pad` may wait for a pad that is not there yet;
         plan_wait: `plan`'s (None: the same). For a game a person plays
         wait=0.005, plan_wait=0: a few frames after a handback `plan` then
         has at rest what is not decided yet, instead of holding a frame up
         until it is."""
         self.mine = not isinstance(model, Pilot)
-        self.pilot = Pilot(model, port, target, stage, strength, age=age) \
-            if self.mine else model
+        self.pilot = Pilot(model, port, target, stage, strength, age=age,
+                           choose=game is not None) if self.mine else model
+        if self.pilot.choose and game is None:
+            raise ValueError("a pilot that chooses among its futures needs "
+                             "`game`, the live one")
+        self.game = game if self.pilot.choose else None
+        self.fork = None          # a command its process wants run
+        self.chose, self.lost, self.copies = [], [], 0
         self.bot, self.goal, self.wait = self.pilot.bot, goal, wait
         self.plan_wait = plan_wait
         self.missed = 0           # frames whose pad had not come
@@ -119,17 +154,30 @@ class ModelBody:
 
     def reset(self, tell=True):
         """A new match, or the fighters put somewhere else."""
-        if tell:
+        if tell and self.game is not None and self.plan_wait == 0:
+            # (a live game: nothing waits; what is owed still comes, and is
+            # of no use)
+            self.bot._send(dict(again=True))
+            self.owed = [False] * len(getattr(self, "owed", []))
+        elif tell:
             while self._waiting() and self._read(self.wait):
-                pass
+                self._run_fork()
             self.bot.answer(self.wait)
             self.bot._send(dict(again=True))
-            self.bot._line(self.wait)
+            while True:           # (what it owed first, if any still)
+                line = self.bot._line(max(self.wait, 0.2))
+                if line is None or "ok" in line:
+                    break
+                if "fork" in line:
+                    self.fork = line["fork"]
+                    self._run_fork()
         self.q = [NONE] * AHEAD   # the next frames' pads
-        self.owed = []            # answers to come: are they still wanted?
+        if not (tell and self.game is not None and self.plan_wait == 0):
+            self.owed = []        # answers to come: are they still wanted?
         self.skip = 0             # pads whose frame has passed
         self.last = NONE
         self.away = self.back = False
+        self.first_only = False   # ask() has nothing to say this frame
         self.first = self.then = None     # its first pad if handed back now
 
     # -- the process ----------------------------------------------------------
@@ -142,6 +190,16 @@ class ModelBody:
         line = self.bot._line(wait)
         if line is None:
             return False
+        if "fork" in line:
+            self.fork = line["fork"]
+        if line.get("chose"):
+            c = line["chose"]
+            self.copies = c["copies"]
+            if c["took"]:
+                self.chose = self.chose[-9999:] + [dict(
+                    c["took"], owed=len(self.owed))]
+            if c["error"]:
+                self.lost = self.lost[-9:] + [c["error"]]
         if "pads" in line:
             wanted = self.owed[0] if line.get("more") else self.owed.pop(0)
             if line.get("first") and self.away:
@@ -161,8 +219,8 @@ class ModelBody:
         end = time.time() + (self.wait if wait is None else wait)
         while self._waiting():
             left = max(0.0, end - time.time()) if len(self.q) < n else 0.0
-            if not self._read(left):
-                break
+            if not self._read(left) or self.fork:
+                break             # (it waits for the fork, we for it)
 
     def _keep_up(self):
         """Take the answers that have come, and wait if too many are owed.
@@ -178,19 +236,36 @@ class ModelBody:
             pass
 
     def _ask(self, st, **more):
+        if self.game is not None:
+            more["pressed"] = self.game.pressed()
         self.bot._send(dict(frame=dict(p=st["p"][:2]), **more))
         self.owed.append(True)
+        # (after the frame it is told of: that is the game the copy is of)
+        self._run_fork()
+
+    def _run_fork(self):
+        """What its process asked of the live game, run between two frames
+        (a fork of the game takes some 8 ms, once a match)."""
+        if self.fork is None:
+            return
+        text, self.fork = self.fork, None
+        try:
+            self.bot._send(dict(forked=self.game._cmd(text)))
+        except Exception as e:
+            self.bot._send(dict(forked=None, error=str(e)[:200] or "failed"))
 
     # -- a body ---------------------------------------------------------------
 
-    def pad(self, st, their=None):
+    def ready(self):
+        """The next frame's pad: a script's step asks for it before it has
+        said this frame's goal (ask())."""
         if self.back and self.first and self.then == self.goal and \
                 not self.q:
             # (the frames are few that a handback has: its first pad was
             # worked out while the engine played; it comes again, too late)
             self.last, self.first = self.first, None
             self.skip += 1
-            self.back = False
+            self.back, self.first_only = False, True
             return self.last
         self._until(1)
         if self.q:
@@ -198,11 +273,22 @@ class ModelBody:
         else:                     # held; its pad, when it comes, is past
             self.missed += 1
             self.skip += 1
+        return self.last
+
+    def ask(self, st, goal=None):
+        """This frame, and what the pads of 19 frames on are for."""
+        self.goal = goal
         if self.back:             # (again() showed it this frame)
             self.back = False
-        else:
-            self._ask(st, goal=self.goal, fixed=True)
-        return self.last
+        elif self.first_only:
+            self.first_only = False
+        elif st["p"][self.pilot.port] and st["p"][self.pilot.target]:
+            self._ask(st, goal=goal, fixed=True)
+
+    def pad(self, st, their=None):
+        raw = self.ready()
+        self.ask(st, self.goal)
+        return raw
 
     def plan(self, st, k):
         """The next k pads (18 are decided at most), and at rest (NONE)

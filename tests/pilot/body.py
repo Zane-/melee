@@ -3,7 +3,7 @@ second: the pilot, with another taking the fighter now and then.
 
     . ~/Projects/melee/.venv/bin/activate
     CUDA_VISIBLE_DEVICES= JAX_PLATFORMS=cpu python -u tests/pilot/body.py RUN.pkl
-        [--seconds 30] [--driver hybrid.py]
+        [--seconds 30] [--driver hybrid.py] [--live] [--choose]
 
 --driver: the engine side's own Driver (its file), with a stand-in for the
 search, instead of this file's turns.
@@ -76,13 +76,19 @@ def main():
                    help="as the client: a pad may take --wait, a plan nothing; "
                    "a plan is asked on every frame of its own, a handback's "
                    "too")
+    a.add_argument("--choose", action="store_true",
+                   help="look-ahead for the goals of a distance or a stance "
+                   "(this checkout's own build)")
     o = a.parse_args()
-    n = Native(exe=os.path.expanduser("~/melee-training/bin/melee_headless"),
+    n = Native(exe=os.path.join(ROOT, "build/native/melee_headless")
+               if o.choose else
+               os.path.expanduser("~/melee-training/bin/melee_headless"),
                disc=os.path.expanduser("~/Projects/melee/build/disc"))
     ok, took, after, body = {}, [], [], None
     try:
         n.start("marth", "fox", seed=3)
-        body = ModelBody(GOALS[0], os.path.expanduser(o.model))
+        body = ModelBody(GOALS[0], os.path.expanduser(o.model),
+                         game=n if o.choose else None)
         other, driver = Other(), None
         if o.driver:
             spec = importlib.util.spec_from_file_location("hybrid", o.driver)
@@ -168,6 +174,15 @@ def main():
         ok["nothing wrong said"] = not body.errors
         mine = [played[f] for f in range(frames) if not whose[f]]
         ok["it plays"] = len(set(mine)) > 30
+        if o.choose:
+            c = sorted(x["all"] for x in body.chose)
+            print(json.dumps(dict(
+                choices=len(c), choice_ms_p50=round(c[len(c) // 2], 1),
+                choice_ms_p99=round(c[int(len(c) * .99)], 1),
+                copies_made=body.copies, lost=body.lost)))
+            ok["it chose (%d times)" % len(c)] = len(c) > frames / 60
+            ok["the copies stayed the same game"] = \
+                body.copies == 1 and not body.lost
         took.sort()
         after.sort()
         print(json.dumps(dict(

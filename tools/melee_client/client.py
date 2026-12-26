@@ -58,6 +58,7 @@ import courses  # noqa: E402
 import online  # noqa: E402
 import opponents  # noqa: E402
 import fonts  # noqa: E402
+import foxpilot  # noqa: E402
 import icons  # noqa: E402
 import padart  # noqa: E402
 import marks  # noqa: E402
@@ -308,6 +309,7 @@ class Client:
         self.stage_at = 0
         self.bot = None               # the trained model playing, if one is
         self.bot_said = None
+        self.fox_pilot = None         # open_fox_pilot's opponent
         self.damage = 0               # the lab: the opponent's damage
         self.pad_now = None           # what the player holds this frame
         self.roster = characters.roster()
@@ -1637,6 +1639,10 @@ class Client:
         trained = opponents.models(opp["id"], self.me["id"])
         rest = [(CPU, "CPU", "The game's own AI"),
                 (NOBODY, "Dummy", "Stands still")]
+        if self.fox_pilot is not None and self.mode == "lab" and \
+                opp["id"] == "fox":
+            # (experimental: only when the client was opened with it)
+            rest.append((foxpilot.KEY, foxpilot.NAME, foxpilot.WHAT))
         if self.mode == "lab":
             rest.reverse()
             return rest + trained
@@ -2159,7 +2165,9 @@ class Client:
         if self.bot is not None:
             self.bot.close()
             self.bot = None
-        if key not in (CPU, NOBODY):
+        if key == foxpilot.KEY:
+            self.bot = self.fox_pilot
+        elif key not in (CPU, NOBODY):
             self.bot = opponents.Bot(key, port=1 - self.port,
                                      opponent=self.port, stage=stage)
         self.bot_said = None
@@ -2289,6 +2297,26 @@ class Client:
             START)
         self.board_now = screens.board_classes(self.game_mode)
         self.w.capture(False)
+
+    def open_fox_pilot(self, character, bot):
+        """Straight into a Lab match as `character` against the Fox pilot
+        (foxpilot.PilotBot, experimental) on Final Destination. B in the
+        menus goes back from there as from any Lab match."""
+        self.fox_pilot = bot
+        at, c = characters.find(self.roster, character)
+        self.at, self.roster[at] = at, c
+        self.focus, self.mode, self.lab_from = "train", "lab", "chars"
+        self.me = c
+        self.opp_at = characters.find(self.roster, "fox")[0]
+        self.who = [k for k, _, _ in self.players()].index(foxpilot.KEY)
+        ids = [s["id"] for s in self.stage_list()]
+        self.stage_at = ids.index(foxpilot.STAGE)
+        self.fight()
+
+    def fox_moved(self):
+        """Fighters put somewhere: what the Fox pilot planned is void."""
+        if self.fox_pilot is not None:
+            self.fox_pilot.again()
 
     def match_bots(self):
         """{port: model} playing this match."""
@@ -2764,6 +2792,9 @@ class Client:
             elif not ready:
                 self.bot_state("Could not load (%s). The opponent stands "
                                "still." % bot.error[:80])
+            elif bot is self.fox_pilot:
+                bot.play(self.w)
+                self.bot_state(bot.doing() + ".")
             else:
                 self.bot_state("%d-frame reaction." % bot.delay)
                 # the answer to last frame's question; then this frame's
@@ -2784,11 +2815,13 @@ class Client:
                 self.w.clean()
                 self.w.place(self.port, -20, 0, 1)
                 self.w.place(other, 20, 0, -1, percent=self.damage)
+                self.fox_moved()
             elif pressed & (LEFT | RIGHT) and f.fp:
                 self.damage = max(0, min(300, self.damage +
                                          (10 if pressed & RIGHT else -10)))
                 self.w.place(other, f.pos[0], f.pos[1], f.facing,
                              percent=self.damage)
+                self.fox_moved()
 
     # ---- the course hub -----------------------------------------------------------
 
@@ -5015,6 +5048,17 @@ def main():
                     help="start in a window, whatever was left last time")
     ap.add_argument("--offscreen", action="store_true",
                     help="on a virtual display (a test of this file)")
+    ap.add_argument("--fox-pilot", metavar="CHARACTER", nargs="?",
+                    const="marth",
+                    help="experimental: open in a Lab match as CHARACTER "
+                         "(marth) against a trained Fox that dash dances "
+                         "out of range and goes in on an opening "
+                         "(docs/ai/fox-pilot.md)")
+    ap.add_argument("--fox-pilot-on", choices=("graphics", "processor"),
+                    default="graphics",
+                    help="where that Fox's model runs")
+    ap.add_argument("--fox-pilot-model", metavar="FILE",
+                    help="another run's file than v1's")
     ap.add_argument("--frames", type=int, default=0)
     ap.add_argument("--vsync", action="store_true")
     args = ap.parse_args()
@@ -5034,6 +5078,30 @@ def main():
                 said = w.devices()
             print(said)
         return 0
+    pilot = None
+    if args.fox_pilot:
+        try:
+            characters.find(characters.roster(), args.fox_pilot)
+            pilot = foxpilot.PilotBot(
+                args.fox_pilot_model,
+                processor=args.fox_pilot_on == "processor")
+        except KeyError:
+            print("No character is called \"%s\". There are: %s" % (
+                args.fox_pilot, ", ".join(c["id"] for c in
+                                          characters.roster())),
+                  file=sys.stderr)
+            return 1
+        except foxpilot.NotHere as e:
+            print(e, file=sys.stderr)
+            return 1
+        print("The Fox pilot (experimental) is loading: about a minute.",
+              flush=True)
+        while pilot.ready() is None:
+            time.sleep(0.1)
+        if not pilot.ready():
+            print("The Fox pilot did not load: %s" % pilot.error,
+                  file=sys.stderr)
+            return 1
     try:
         w = window.Window(real=not args.offscreen, gpu=True,
                           vsync=args.vsync, window=(1280, 720),
@@ -5042,6 +5110,8 @@ def main():
         w.step(30)
         began = time.time()
         client = Client(w, source=args.input)
+        if pilot is not None:
+            client.open_fox_pilot(args.fox_pilot, pilot)
         client.run(args.frames)
         print("%d frames in %.1f s" % (client.frames, time.time() - began))
     except KeyboardInterrupt:
@@ -5057,6 +5127,8 @@ def main():
         crash_log(w)
         raise
     finally:
+        if pilot is not None:
+            pilot.end()
         if w is not None:
             if args.timing:
                 rows = [line.strip() for line in w.log if "timing:" in line]

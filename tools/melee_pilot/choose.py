@@ -21,6 +21,9 @@ and as soon as the goal changes, it is the pilot answering each frame.
     Mind(pilot, other, n, ...)      the network's side: no game in it
     Chosen(table, ...)              a player of the acceptance tests
     Live(mind, copies)              one live game's: nothing waits for it
+    Guide(agent, ...)               the policy server's: choices for a
+                                    live.Live agent, which the engine may
+                                    take the fighter from
 """
 import collections
 import os
@@ -462,3 +465,169 @@ class Live:
         self.inbox.put("end")
         self.thread.join(timeout=5)
         self.copies.close()
+
+
+class Guide:
+    """Choices for a live.Live `agent` (the policy server's pilot): the agent
+    does every step, is taken away and handed back as without one; while its
+    goal has a gap or a stance, what it decides is replaced by the best
+    future's. In the order of a frame:
+
+        g.saw(p, pressed)            the game after it, packed [1, 2], the
+                                     pilot's fighter first; both ports' pads
+                                     as the game read them, RAW [2]
+        g.think(goal, age)           if due() and nothing is waiting
+        agent.step(...); g.put(goal) its new pad replaced, if there is a plan
+
+    `make()`: copies.Copies of the live game, called when the first choice
+    is due and after any loss of them; it returns (copies, how many of the
+    frames still to come they have played already). The game is never held
+    up: the copies follow by what was pressed."""
+    CHUNK = 40                     # "play" takes 45 frames at most
+    PERCENT = 10
+
+    def __init__(self, agent, pilot, port, make, strength, stage, k=16,
+                 every=5, ahead=27):
+        self.agent, self.port, self.make = agent, port, make
+        self.mind = Mind(pilot, None, 1, k, every, ahead, strength, "hold",
+                         stage=stage)
+        self.copies, self.failed = None, 0
+        self.made = self.apart = self.choices = 0
+        self.error = None
+        self.again()
+
+    def warm(self, goal):
+        """Everything compiled before the match: on frames made up."""
+        rows = {True: 1, False: self.mind.k}
+        blank = np.zeros((1, 2), arena.P)
+        for _ in range(D + 1):
+            self.mind.saw(blank, np.zeros(1, arena.RAW))
+        for _ in range(3):
+            self.mind.prev, self.mind.mem = self.agent.prev, \
+                self.agent.hidden
+            self.mind.queue = collections.deque(
+                [np.zeros(1, arena.RAW)] * D)
+            self.mind.think(lambda a, b, shared: np.zeros(
+                (len(a), rows[shared], 2), arena.P), [goal])
+        self.again()
+
+    def again(self):
+        """A new match, or the fighters put somewhere else."""
+        self.drop()
+        self.mind.rec.clear()
+        self.mind.theirs.clear()
+        self.mind.plan = [None]
+        self.decided = collections.deque([np.zeros(1, arena.RAW)] * D,
+                                         maxlen=D)
+
+    def drop(self):
+        if self.copies is not None:
+            self.copies.close()
+        self.copies, self.since, self.has = None, [], 0
+
+    def saw(self, p, pressed):
+        self.mind.saw(p, pressed[1 - self.port][None])
+        self.now = p[0] if self.port == 0 else p[0, ::-1]
+        if self.has:                  # (the copies were made after it)
+            self.has -= 1
+        elif self.copies is not None:
+            self.since.append(pressed)
+
+    def due(self, goal):
+        return self.failed < 5 and self.has == 0 and self.mind.due([goal])
+
+    def behind(self):
+        """Have the copies a lot to catch up on (no choices for a while)?"""
+        return len(self.since) >= self.CHUNK
+
+    def follow(self):
+        while self.since:
+            self.copies.follow(np.stack(self.since[:self.CHUNK]))
+            self.since = self.since[self.CHUNK:]
+
+    def _play(self, mine, theirs, shared):
+        a = (mine, theirs) if self.port == 0 else (theirs, mine)
+        r = self.copies.play(*a, shared)
+        return r if self.port == 0 else r[..., ::-1]
+
+    def catch_up(self):
+        """-> are there copies of the game as it is now?"""
+        try:
+            if self.copies is None:
+                self.since = []
+                self.copies, self.has = self.make()
+                self.made += 1
+                return False           # from the next frame on
+            behind = len(self.since)
+            self.follow()
+            last = self.copies.last
+            if last is not None and not self._same(last):
+                self.apart += 1
+                self.drop()
+                return False
+            return last is not None
+        except Exception as e:
+            self._lost(e)
+            return False
+
+    def _same(self, last):
+        """Are the copies the game as it is? A copy draws nothing, so it
+        never takes the 1% a second a fighter takes off the screen (the
+        magnifier's): a few percent less there change nothing worth new
+        copies, until a hit sends the fighter another way for it."""
+        away = [n for n in NAMES if (last[n] != self.now[n]).any()]
+        off = abs(last["percent"].astype(int) - self.now["percent"]).max()
+        if not away or away == ["percent"] and off <= self.PERCENT:
+            return True
+        self.error = "the copies of the game came apart from it: " +             "; ".join("%s %s, in the copy %s" % (
+                n, self.now[n].tolist(), last[n].tolist()) for n in away)
+        self.failed += off == 0        # (else it is known why)
+        return False
+
+    def _lost(self, e):
+        self.failed += 1
+        self.error = "%s: %s" % (type(e).__name__, str(e)[:200])
+        self.drop()
+
+    def think(self, goal, age):
+        """-> milliseconds it took, by part; None: no choice made."""
+        t = time.perf_counter()
+        if not self.catch_up():
+            return None
+        f = time.perf_counter() - t
+        m = self.mind
+        m.prev, m.mem = self.agent.prev, self.agent.hidden
+        m.queue = self.decided
+        m.last, m.age = [goal], np.array([age])
+        try:
+            m.think(self._play, [goal])
+        except Exception as e:
+            m.plan = [None]
+            self._lost(e)
+            return None
+        self.failed = 0
+        self.choices += 1
+        return dict(m.took, follow=f * 1e3,
+                    all=(time.perf_counter() - t) * 1e3)
+
+    def put(self, goal):
+        """After the agent's step."""
+        p = self.mind.plan[0]
+        if p is not None and (p[0] != goal or p[3] >= len(p[2])):
+            p = self.mind.plan[0] = None
+        if p is not None:
+            j = p[3]
+            self.agent.prev = jax.tree.map(
+                lambda like, v: jnp.asarray(v[j][None], like.dtype),
+                self.agent.prev, p[1])
+            self.agent.queue[-1] = p[2][j:j + 1].copy()
+            p[3] += 1
+        self.decided.append(self.agent.queue[-1])
+
+    def away(self):
+        """Another presses the fighter's pads."""
+        self.mind.plan = [None]
+
+    def back(self, pads):
+        """Handed back: the 19 pads the agent has decided."""
+        self.decided.extend(pads)

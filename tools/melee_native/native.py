@@ -856,6 +856,21 @@ class Native:
             self._state = _json(self._cmd("state"))
         return self._state
 
+    def raw_pad(self, port, raw):
+        """pad() in raw numbers: (buttons, lx, ly, cx, cy, lt, rt)."""
+        p = self.h.pads[port]
+        p["connected"] = True
+        p["buttons"], p["lx"], p["ly"], p["cx"], p["cy"], p["lt"], \
+            p["rt"] = raw
+        self._dirty.add(port)
+
+    def pressed(self):
+        """The pads the game read for the frame it has just played, ports 0
+        and 1: [buttons, lx, ly, cx, cy, lt, rt] each."""
+        w = self._cmd("pressed").split()[1:]
+        return [[int(w[i], 16)] + [int(v) for v in w[i + 1:i + 7]]
+                for i in (0, 7)]
+
     def fighter(self, i):
         return Fighter(self.state()["p"][i])
 

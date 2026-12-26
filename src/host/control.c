@@ -553,7 +553,7 @@ static void command(char* line)
         strcmp(cmd, "route") != 0 && strcmp(cmd, "routep") != 0 &&
         strcmp(cmd, "hitboxes") != 0 && strcmp(cmd, "search") != 0 &&
         strcmp(cmd, "engine") != 0 && strcmp(cmd, "rb") != 0 &&
-        strcmp(cmd, "pad") != 0)
+        strcmp(cmd, "pad") != 0 && strcmp(cmd, "pressed") != 0)
     {
         /* anything but what reads the game, or plays it ahead and puts
            it back: the game's memory may change behind rollback's mirror
@@ -795,6 +795,17 @@ static void command(char* line)
         } else {
             steps_left = 1; /* this boundary goes on: the frames run */
         }
+    } else if (strcmp(cmd, "pressed") == 0) {
+        /* the pads the game read for the frame it has just played, ports 0
+           and 1: BUTTONS LX LY CX CY LT RT each (a live port's, after the
+           input delay and the mask, too) */
+        printf("@ ok");
+        for (int p = 0; p < 2; p++) {
+            const HostPad* pad = host_pad_read(p);
+            printf(" %x %d %d %d %d %d %d", pad->buttons, pad->lx, pad->ly,
+                   pad->cx, pad->cy, pad->lt, pad->rt);
+        }
+        printf("\n");
     } else if (strcmp(cmd, "play") == 0) {
         /* "play N PAD PAD ...": frames played and kept, in a forked copy
            (ahead.c) */
