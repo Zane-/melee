@@ -478,7 +478,7 @@ host commands.
 | Command | What |
 |-|-|
 | `launch P X Y PERCENT KB ANGLE DIR [JUMPS]` (`setup.c`) | a fighter knocked away by the game's own launch (`ftCo_8008DCE0`, as a throw's release calls it): the damage state its knockback gives, its speed and decay, its hitstun, the tumble. TM-CE's edgeguard event writes those itself (`Reset_CPU`, `src/edgeguard.c`); its hit strengths are the drill's. With the state reading H frames of hitstun, a jump pressed H - 1 frames later is the first that works (measured: a frame sooner is ignored) |
-| `route PORT TARGET HORIZON pads [| pads]` (`ahead.c`) | a way back played ahead and undone: PORT's pads, TARGET's (what the player is expected to do), until PORT has caught the ledge, stands on the stage and can act, is hit or grabbed, or is lost (dead, or under the lower blast line). The reply says which and when, where, the landing's frame and the first free one, how close the target's hitboxes came, how near the ledge it came (for routes that fall short), and with `routep` the path frame by frame and whether it could be hit on each. A route begun on the ledge ends on the ledge only once it has left it (a drop and a regrab). 22,000 frames a second headless: a 140-frame recovery in 6 ms |
+| `route PORT TARGET HORIZON pads [| pads]` (`ahead.c`) | a way back played ahead and undone: PORT's pads, TARGET's (what the player is expected to do), until PORT has caught the ledge, stands on the stage and can act, is hit or grabbed, or is lost (dead, or under the lower blast line). The reply says which and when, where, the landing's frame and the first free one, how close the target's hitboxes came, how near the ledge it came (for routes that fall short), and with `routep` the path frame by frame and whether it could be hit on each. `routeq` (and `routepq`) is over as lost as soon as the fighter falls 45 units under the ledge helpless, or with nothing left to press, instead of at the bottom: the same ends as `route` in 3,563 of 3,565 routes of eight characters (the two still in the air when `route` stopped). A route begun on the ledge ends on the ledge only once it has left it (a drop and a regrab). 22,000 frames a second headless: a 140-frame recovery in 6 ms |
 | `hitboxes PORT FRAMES pads` (`ahead.c`) | where a fighter's hitboxes would be, frame by frame, if it pressed that |
 
 **Where it is** (`recover.phase_of`), and what it does there:
@@ -1299,12 +1299,22 @@ with nothing else of ours running, nine in ten under 0.78 (22 tables); 24 copies
 as good (what the best wait is worth on average: 0.773 against 0.772), but it *played* worse:
 55 stocks against 85 in the same 222 tries. Judge a setting by play, not by its own tables.
 
+**What it costs, and what was cut (2026-12-25).** Work of all copies, before: searches for
+answers 33%, the player's routes home after a hit 22%, the guard's own way back 18%, finding
+their ways 13%, the waits 13%, copying the game 1%. Eight routes in ten were lost ones, flown
+to the bottom. Now a route that cannot come back ends there (`routeq`), the guard's way back
+stops at the first one found, and an answer is not followed up once one as good as any is
+known. Timed in turn with the old code on a busy machine (load 26 to 35, 12 copies): 0.72 to
+0.77 s in the middle before, 0.64 to 0.65 after.
+
 **Beside a game at real speed** (a table is for 30 frames on, `Guard.LEAD`, its last search
-begun 14 before that, `SPARE`; no window, 60 frames a second kept by the harness) it is weaker
-and less measured: 7 stocks in 24 tries with those two, 20 in 72 over three settings, none of
-its own lost. With only 3 frames to spare it was 15 in 96: a search begun just before the
-deadline ran past it and the whole table was thrown away. About one table in five still is.
-Not tried in the client, nor by a person.
+begun 10 before that, `SPARE`; no window, 60 frames a second kept by the harness). What made
+tables late was one search begun just before the deadline; each is now given the time that is
+left (the engine's `ms=`) and what it found by then counts. 240 tries each: 77 stocks at a
+reaction of 15 frames and 80 at 18, 2 of its own lost in each, 3% and 2% of tables late (one
+in five before). A guard that stands still takes none. Frames later than 16.7 ms: 0.15% and
+0.08%, against 0.07% without thinking; the worst 57 ms, against 58. Not tried in the client,
+nor by a person.
 
 ### Staying on the stage (2026-12-25)
 

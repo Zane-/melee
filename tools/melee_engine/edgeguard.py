@@ -62,6 +62,8 @@ OPEN = 0.6                # a late answer's part of a sure one's worth
 KO, HIT = 1.0, 0.25       # the stock; a hit they come back from
 LOOK = 75                 # frames looked ahead for where a run ends
 GRAB_MOST = 85            # ... and for the ledge to be taken
+GRACE = 0.05              # s: what follows a hit, still played after the end
+FIRST = 4                 # routes home played before the others
 TRIED = 2                 # answers followed past their hit, a cell
 
 
@@ -91,19 +93,17 @@ def pressed(raw):
     return bool(raw[0] or raw[3] or raw[4])
 
 
-def home(game, port, target, rng, budget=12, ends=RC.GOOD):
+def home(game, port, target, rng, budget=12, ends=RC.GOOD, one=False):
     """Of the routes played for `port`, the share that get it back, the
     other standing still: 0 where it has no way back. A few first, and only
-    if none of them does, `budget`. `ends`: where counts as back."""
-    for most in (4, budget):
-        got = []
-        RC.decide(game, port, target, [], [(1, NONE)], rng, budget=most,
-                  horizon=260, predict=False, workers=1, collect=got,
-                  near=False)
-        good = sum(c.res.end in ends for c in got)
-        if good:
-            return good / float(len(got))
-    return 0.0
+    if none of them does, the rest of `budget`. `ends`: where counts as
+    back. `one`: only whether there is a way (more than 0)."""
+    got = []
+    RC.decide(game, port, target, [], [(1, NONE)], rng, budget=budget,
+              horizon=260, predict=False, workers=1, collect=got, near=False,
+              quick=True, first=FIRST, ends=ends, one=one)
+    good = sum(c.res.end in ends for c in got)
+    return good / float(len(got)) if good else 0.0
 
 
 # ---- the player's ways back -----------------------------------------------
@@ -130,7 +130,7 @@ def ways(n, player, guard, their, rng, workers=6, most=WAYS):
     likeliest first; `tried`, `good`: of how many routes."""
     got = []
     out = RC.decide(n, player, guard, [], their, rng, budget=BUDGET,
-                    predict=False, workers=workers, collect=got)
+                    predict=False, workers=workers, collect=got, quick=True)
     good = [c for c in got if c.res.end in RC.GOOD and c.res.path and
             c.score > 0]
     if out is None or not good:
@@ -307,7 +307,7 @@ def safe(game, guard, player, mine, theirs, rng, half):
             return not me["air"] and abs(me["x"]) < half
         if not me["air"] or (abs(me["x"]) < half - 6.0 and me["y"] > -2.0):
             return True
-        return home(g, guard, player, rng, 16, ("stage",)) > 0.0
+        return home(g, guard, player, rng, 16, ("stage",), True) > 0.0
 
 
 def _worth(dmg, left):
@@ -319,16 +319,19 @@ def _worth(dmg, left):
 
 
 def answers(game, guard, player, w, prefix, horizon, moves, holds, rng, half,
-            extra=()):
+            extra=(), until=None):
     """The best answers found to way `w` having played `prefix`: [(worth,
     dict)]. `extra`: pads played after `prefix` first (a getup, a drop off
-    the ledge and the jump)."""
+    the ledge and the jump). `until`: the time it must be done by."""
     raws = list(prefix) + list(extra)
     if len(raws) + 4 >= horizon:
         return []
     preroll(game, raws)
+    limit = {} if until is None else dict(
+        ms=max(5.0, (until - time.time()) * 1000.0))
     r = searched(game, guard, player, w["segs"], horizon, then=moves,
-                 hold=holds, stop=1, hit=10, held=50, fresh=1, **SEARCH)
+                 hold=holds, stop=1, hit=10, held=50, fresh=1, **SEARCH,
+                 **limit)
     seen, best = set(), []
     good = [l for l in r.lines if l.contact in ("hit", "grab") and
             l.taken == 0]
@@ -339,6 +342,12 @@ def answers(game, guard, player, w, prefix, horizon, moves, holds, rng, half,
         if name in seen:
             continue
         seen.add(name)
+        late = _late(w, l.contact_at, len(prefix))
+        part = OPEN if late else 1.0
+        if best and KO * part <= max(v for v, _ in best):
+            continue              # (it can be no better, whatever follows)
+        if until is not None and time.time() > until + GRACE:
+            break                 # (no time to say what comes of it)
         pads = l.raw()
         mine = raws + pads
         theirs = _pads(w["segs"])
@@ -348,8 +357,7 @@ def answers(game, guard, player, w, prefix, horizon, moves, holds, rng, half,
         left = 0.8 if l.contact == "grab" else after(
             game, guard, player, mine[:l.contact_at + 14],
             theirs[:l.contact_at] + [NONE] * 14, rng, half)
-        late = _late(w, l.contact_at, len(prefix))
-        v = _worth(l.dmg, left) * (OPEN if late else 1.0)
+        v = _worth(l.dmg, left) * part
         best.append((v, dict(kind="late" if late else "sure",
                              at=l.contact_at, contact=l.contact,
                              line=l.names, pads=list(extra) + pads, worth=v,
@@ -369,7 +377,7 @@ def waiting(game, guard, player, stance, w, see):
     _, pads, hang = stance
     path = (list(pads) + [NONE] * see)[:max(see, len(pads))]
     res = RC.route(game, player, guard, w["segs"], RC.segments(path) +
-                   [(1, NONE)], 420)
+                   [(1, NONE)], 420, quick=True)
     if res.end != "lost":
         return None
     late = _late(w, min(res.frame, w["at"]), hang or see)
@@ -385,7 +393,8 @@ def parts(stance, see):
     return 1 if hang is None else 3 if see >= hang else 0
 
 
-def cover(game, guard, player, stance, w, see, part, rng, half, side):
+def cover(game, guard, player, stance, w, see, part, rng, half, side,
+          until=None):
     """The guard's answer to way `w` out of `stance`, from frame `see` + 1
     on, by search `part` of `parts`: dict(kind, at, worth, pads, line,
     left (the share of routes home the player has after it))."""
@@ -404,7 +413,7 @@ def cover(game, guard, player, stance, w, see, part, rng, half, side):
             (down[:-1], "ledge_attack", "none"))[part]
     found = answers(game, guard, player, w, prefix,
                     min(see + AFTER, w["free"] + 6, 240), moves, holds, rng,
-                    half, extra)
+                    half, extra, until)
     return max(found, key=lambda x: x[0])[1] if found else NOTHING
 
 
@@ -483,7 +492,7 @@ def table(n, guard, player, react, half, prefix=(), rng=None, workers=12,
         def one(game, item):
             s, w, part, seed = item
             return cover(game, guard, player, s, w, see[w["name"]], part,
-                         random.Random(seed), half, side)
+                         random.Random(seed), half, side, until)
         for (s, w, _, _), c in zip(rest, team.map(one, rest, until)):
             if c is None:
                 continue
@@ -509,7 +518,7 @@ def table(n, guard, player, react, half, prefix=(), rng=None, workers=12,
             def read(game, item):
                 w, seed = item
                 c = cover(game, guard, player, stand, w, free, 0,
-                          random.Random(seed), half, side)
+                          random.Random(seed), half, side, until)
                 if not c["pads"]:
                     return None
                 pads = (list(stand[1]) + [NONE] * free)[:free] + c["pads"]
@@ -518,7 +527,8 @@ def table(n, guard, player, react, half, prefix=(), rng=None, workers=12,
                     if v is w:
                         continue
                     r = RC.route(game, player, guard, v["segs"],
-                                 RC.segments(pads) + [(1, NONE)], 420)
+                                 RC.segments(pads) + [(1, NONE)], 420,
+                                 quick=True)
                     hit = r.end == "hit"
                     covers[v["name"]] = dict(
                         kind="late" if hit else None, pads=[NONE],
@@ -574,7 +584,7 @@ class Guard:
     EVERY = 26
     KEEP = 0.08               # a new wait must be worth this much more
     LEAD = 30                 # frames on a table is for, thought out live
-    SPARE = 14                # ... the last search is begun this long before
+    SPARE = 10                # ... the last search is begun this long before
     LATE = 2                  # frames late an answer is still played
 
     def __init__(self, think, port, target, react=15, half=85.0, rng=None,

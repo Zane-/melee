@@ -550,7 +550,7 @@ static void command(char* line)
     sscanf(line, "%31s%n", cmd, &used);
     line += used;
     if (strcmp(cmd, "state") != 0 && strcmp(cmd, "ahead") != 0 &&
-        strcmp(cmd, "route") != 0 && strcmp(cmd, "routep") != 0 &&
+        strncmp(cmd, "route", 5) != 0 &&
         strcmp(cmd, "hitboxes") != 0 && strcmp(cmd, "search") != 0 &&
         strcmp(cmd, "engine") != 0 && strcmp(cmd, "rb") != 0 &&
         strcmp(cmd, "pad") != 0)
@@ -795,12 +795,14 @@ static void command(char* line)
         } else {
             steps_left = 1; /* this boundary goes on: the frames run */
         }
-    } else if (strcmp(cmd, "route") == 0 || strcmp(cmd, "routep") == 0) {
+    } else if (strncmp(cmd, "route", 5) == 0) {
         /* "route PORT TARGET HORIZON N BUTTONS LX LY CX CY L R [N ...] [|
            N ...]": a way back to the stage played ahead to where it is
            decided (the ledge, the stage, a hit, lost), then undone;
-           "routep": its path too (ahead.c) */
-        const char* why = host_route_begin(line, cmd[5] == 'p');
+           "routep": its path too; "routeq", "routepq": over as soon as
+           nothing can bring it back (ahead.c) */
+        const char* why = host_route_begin(line, strchr(cmd + 5, 'p') != NULL,
+                                           strchr(cmd + 5, 'q') != NULL);
         if (why != NULL) {
             printf("@ error %s\n", why);
         } else {

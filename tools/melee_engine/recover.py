@@ -97,14 +97,17 @@ def _words(segs):
                     for k, raw in segs if k > 0)
 
 
-def route(n, port, target, plan, their=None, horizon=240, path=False):
+def route(n, port, target, plan, their=None, horizon=240, path=False,
+          quick=False):
     """`plan` ([(frames, raw pad)]) played ahead for `port` and undone,
     `target` playing `their` (None: holding its pad): a native.Route
     (`path`: with its `path`, the fighter's (x, y, intangible) after each
-    frame). Any game answers it: the match, or a fork of it."""
+    frame; `quick`: lost as soon as it falls helpless under the ledge, not
+    at the bottom). Any game answers it: the match, or a fork of it."""
     state = n.state()
-    text = "%s %d %d %d %s" % ("routep" if path else "route", port, target,
-                               horizon, _words(plan))
+    text = "route%s%s %d %d %d %s" % (
+        "p" if path else "", "q" if quick else "", port, target, horizon,
+        _words(plan))
     if their:
         text += " | " + _words(their)
     reply = n._cmd(text)
@@ -1419,7 +1422,7 @@ def decide(n, port, target, pre, their, rng, char=None, budget=64,
            temperature=8.0, recent=(), current=None, horizon=420,
            margin=30.0, keep=12.0, goal=None, predict=True, workers=None,
            tools=None, grabs=0, outcomes=(), deadline=None, collect=None,
-           near=True):
+           near=True, quick=False, first=None, ends=GOOD, one=False):
     """The route to take from the frame `len(pre)` frames on (`pre`: the
     pads until then). `their`: the player's pads from now ([(frames, raw)]).
     `current`: the pads of the route now flown, from that frame on (kept
@@ -1450,6 +1453,12 @@ def decide(n, port, target, pre, their, rng, char=None, budget=64,
     played, each with its `segs`, its `res` (with its path) and `score`
     (edgeguard.py: the ways back an opponent that guards the ledge has to
     cover).
+
+    `quick`: routes that can no longer come back are not flown to the
+    bottom (`route`). `first`: this many of the candidates are played
+    first, and the others only if none of them comes to one of `ends`;
+    `one`: it stops at the first route that does (whether there is a way,
+    not which).
 
     Returns a dict: pads (raw pads from that frame), label, kind, end,
     score, phase, ms (the frames played, summed), wall (how long it took),
@@ -1516,8 +1525,14 @@ def decide(n, port, target, pre, their, rng, char=None, budget=64,
 
         def play(game, item):
             segs, hor = item
-            return route(game, port, target, pre_segs + segs, their,
-                         npre + hor, path=may or collect is not None)
+            if one and box.get("found"):
+                return None
+            r = route(game, port, target, pre_segs + segs, their, npre + hor,
+                      path=(may or collect is not None) and not first,
+                      quick=quick)
+            if r.end in ends:
+                box["found"] = True
+            return r
 
         def played(cs, stop=None):
             """Candidates played, side by side (those not begun by `stop`
@@ -1616,10 +1631,13 @@ def decide(n, port, target, pre, their, rng, char=None, budget=64,
         # probes first took a quarter of the time a decision had, and Fox
         # and Falco from high had four routes played.)
         size = len(cands) if until is None else max(4, len(team.games))
+        size = first or size
         for i in range(0, max(len(cands), 1), max(size, 1)):
             chunk = cands[i:i + size]
             if i and over():
                 partial = True
+                break
+            if first and any(c.res.end in ends for c in done):
                 break
             probes = [c for c in chunk if steered(c) and
                       c.tool.button != R and c.tool.lock > 0]
