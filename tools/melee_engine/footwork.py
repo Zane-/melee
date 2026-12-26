@@ -121,6 +121,7 @@ SMASH = 64          # a smash: past 0.8
 RUNS = 50           # held toward a dash past its window: a run (0.62)
 DOWN = -60          # a crouch
 WALKS_LX = (30, 40, 50, 60)     # walking speeds (under a smash)
+BRINK = 4.0         # units from the stage's end a slide must stop in
 
 
 def sign(v):
@@ -327,7 +328,8 @@ class Where:
                     self.mode, self.age = "landsp", 1
                     w = sign(raw[1])
                     v0 = math.sqrt(2.0 * c["fric"] * c["wd"])
-                    self.v = self.v * 0.5 + w * v0
+                    # (really all of its speed: `slides_off` has it so)
+                    self.v = self.v * c.get("carry", 0.5) + w * v0
                 else:
                     self.mode, self.age, self.bad = "busy", 1, "jump"
             else:
@@ -467,6 +469,84 @@ def cls_of(me, c=None):
 # sooner than the model has them, the pads after them still right
 LOOSE = {("turn", "stand"), ("landsp", "stand"), ("guardoff", "stand"),
          ("squat", "stand"), ("guard", "guardoff")}
+
+
+def brake(w, end):
+    """The pads that turn the dash `w` is in back as soon as it can be, or
+    that dash in out of the slide it stands in (a wavedash's), if the
+    slide, let go of, leaves it more than `end` units from the stage's
+    middle; None if it stops before."""
+    if w.v * w.x <= 0 or w.mode not in ("dash", "wait", "walk"):
+        return None
+    c, far = w.copy(), abs(w.x)
+    for _ in range(60):
+        if c.mode in ("busy", "run") or abs(c.v) < 0.05:
+            break
+        c.step(NONE)
+        far = max(far, abs(c.x))
+    if far <= end:
+        return None
+    if w.mode == "dash":
+        wait = 0 if w.can_reverse() else max(1, 4 - w.age)
+    else:                       # (a smash is made from the stick at rest)
+        wait = 1 if abs(w.lx) >= DEAD else 0
+    return [NONE] * wait + [(0, -127 * sign(w.x), 0, 0, 0, 0, 0)]
+
+
+def slides_off(w, pads, end):
+    """Does `w`, playing `pads` and then nothing, come more than `end` units
+    from the stage's middle? An air dodge takes the speed it had away, all
+    of it: the plans count on half of that being left (the distances the
+    drills were tuned with), and so a wavedash out of a dash the other way
+    on sliding up to four times less far than it does (Marth 6 units for
+    29)."""
+    e = w.copy()
+    e.c = dict(w.c, carry=0.0)
+    for raw in pads:
+        e.step(raw)
+        if abs(e.x) > end and abs(e.x) > abs(w.x):
+            return True
+    for _ in range(80):
+        if e.mode in ("busy", "run") or abs(e.v) < 0.05:
+            break
+        e.step(NONE)
+    return abs(e.x) > end and abs(e.x) > abs(w.x)
+
+
+class Brink:
+    """Keeps a fighter told to stand still (or to shield, or crouch, or to
+    hold the stick one way) on the stage: told in the middle of a dash it
+    was making, toward the edge, it slides on and off; walking away from a
+    player who keeps coming, it walks off. Told every frame's state and pad
+    (`pad`), it turns such a dash back first, and stops such a walk."""
+
+    def __init__(self, port, half, char=None):
+        self.port, self.end, self.char = port, half - BRINK, char
+        self.seen, self.c = Seen(), None
+        self.braked = 0
+
+    def pad(self, st, raw, still):
+        """`raw`, or while it brakes the pad that does. `still`: what it is
+        doing now keeps it where it is, or only holds the stick."""
+        me = st["p"][self.port]
+        if me is None:
+            return raw
+        self.seen.update(st, me)
+        if still and me["state"] in (DASH, WAIT) and \
+                me.get("gvel", 0.0) * me["x"] > 0:
+            if self.c is None:
+                self.c = numbers(self.char or CHAR_OF.get(me.get("ckind")))
+            pads = brake(where_of(me, self.seen, self.c), self.end)
+            if pads:
+                self.braked += 1
+                raw = pads[0]
+        elif still and not me["air"] and raw[1] * me["x"] > 0 and \
+                abs(raw[1]) >= DEAD and abs(me["x"]) > self.end - 4.0 and \
+                me["state"] in (WAIT, TURN) + WALKS:
+            self.braked += 1
+            raw = (raw[0], 0) + tuple(raw[2:])
+        self.seen.sent(raw)
+        return raw
 
 
 # ---- the body ---------------------------------------------------------------
@@ -633,6 +713,14 @@ class Footsies:
                     self.expect = [(k, x + err) for k, x in self.expect]
                     if self.end is not None:
                         self.end.x += err
+                    if self.kinds and self.kinds[-1] != "safe" and any(
+                           abs(x) > self.half - BRINK and
+                           abs(x) > abs(me["x"]) for _, x in self.expect):
+                        # (from where it really is it would take it off
+                        # the stage: planned again)
+                        self.queue, self.expect, self.end = [], [], None
+                        want = None
+                        self.resyncs += 1
             if want is not None and self.queue and real != want and \
                     want not in ("busy", "run") and \
                     (want, real) not in LOOSE:
@@ -703,7 +791,7 @@ class Footsies:
                 if score is not None:
                     cands.append((score, pads))
             if not cands:
-                return [NONE] * 6
+                return self._brake(w) or [NONE] * 6
             best = max(sc for sc, _ in cands)
             return self.rng.choice([p for sc, p in cands if sc == best])
         self.replace(pads_of, st, "retreat")
@@ -980,7 +1068,15 @@ class Footsies:
 
     def _land(self, w, way):
         """In a jump squat: the air dodge `way` on its first airborne
-        frame (a wavedash), its landing waited out."""
+        frame (a wavedash), its landing waited out; down instead where
+        that one would slide off the stage."""
+        c = self.c
+        if way * w.x > 0 and slides_off(w, self._wavedash_from(w, way),
+                                        self.half - BRINK):
+            way = 0
+        return self._wavedash_from(w, way)
+
+    def _wavedash_from(self, w, way):
         c = self.c
         return [NONE] * max(0, c["squat"] - w.age) + \
             [(0x20, 100 * way, -80, 0, 0, 0, 255)] + [NONE] * (c["wd_lag"] - 1)
@@ -1012,8 +1108,19 @@ class Footsies:
             return [(0, 127 * home, 0, 0, 0, 0, 0)]  # drift back
         return [NONE]
 
+    def _brake(self, w):
+        """In a dash or a slide that would take it off the stage (its
+        phrase was cut short: a new step's body, a hit, a plan dropped; or
+        the slide is longer than the model has it): turned back, wherever
+        the target is, and out; None if it stops on the stage."""
+        pads = brake(w, self.half - BRINK)
+        return pads and pads + pads[-1:] * 3 + [NONE]
+
     def _safe(self, w, them_x):
         """Nothing passed: toward the stage's middle, or stand."""
+        back = self._brake(w)
+        if back:
+            return back
         if w.mode in ("wait", "walk") and \
                 abs(w.x) > self.half - self.LEDGE - 6:
             way = -sign(w.x)
@@ -1035,6 +1142,9 @@ class Footsies:
                 break
             coast.step(NONE)
             xs.append(coast.x)
+        if any(jumps(r) for r in pads) and \
+                slides_off(w, pads, self.half - BRINK):
+            return None
         side = sign(them_x - w.x) or 1
         limit = self.half - self.LEDGE
         d0 = abs(them_x - w.x)

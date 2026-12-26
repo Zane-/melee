@@ -138,6 +138,8 @@ by eye, not pixel by pixel.
 It runs faster than the game needs: a frame of that match takes about 6 ms with the
 software renderer and 4 ms on this machine's GPU (240 a second), where the game wants one
 every 16.7 ms. `MELEE_TIMING=1` logs where a frame's time goes every 60 frames;
+`MELEE_ALL_CORES=1`
+lets the game run on a processor's efficiency cores too (`src/host/cores.c`);
 `MELEE_DEBUGGER=1` lets a debugger that is not the game's parent attach (the kernel's
 default forbids it), which is how the slow part below was found.
 
@@ -266,7 +268,14 @@ it.**
 tools/aurora32/build.sh && python tools/native_build.py --window   # once: RmlUi is now part of it
 python tools/melee_client/client.py [--input keyboard]             # a 1280 by 720 window
 python tools/melee_client/client.py --fullscreen                   # or F11 while it runs
+python tools/melee_client/client.py --open "crouch cancel" --part 5   # straight there, as Fox
 ```
+
+`--open` goes straight to a page or a drill by its name or id, `--part` to a part of the
+drill (its number, or words of its name), without the tutorial; `--as` is who you play (Fox
+unless said); `--places` prints everything that can be opened. B and the pause menu lead
+back as if it had been reached through the menus (`tools/melee_client/opening.py`,
+`Client.open_at`; `python -u tests/client/opening.py`, `--offline` without the game).
 
 The native build's own interface, in the look of the design canvas (the owner's decisions
 on it are in the project memory `ui-mockups-canvas`): a main menu, a character select and
@@ -471,7 +480,7 @@ real stock match, and Tug of War's lead is a rule in the game's frame
 (`src/host/rules.c`, asked by `gm_GetMatchOutcome` through a patch, reading the players'
 falls), which ends the match as a last stock does: the game stops, GAME! and the
 announcer, the scene's end; the host starts the match again and the client's results come
-over it. KOs are the game's count of falls (`state()`'s new "falls"). Since the client
+over it. KOs are the game's count of falls (`state()`'s new "falls"). A fighter's "move" there is the game's number for the move it is in (`FtMoveId`: 18 to 21 the neutral, side, up and down specials of any character). Since the client
 never writes a score into the game (the earlier `stocks P N` and the colourless stocks
 are gone from it; `gameend` stays in the host, unused), the two games of an online session
 stay one: Online now goes through the mode select, the lobby's hello carries the mode and
@@ -1205,6 +1214,20 @@ rotation) pass in the simulator.
 Not known: how long the first load from the menu takes on the owner's GPU (1.5 s here,
 counted from A to the first attempt, with eight fighters loaded and software rendering),
 and whether the half-second hold at a stage change is noticed.
+
+Three faults of leaving and resetting, found and fixed 2026-12-26:
+
+- A drill left before the session's first match stopped the game: the client asks for the
+  normal camera, and `camera normal` read a stage that was not loaded (`camera.c`).
+- A fighter knocked out and then put back by a reset had no damage shown for the rest of
+  the match: a knockout blows the number up and only a respawn made it again. Every way of
+  putting a fighter somewhere makes it again now (`wake`, `setup.c`).
+- A drill's scripted opponent was asked twice about a try's last frame, once before the
+  verdict and once as the game played on (`Session.settle`), and was a frame ahead of the
+  game until the reset (`JsonDrill._opponent`).
+
+`python -u tests/native/after_knockout.py` (6 checks, the window build: each failed before),
+`python -u tests/engine/one_pad_a_frame.py`.
 
 ### Settings: input delay, rumble, volumes (2026-11-13)
 

@@ -14,12 +14,13 @@ its lessons, then the first part's card. A stand-in plays:
    of the game): a tech away and a jump on the first free frame. It asks
    for its table of answers as its grab connects and holds the grab for
    it: its answers are there before the tech can be seen (the standing
-   row first; with --gpu, the whole table before it throws), with
+   row first; with --gpu, how it may wait and its answers before it
+   throws, the player's replies to them before the tech is seen), with
    nothing wrong in its thinking; caught or not is the game's to say. How
    many frames came late while it thought, and otherwise, is printed;
 3. at that pace, no tech and nothing after it: a missed tech;
 4. at that pace, a tech in place and nothing after it: the cover lands
-   (unless it had read another option: a read loses to the others);
+   (unless the way it chose to wait has no sure answer to it);
 5. D-pad right: another opponent of the deck, swapped in.
 
 The pause menu's CPU reaction says the drill's own 24 frames. Input delay
@@ -158,6 +159,7 @@ class Player:
                 shift = g["thrown_at"] - g["asked"] - tab["throw_at"]
             out.append(dict(
                 back=g["back"], first=g["first"], whole=g["whole"],
+                ready=g["ready"],
                 kind=tab and tab["kind"], held=g["held"],
                 thrown=g["thrown_at"] is not None and
                 g["thrown_at"] - g["asked"],
@@ -167,6 +169,7 @@ class Player:
                 searches=tab and tab["searches"],
                 wall=tab and tab["wall"],
                 stance=g["stance"] and g["stance"]["name"],
+                of=g["stance"] and g["stance"]["of"],
                 option=g["option"], cover=g["cover"]))
         return out
 
@@ -379,11 +382,12 @@ def main():
               len(first) == len(PACED) and all(
                   g["first"] is not None and g["first"] < g["see"]
                   for _, g in first),
-              "; ".join("%s: answers after %s frames, the whole table "
-                        "after %s (the grab held %s, thrown on %s, it can "
+              "; ".join("%s: answers after %s frames, every way to "
+                        "wait after %s, the whole table after %s "
+                        "(the grab held %s, thrown on %s, it can "
                         "act on %s, sees the tech on %s; %s searches in "
                         "%.0f ms%s)" % (
-                            k, g["first"], g["back"], g["held"],
+                            k, g["first"], g["ready"], g["back"], g["held"],
                             g["thrown"], g["free"], g["see"],
                             g["searches"], g["wall"] or 0,
                             ", not all" if g["partial"] else "")
@@ -398,12 +402,22 @@ def main():
                           v[-1] * 1000), flush=True)
         if args.gpu:
             # (drawn by the graphics card, as a person's game is: the
-            # whole table while it still holds its grab)
-            check("drawn by the graphics card, the whole table is back "
-                  "before it throws: within the frames it holds its grab",
+            # ways to wait and their answers while it still holds its
+            # grab, the replies to them searched on through the throw)
+            check("drawn by the graphics card, its ways to wait and their "
+                  "answers are back before it throws: within the frames it "
+                  "holds its grab",
                   len(first) == len(PACED) and all(
-                      g["back"] is not None and g["thrown"] is not False
-                      and g["back"] <= g["thrown"] for _, g in first), "")
+                      g["ready"] is not None and g["thrown"] is not False
+                      and g["ready"] <= g["thrown"] for _, g in first), "")
+            check("and the whole table before the tech can be seen",
+                  len(first) == len(PACED) and all(
+                      g["back"] is not None and g["back"] < g["see"]
+                      for _, g in first),
+                  "%d of %d before it can act" % (
+                      sum(1 for _, g in first if g["back"] is not None and
+                          g["free"] and g["back"] <= g["free"]),
+                      len(first)))
         think = getattr(c.session, "thinker", None)
         errors = list(getattr(think, "errors", []) or [])
         check("nothing wrong in its thinking", not errors,
@@ -419,17 +433,18 @@ def main():
               words[2] if len(words) > 2 else "")
         # (a read of another option, begun before the tech is seen,
         # loses to this one: the mixup the drill is about)
-        read = [g["stance"] for g in (p.chases[3] if len(p.chases) > 3
-                                      else []) if g["stance"] and
-                g["stance"].startswith("read ") and
-                g["stance"] != "read in place"]
+        # (or one without a sure answer to it: a gamble, if there was
+        # another to choose; none, and the table came too late)
+        last = [g for g in (p.chases[3] if len(p.chases) > 3 else [])
+                if g["stance"]]
+        gamble = [g for g in last if g["cover"] != "sure" and g["of"] > 1]
         check("a tech in place and nothing after it: the cover lands, "
-              "unless it had read another option",
+              "unless the way it chose to wait has no sure answer to it",
               len(told) >= 4 and (
                   (not told[3]["success"] and
-                   words[3].startswith("Caught")) or bool(read)),
+                   words[3].startswith("Caught")) or bool(gamble)),
               "%s; %s" % (words[3] if len(words) > 3 else "",
-                          [(g["stance"], g["option"], g["cover"])
+                          [(g["stance"], g["of"], g["option"], g["cover"])
                            for g in (p.chases[3] if len(p.chases) > 3
                                      else [])]))
         check("D-pad right: another opponent of the deck, and the try "

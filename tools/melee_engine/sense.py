@@ -64,6 +64,7 @@ CATCH_WAIT = 216
 CAPTURED = tuple(range(223, 233))     # held
 ROLLS = (233, 234, 235, 236)          # rolls, spot dodge, air dodge
 THROWN = tuple(range(239, 244))
+THROWN_UP = 241
 PASS, TEETER = 244, (245, 246)
 CLIFF_CATCH, CLIFF_WAIT = 252, 253
 LEDGE = (CLIFF_CATCH, CLIFF_WAIT)

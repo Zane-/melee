@@ -105,6 +105,19 @@ void host_camera_subject(Vec3* pos, int slot)
     pos->y = aim.y;
 }
 
+/* A stage's camera is only there with a stage: a drill left before the first
+   match of the session asks for the normal one with none loaded. */
+static int no_match(void)
+{
+    int i;
+    for (i = 0; i < 4; i++) {
+        if (Player_GetEntity(i) != NULL) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
 const char* host_camera_command(const char* line)
 {
     char how[16] = "";
@@ -113,12 +126,18 @@ const char* host_camera_command(const char* line)
     line += used;
     if (strcmp(how, "normal") == 0) {
         aim.on = 0;
+        if (no_match()) {
+            return "ok normal";
+        }
         fn_801650E8();
         Camera_8002F3AC();
         return "ok normal";
     }
     if (strcmp(how, "stage") == 0) {
         aim.on = 0;
+        if (no_match()) {
+            return NULL;
+        }
         gm_80165290(0);
         Camera_8002F3AC();
         return "ok stage";

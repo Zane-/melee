@@ -299,6 +299,10 @@ void host_frame_tick(void);
 /// The window build only (window.c): open the window; end one drawn frame
 /// and begin the next.
 void host_window_init(void);
+
+/* cores.c: the game on the processor's fast cores, its copies on all */
+void host_cores_fast(void);
+void host_cores_all(void);
 void host_window_frame(void);
 /* audio.c: sound */
 void host_audio_frame(void);
@@ -365,12 +369,19 @@ void host_control_frame(void);
 /* ahead.c: the next frames played with a planned pad, then undone */
 int host_ahead_active(void);
 const char* host_ahead_begin(const char* line);
-const char* host_route_begin(const char* line, int path);
+const char* host_route_begin(const char* line, int path, int quick);
 const char* host_hitboxes_begin(const char* line);
 int host_ahead_boundary(void);
 void host_frame_tick_rest(void);
 void host_control_resume(void);
 int host_predicting(void);
+
+/* nash.c: matrix games (both sides choose at once) */
+#define HOST_NASH_MAX 32
+float host_nash(const float* u, int rows, int cols, int rounds, float eps,
+                float* p, float* q, float* gap);
+float host_nash_worlds(const float* u, int rows, int worlds, const int* cols,
+                       int rounds, float eps, float* p, float* q, float* gap);
 /* engine.c: the search engine */
 /* camera.c: the match camera, as a drill sets it */
 const char* host_camera_command(const char* line);

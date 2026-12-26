@@ -644,7 +644,7 @@ img { display: inline-block; }
 .cleg .cgc { flex: none; width: 12dp; height: 12dp; margin: 0dp 6dp 0dp 0dp; }
 .cleg div { margin-right: 14dp; }
 .cfix { margin: 8dp 24dp 0dp 24dp; padding: 9dp 14dp; background-color: #FFFFFF; border-left: 6dp #22B8A0; display: flex; flex-direction: row; align-items: center; }
-.cfixh { font-family: "Barlow Condensed"; font-weight: 800; font-style: italic; font-size: 20dp; text-transform: uppercase; white-space: nowrap; margin-right: 16dp; }
+.cfixh { font-family: "Barlow Condensed"; font-weight: 800; font-style: italic; font-size: 20dp; text-transform: uppercase; white-space: nowrap; flex: none; margin-right: 16dp; }
 .cfixt { font-size: 15dp; line-height: 1.3em; }
 .cfoot { padding: 0dp 24dp 12dp 24dp; display: flex; flex-direction: row; align-items: center; font-size: 15dp; font-weight: 600; }
 .ckey { display: flex; flex-direction: row; align-items: center; margin-right: 22dp; }

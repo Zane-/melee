@@ -37,6 +37,13 @@ def play(n, seed, frames):
     return out
 
 
+def placed(n):
+    """The fighters, without their count of falls: the match's own count,
+    which a placement leaves as it is."""
+    return [p and {k: v for k, v in p.items() if k != "falls"}
+            for p in n.state()["p"]]
+
+
 def setup(n):
     """The situation under test: both on the floor, close, Marth hurt."""
     n.pad(0)
@@ -73,13 +80,13 @@ def main():
         # random stream stands after them) is not touched by a placement, so
         # to repeat a situation exactly it is kept as a snapshot.
         setup(n)
-        fighters = n.state()["p"]
+        fighters = placed(n)
         here = n.snapshot()
         first = play(n, 3, 400)
         play(n, 99, 500)                 # anything: hits, falls
         setup(n)
         check("the same placement after another past gives the same "
-              "fighters", n.state()["p"] == fighters)
+              "fighters", placed(n) == fighters)
         n.restore(here)
         again = play(n, 3, 400)
         same = next((i for i in range(400) if first[i] != again[i]), None)

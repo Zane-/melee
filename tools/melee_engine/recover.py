@@ -97,14 +97,17 @@ def _words(segs):
                     for k, raw in segs if k > 0)
 
 
-def route(n, port, target, plan, their=None, horizon=240, path=False):
+def route(n, port, target, plan, their=None, horizon=240, path=False,
+          quick=False):
     """`plan` ([(frames, raw pad)]) played ahead for `port` and undone,
     `target` playing `their` (None: holding its pad): a native.Route
     (`path`: with its `path`, the fighter's (x, y, intangible) after each
-    frame). Any game answers it: the match, or a fork of it."""
+    frame; `quick`: lost as soon as it falls helpless under the ledge, not
+    at the bottom). Any game answers it: the match, or a fork of it."""
     state = n.state()
-    text = "%s %d %d %d %s" % ("routep" if path else "route", port, target,
-                               horizon, _words(plan))
+    text = "route%s%s %d %d %d %s" % (
+        "p" if path else "", "q" if quick else "", port, target, horizon,
+        _words(plan))
     if their:
         text += " | " + _words(their)
     reply = n._cmd(text)
@@ -1089,7 +1092,7 @@ class Team:
         import threading
         items = list(items)
         out = [None] * len(items)
-        errors = []
+        errors, came = [], []
         if len(self.games) < 2 or len(items) < 2:
             # (in a copy of its own if it has one: the game itself may be
             # another thread's at this moment)
@@ -1099,6 +1102,7 @@ class Team:
                     break
                 try:
                     out[i] = fn(game, x)
+                    came.append(i)
                 except Exception as e:
                     errors.append(e)
         else:
@@ -1115,6 +1119,7 @@ class Team:
                         return
                     try:
                         out[i] = fn(game, items[i])
+                        came.append(i)
                     except Exception as e:
                         errors.append(e)
             threads = [threading.Thread(target=run, args=(g,), daemon=True)
@@ -1124,7 +1129,7 @@ class Team:
             for t in threads:
                 t.join()
         self.faults += len(errors)
-        if errors and all(x is None for x in out):
+        if errors and not came:
             raise errors[0]
         return out
 
@@ -1416,7 +1421,8 @@ def tries(c):
 def decide(n, port, target, pre, their, rng, char=None, budget=64,
            temperature=8.0, recent=(), current=None, horizon=420,
            margin=30.0, keep=12.0, goal=None, predict=True, workers=None,
-           tools=None, grabs=0, outcomes=(), deadline=None):
+           tools=None, grabs=0, outcomes=(), deadline=None, collect=None,
+           near=True, quick=False, first=None, ends=GOOD, one=False):
     """The route to take from the frame `len(pre)` frames on (`pre`: the
     pads until then). `their`: the player's pads from now ([(frames, raw)]).
     `current`: the pads of the route now flown, from that frame on (kept
@@ -1441,6 +1447,18 @@ def decide(n, port, target, pre, their, rng, char=None, budget=64,
     do something (a jump, a special), never only a drift when there is one
     (until 2026-11-17 a drift that fell past nearest the ledge was "the
     best", and it fell without pressing a button).
+
+    `near`: where nothing reaches, the timings around the routes that came
+    nearest are played too. `collect`: a list that is given the candidates
+    played, each with its `segs`, its `res` (with its path) and `score`
+    (edgeguard.py: the ways back an opponent that guards the ledge has to
+    cover).
+
+    `quick`: routes that can no longer come back are not flown to the
+    bottom (`route`). `first`: this many of the candidates are played
+    first, and the others only if none of them comes to one of `ends`;
+    `one`: it stops at the first route that does (whether there is a way,
+    not which).
 
     Returns a dict: pads (raw pads from that frame), label, kind, end,
     score, phase, ms (the frames played, summed), wall (how long it took),
@@ -1507,8 +1525,14 @@ def decide(n, port, target, pre, their, rng, char=None, budget=64,
 
         def play(game, item):
             segs, hor = item
-            return route(game, port, target, pre_segs + segs, their,
-                         npre + hor, path=may)
+            if one and box.get("found"):
+                return None
+            r = route(game, port, target, pre_segs + segs, their, npre + hor,
+                      path=(may or collect is not None) and not first,
+                      quick=quick)
+            if r.end in ends:
+                box["found"] = True
+            return r
 
         def played(cs, stop=None):
             """Candidates played, side by side (those not begun by `stop`
@@ -1607,10 +1631,13 @@ def decide(n, port, target, pre, their, rng, char=None, budget=64,
         # probes first took a quarter of the time a decision had, and Fox
         # and Falco from high had four routes played.)
         size = len(cands) if until is None else max(4, len(team.games))
+        size = first or size
         for i in range(0, max(len(cands), 1), max(size, 1)):
             chunk = cands[i:i + size]
             if i and over():
                 partial = True
+                break
+            if first and any(c.res.end in ends for c in done):
                 break
             probes = [c for c in chunk if steered(c) and
                       c.tool.button != R and c.tool.lock > 0]
@@ -1641,21 +1668,21 @@ def decide(n, port, target, pre, their, rng, char=None, budget=64,
             ms += tms
         times["threats"] = (time.time() - t0) * 1000.0
         weigh(done)
-        if v.phase == "air" and not over() and \
+        if near and v.phase == "air" and not over() and \
                 not any(c.res.end in GOOD and c.score > 0 for c in done):
             # nothing reaches: the routes that came nearest the ledge,
             # some frames earlier and later
-            near = sorted((c for c in done if tries(c)),
+            nearest = sorted((c for c in done if tries(c)),
                           key=lambda c: c.res.ledge)[:4]
             more = []
-            for c in near:
+            for c in nearest:
                 moves = [(c.k + d, c.g) for d in range(-8, 9) if d]
                 if c.g is not None:
                     moves += [(c.k, c.g + d) for d in range(-6, 7) if d]
                 more += [c.moved(k, g) for k, g in moves
                          if k >= 0 and (g is None or g >= 0)]
             # (nearest first: what the time allows)
-            more.sort(key=lambda c: abs(c.k - near[0].k))
+            more.sort(key=lambda c: abs(c.k - nearest[0].k))
             done += weigh(played(more, until))
         # what failed lately is worth less
         fails = {}
@@ -1714,6 +1741,8 @@ def decide(n, port, target, pre, their, rng, char=None, budget=64,
             if waiter is not None:
                 waiter.join()
             side.close()
+    if collect is not None:
+        collect.extend(done)
     faults = team.faults + (side.faults if side is not None else 0)
     wall = (time.time() - t0) * 1000.0
     pool = done + ([cur] if cur is not None else [])

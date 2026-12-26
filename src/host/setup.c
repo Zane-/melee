@@ -741,17 +741,23 @@ const char* host_sleep(int slot)
 
 /// Back in play from host_sleep, as a respawn starts (Fighter_EnterRebirth),
 /// with its damage display again; the placement that follows puts it where
-/// it is wanted.
+/// it is wanted. And the damage display of one knocked out, which has blown
+/// up: a respawn makes it again, and one put somewhere instead never
+/// respawns.
 static void wake(HSD_GObj* gobj, Fighter* fp)
 {
-    if (!fp->is_sleeping) {
-        return;
+    int slot = fp->player_idx;
+    IfDamageState* shown = &ifStatus_GetHUDInfo()->players[slot];
+
+    if (fp->is_sleeping) {
+        ftCo_800D4FF4(gobj);
+        if (shown->HUD_parent_entity == NULL) {
+            ifStatus_802F6E1C(slot);
+        }
     }
-    ftCo_800D4FF4(gobj);
-    if (ifStatus_GetHUDInfo()->players[fp->player_idx].HUD_parent_entity ==
-        NULL)
-    {
-        ifStatus_802F6E1C(fp->player_idx);
+    if (shown->HUD_parent_entity != NULL && shown->flags.explode_animation) {
+        ifStatus_802F6788((u8) slot);
+        ifStatus_802F6E1C(slot);
     }
 }
 
