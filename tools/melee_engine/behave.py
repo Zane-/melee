@@ -2339,6 +2339,67 @@ class Recover(Behaviour):
         self.pilot.stop()
 
 
+class Edgeguard(Behaviour):
+    """Keeps a player who is off the stage from getting back (edgeguard.py):
+    their ways back played ahead before they choose one, a way to wait
+    drawn from the mix (where it is, at the edge, further in, on the ledge,
+    held), and the answer to the way they take from the frame it is seen,
+    `react` frames late. It leaves the stage only where it has a way back
+    itself, and flies it (recover.py). Over (`ended`) when the player hangs
+    from the ledge or stands on the stage ("back"), when it is hit ("hit"),
+    or a stock is gone; at once if they are not off the stage."""
+    name = "edgeguard"
+
+    def __init__(self, ctx, spec):
+        super().__init__(ctx, spec)
+        from melee_engine.edgeguard import Guard
+        self.guard = Guard(
+            ctx.think, ctx.port, ctx.target, react=ctx.react, half=ctx.half,
+            rng=random.Random(self.rng.random()), memory=ctx.memory)
+        self.pilot = None         # its own way back, off the stage
+        self.ended = None
+
+    def step(self, st):
+        from melee_engine import edgeguard as EG
+        me, them = st["p"][self.ctx.port], st["p"][self.ctx.target]
+        if self.pilot is None:
+            if self.guard.frame < 0 and them is not None and \
+                    not EG.off_stage(them, self.ctx.half):
+                self.done, self.ended = True, "back"
+                return NONE
+            raw = self.guard.pad(st)
+            self.log = self.guard.log
+            if raw is not None:
+                return raw
+            self.ended = self.guard.ended
+            if me is None or me["state"] <= 13 or not (
+                    EG.off_stage(me, self.ctx.half) or
+                    me["state"] in S.LEDGE):
+                self.done = True
+                return NONE
+            from melee_engine.recover import Pilot
+            self.pilot = Pilot(
+                self.ctx.think, self.ctx.port, self.ctx.target,
+                rng=random.Random(self.rng.random()), react=self.ctx.react,
+                half=self.ctx.half,
+                memory=self.ctx.memory.setdefault("recover", {}))
+        raw = self.pilot.pad(st, self.ctx.their)
+        if self.pilot.done:
+            self.done = True
+        return raw
+
+    def plan(self, st, k):
+        if self.pilot is not None:
+            return self.pilot.ahead(k)
+        out = list(self.guard.plan[:k])
+        return out + [NONE] * (k - len(out))
+
+    def stop(self):
+        self.guard.stop()
+        if self.pilot is not None:
+            self.pilot.stop()
+
+
 # ---- the general search -------------------------------------------------------
 
 class Think(Behaviour):
@@ -2349,6 +2410,7 @@ class Think(Behaviour):
     seen, not after a hit either, headless as live. `throw`: holding them,
     it throws that way first (a drill that needs that throw). After a
     throw at the floor it plays the tech chase's tables (`Chase`).
+    While the player is off the stage it guards the ledge (`Edgeguard`).
     `tables` false: the search alone, to compare. `react`: frames, for the
     search's own decisions (the script's if left out; its conditions and a
     tech chase keep the script's). Over only when its step is."""
@@ -2368,7 +2430,7 @@ class Think(Behaviour):
             ms=100 if live else None, depth=3 if live else 1,
             half=ctx.half, rng=random.Random(self.rng.random()),
             strict=True, ctx=ctx, without=("habits", "worlds", "model") + (
-                () if spec.get("tables", True) else ("chase",)))
+                () if spec.get("tables", True) else ("chase", "edgeguard")))
         self.throw = spec.get("throw")
         self.asked = False        # a tech chase, for that throw
         self.controller = self.player
@@ -2451,11 +2513,12 @@ BEHAVIOURS = {
     "retreat": Retreat,
     "approach": Approach, "move": Move, "punish": Punish,
     "pressure": Pressure, "chase": Chase, "chain_grab": ChainGrab,
-    "play": Play, "recover": Recover, "think": Think,
+    "play": Play, "recover": Recover, "edgeguard": Edgeguard,
+    "think": Think,
     "hybrid": Hybrid,
 }
 # in the scope, not built yet: a script naming them is refused
-NOT_BUILT = ("edgeguard",)
+NOT_BUILT = ()
 
 
 def _pair(v):
@@ -2569,7 +2632,7 @@ PARAMS = {
                    "times": (lambda v: isinstance(v, int) and
                              not isinstance(v, bool) and 1 <= v <= 8,
                              "1 to 8")},
-    "play": {},
+    "play": {}, "edgeguard": {},
     "hybrid": {"body": (_body, 'a step that moves it, e.g. {"do": '
                                '"footsies"}, or {"model": GOAL}'),
                "close": (lambda v: isinstance(v, (int, float)) and

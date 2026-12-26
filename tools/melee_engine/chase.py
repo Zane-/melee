@@ -482,6 +482,8 @@ def worth(c, late=LATE):
     one (`late` where the replies to it were not searched) or nothing."""
     if not c or c["kind"] is None:
         return 0.0
+    if "worth" in c:
+        return c["worth"]         # (edgeguard.py: a hit is not a stock)
     return SURE if c["kind"] == "sure" else c.get("chance", late)
 
 

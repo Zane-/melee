@@ -144,7 +144,8 @@ def main():
             opp = Opponent(Here(n), 1, 0, dict(react=react, script=[
                 {"do": "chain_grab", "throw": "dthrow", "chase": True},
                 {"do": "think", "throw": "dthrow"}]), seed=1, half=FD_HALF)
-            drive(n, opp, lambda f, st: NONE, 240)
+            # (he ends off the stage: the edgeguard's table is first)
+            drive(n, opp, lambda f, st: NONE, 360)
             moves = opp.cur.log if opp.doing == "think" else []
             check("a reaction of %d frames, the player thrown: it goes on"
                   % react, len(moves) > 1, repr(moves[:4]))

@@ -1210,7 +1210,50 @@ faults, from its own decisions while the player was out (12 tries each for Marth
 What it needs is what the tech chase has: a table of the player's ways back (the routes
 `recover.py` already plays ahead: `candidates`), an answer to each searched while they are
 still in hitstun, the ledge held and hits off the stage among them (only with a way back of
-its own), a way to wait, and the answer on the frame the route shows. Not built.
+its own), a way to wait, and the answer on the frame the route shows. Built the same day: the
+next section.
+
+### Edgeguarding with their ways back known: the table (2026-12-25)
+
+`tools/melee_engine/edgeguard.py`, the behaviour `edgeguard`, and the general player's use of
+it (`Player.without` "edgeguard" plays without; so `think` and `hybrid` have it, and
+`"tables": false` leaves it out). The three parts are the tech chase's:
+
+- **Their ways back** are the routes `recover.decide` plays ahead (its `collect`), from where
+  the player is, five at most kept to stand for the rest. A way shows on the frame it parts
+  from the others and is seen the reaction time later.
+- **The guard's waits**: where it is, 5, 16 or 30 units in from the edge, or on the ledge,
+  taken by a recipe played ahead (a wavedash back or a hop, the run-up found in the game). A
+  way no wait answers well may be answered without waiting to see it (a read).
+- **An answer to each way out of each wait**, searched from the frame it is seen; from the
+  ledge the attack, up and then a move, or dropped with the jump and an aerial. The ledge held
+  is itself the answer to a way that only reaches the ledge. "Sure" if it lands before the
+  player can do anything about it, else "late", worth 0.6 of a sure one. What a hit is worth is
+  the share of the player's routes home that it leaves.
+
+An answer counts only if the guard, having played all of it and hit nothing, stands on the
+stage or has a route *onto the stage* (`safe`): the ledge does not count, since the player may
+hang from it by then. The waits against the ways are a matrix game (`chase.choose`), the
+player's habits leaning it within the same trust limit. The table is made again every 26
+frames, when the player is on none of its ways, or is hit; what it changes begins the reaction
+time after the position it was made from. Off the stage with nothing left to press, the guard
+goes back the way recover.py does. Once the player hangs or stands, the engine plays on.
+
+**"Already dead", measured alone first.** While the player was out, 30% of the old guard's
+decisions (735 of 2,481) counted the stock as taken, and in 77% of those (565) the player got
+back. With that rule off (`without` "home") 4% did. The play did not change: 33 stocks of 480
+against 29 of 466. The rule was wrong and was not what made it weak.
+
+**A lookup that took thirty times the game.** Searches now and then took 5 to 13 seconds.
+93% of that was `host_dat_element` (`src/host/archive.c`): Final Destination's moving
+background asks for "the next joint" of its model each frame while parts of it play, and each
+was found by going through the stage file's whole table. The places found are now kept
+(`src/host/places.c`, outside the memory a rewind puts back: kept inside it they were forgotten
+with every line the engine tried), each asked of the archive again before it is used. It was in every program on the native build. A
+copy of the game that did not answer in time is also no longer asked again (`fork.py`): its
+late answer was read as the answer to the next question.
+
+@@NUMBERS@@
 
 ### Staying on the stage (2026-12-25)
 

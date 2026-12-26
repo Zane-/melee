@@ -44,10 +44,11 @@ if __name__ == "__main__":
     sys.path.insert(0, os.path.join(_HERE, ".."))
 
 from native import NativeError
+from melee_engine import edgeguard
 from melee_engine import sense as S
 from melee_engine import worlds
 from melee_engine.general import _ask, think as plan_of
-from melee_engine.recover import DAMAGE, Pilot, copies
+from melee_engine.recover import DAMAGE, LEDGE_ALL, Pilot, copies
 
 NONE = (0, 0, 0, 0, 0, 0, 0)
 RESTS = ("wait", "walk_in", "walk_out", "goes_on")   # may be cut
@@ -152,7 +153,8 @@ class Player:
     take, None in a run nobody watches (then `depth` alone limits it).
     `without`: parts left out, to measure what each is worth (judge.py):
     "home" (a move with no way back costs the stock), "chase" (the tech
-    chase's tables after its throws), "habits" (the unseen
+    chase's tables after its throws), "edgeguard" (the tables of their ways
+    back while they are off the stage, edgeguard.py), "habits" (the unseen
     frames guessed; else the player holds what they hold), "kept" (hits
     the copy had foreseen do not end what it does). Of itself without
     "habits": measured, they guess where the player will be no better.
@@ -201,6 +203,8 @@ class Player:
         self.pilot = None
         self.ctx, self.own_ctx = ctx, ctx is None
         self.chaser = None        # the tech chase it is in
+        self.guard = None         # the edgeguard it is in
+        self.guards = []          # every one, for a test and a tool
         self.met = False          # the throw under way has been looked at
         self.chases = self.chased = 0     # begun; ended by a hit or grab
         self.memory = {}
@@ -526,6 +530,35 @@ class Player:
             self.quick = True
         return raw
 
+    # -- the player off the stage ----------------------------------------------
+
+    def _guarding(self, st):
+        """The edgeguard's pad, or None: they are not off the stage, or it
+        is over."""
+        me, them = st["p"][self.port], st["p"][self.target]
+        if self.guard is None:
+            if "edgeguard" in self.without or \
+                    not edgeguard.off_stage(them, self.half) or \
+                    min(me["state"], them["state"]) <= GONE or \
+                    me["state"] in DAMAGE or me["state"] in S.CAPTURED or \
+                    me["state"] in S.THROWN or me["state"] in S.DOWN or (
+                        me["state"] not in LEDGE_ALL and self._off(me)):
+                return None
+            self._drop()
+            if self.pilot is not None:
+                self.pilot.stop()
+                self.pilot = None
+            self.guard = edgeguard.Guard(
+                self.ctx.think if self.ctx is not None else self.think,
+                self.port, self.target, react=self.react, half=self.half,
+                rng=random.Random(self.rng.random()), memory=self.memory)
+            self.guards.append(self.guard)
+        raw = self.guard.pad(st)
+        if raw is None:
+            self.guard = None
+            self.quick = True
+        return raw
+
     # -- the tech chase -------------------------------------------------------
 
     def chase(self, throw=None):
@@ -617,6 +650,11 @@ class Player:
             return NONE
         me, them = p[self.port], p[self.target]
         self._sense(st, tuple(their))
+        raw = self._guarding(st)
+        if raw is not None:
+            self._end_chase()
+            self.percents = None
+            return raw
         raw = self._recover(st, tuple(their))
         if raw is not None:
             self._end_chase()
@@ -666,21 +704,30 @@ class Player:
         """The fighter is its own from now; `pads` are already decided."""
         self._drop()
         self._end_chase()
+        self._end_guard()
         self.queue = [tuple(raw) for raw in pads]
         self.last_plan = None
 
     def at_rest(self):
         """Nothing it chose is still being played."""
-        return self.pilot is None and self.chaser is None and (
+        return self.pilot is None and self.chaser is None and \
+            self.guard is None and (
             not self.queue or self.playing in RESTS)
 
     def let_go(self):
         self._drop()
         self._end_chase()
+        self._end_guard()
+
+    def _end_guard(self):
+        if self.guard is not None:
+            self.guard.stop()
+            self.guard = None
 
     def close(self):
         self._drop()
         self._end_chase()
+        self._end_guard()
         if self.pilot is not None:
             self.pilot.stop()
             self.pilot = None

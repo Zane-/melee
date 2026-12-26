@@ -52,6 +52,7 @@ class Fork:
             self._start_win32(n, state)
             return
         base = "/dev/shm" if os.path.isdir("/dev/shm") else None
+        self._asking = False
         self._dir = tempfile.mkdtemp(prefix="melee-fork-", dir=base)
         inp, out = (os.path.join(self._dir, x) for x in ("in", "out"))
         os.mkfifo(inp)
@@ -139,9 +140,12 @@ class Fork:
 
     def _cmd(self, text):
         self._state = None
+        if self._asking:
+            # (what it says now would be the answer to what came before)
+            raise NativeError("a forked game never answered: " + text[:40])
+        # (left true if no answer comes: not a copy to use again)
+        self._asking = True
         if self.p is not None:
-            # (left true if no answer comes: not a copy to use again)
-            self._asking = True
             self.p.stdin.write((text + "\n").encode())
             self.p.stdin.flush()
         else:

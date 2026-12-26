@@ -19,6 +19,7 @@
 #include <unistd.h>
 
 #include "melee_dat.h"
+#include "places.h"
 
 #include <dat/reader-internal.h>
 #include <sysdolphin/baselib/archive.h>
@@ -586,6 +587,46 @@ void HSD_ArchiveLocateExtern(HSD_Archive* archive, const char* name,
     }
 }
 
+/// Where in the file a native object is: found by going through the whole
+/// table, so the places found are kept (places.c; a stage's moving
+/// background asks for the same joints every frame: Final Destination's took
+/// 2 to 3 ms a frame, thirty times the rest of the game). A place kept is
+/// asked of the archive again before it is used: a file closed or read anew
+/// since cannot answer for it.
+static bool place_of(void* native, int* archive, uint64_t* key)
+{
+    struct HostPlace* place = host_dat_place(native);
+    uint64_t there;
+
+    if (place->native == native) {
+        const DatArchive* a = open_archives[place->archive].native;
+        if (a != NULL && map_get(&a->natives, place->key, &there) &&
+            there == (uintptr_t) native)
+        {
+            *archive = place->archive;
+            *key = place->key;
+            return true;
+        }
+    }
+    for (int i = 0; i < MAX_OPEN; i++) {
+        const DatArchive* a = open_archives[i].native;
+        if (a == NULL) {
+            continue;
+        }
+        for (size_t k = 0; k < a->natives.cap; k++) {
+            if (a->natives.keys[k] != UINT64_MAX &&
+                a->natives.values[k] == (uintptr_t) native)
+            {
+                place->native = native;
+                place->archive = *archive = i;
+                place->key = *key = a->natives.keys[k];
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 /* --- the file's own layout ------------------------------------------------
  * The readers give every object its own place. Where the game steps from
  * one object to "the nth after it" (animation joints of a stage model are
@@ -595,34 +636,24 @@ void HSD_ArchiveLocateExtern(HSD_Archive* archive, const char* name,
  */
 void* host_dat_element(void* native, int n, uint32_t console_size)
 {
+    uint64_t key, there;
+    int i;
+
     if (native == NULL || n == 0) {
         return native;
     }
-    for (int i = 0; i < MAX_OPEN; i++) {
-        const DatArchive* a = open_archives[i].native;
-        if (a == NULL) {
-            continue;
-        }
-        for (size_t k = 0; k < a->natives.cap; k++) {
-            uint64_t key = a->natives.keys[k];
-            uint64_t there;
-            if (key == UINT64_MAX ||
-                a->natives.values[k] != (uintptr_t) native)
-            {
-                continue;
-            }
-            if (map_get(&a->natives,
-                        key2((uint32_t) (key >> 32) + n * console_size,
-                             (uint32_t) key),
-                        &there))
-            {
-                return (void*) (uintptr_t) there;
-            }
-            host_fatal("element %d after offset %x of %s was never read", n,
-                       (uint32_t) (key >> 32), open_archives[i].file);
-        }
+    if (!place_of(native, &i, &key)) {
+        host_fatal("host_dat_element: %p is not an archive object", native);
     }
-    host_fatal("host_dat_element: %p is not an archive object", native);
+    if (!map_get(&open_archives[i].native->natives,
+                 key2((uint32_t) (key >> 32) + n * console_size,
+                      (uint32_t) key),
+                 &there))
+    {
+        host_fatal("element %d after offset %x of %s was never read", n,
+                   (uint32_t) (key >> 32), open_archives[i].file);
+    }
+    return (void*) (uintptr_t) there;
 }
 
 /// The script a goto or subroutine command jumps to. In the archive's data
