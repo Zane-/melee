@@ -1215,6 +1215,20 @@ Not known: how long the first load from the menu takes on the owner's GPU (1.5 s
 counted from A to the first attempt, with eight fighters loaded and software rendering),
 and whether the half-second hold at a stage change is noticed.
 
+Three faults of leaving and resetting, found and fixed 2026-12-26:
+
+- A drill left before the session's first match stopped the game: the client asks for the
+  normal camera, and `camera normal` read a stage that was not loaded (`camera.c`).
+- A fighter knocked out and then put back by a reset had no damage shown for the rest of
+  the match: a knockout blows the number up and only a respawn made it again. Every way of
+  putting a fighter somewhere makes it again now (`wake`, `setup.c`).
+- A drill's scripted opponent was asked twice about a try's last frame, once before the
+  verdict and once as the game played on (`Session.settle`), and was a frame ahead of the
+  game until the reset (`JsonDrill._opponent`).
+
+`python -u tests/native/after_knockout.py` (6 checks, the window build: each failed before),
+`python -u tests/engine/one_pad_a_frame.py`.
+
 ### Settings: input delay, rumble, volumes (2026-11-13)
 
 The owner: "do we have the frame delay from slippi built in yet? We need that so practice

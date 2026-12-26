@@ -871,6 +871,8 @@ class JsonDrill(Drill):
         if self.di != (0, 0):
             c.cpu_press(0, self.di[0], self.di[1])
 
+    op_said = (None, None, None)    # its script, the frame, the pad
+
     def _opponent(self, c):
         """The opponent's inputs this frame: its script's pad, or its
         "inputs" (frame 1 the first after the reset, again every "every"
@@ -882,7 +884,15 @@ class JsonDrill(Drill):
             c.n.shield(c.s.cpu_port, 60.0)
         if self.op_script is not None:
             from melee_course.react import player_raw, put_raw
-            put_raw(c, self.op_script.pad(c.n.state(), player_raw(c)))
+            # (a try is judged before its last frame is played: settle()
+            # comes to the same frame again, and a script asked twice has
+            # gone a frame ahead of the game)
+            st = c.n.state()
+            now = (self.op_script, st["frame"])
+            if self.op_said[:2] != now:
+                self.op_said = now + (self.op_script.pad(
+                    st, player_raw(c)),)
+            put_raw(c, self.op_said[2])
             return
         if not self.op_refs:
             return
