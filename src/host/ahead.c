@@ -63,6 +63,15 @@
  * PORT came to the ledge on its side of the stage, and its frame (how near
  * a route that fell short came).
  *
+ * "play N PAD PAD ..." (forked copies alone, "engine fork"): N frames
+ * played and kept: the copy stands where they end. Two pads a frame, port
+ * 0's and port 1's, each "BUTTONS LX LY CX CY LT". For a player that
+ * decides as it goes, frames ahead of what it sees (tools/melee_pilot/
+ * choose.py); "rb mark" before and "rb back 1" after go back. The reply:
+ * "@ ok N" and for each frame both fighters' KIND X Y PERCENT STATE SHIELD
+ * FRAME FACING AIR JUMPS STOCKS HITSTUN HITLAG (as "state" has them; a
+ * fighter that is not there: -1 and zeros). Fewer than N: the scene ended.
+ *
  * This file's statics are not the game's state (tools/native_build.py's
  * GAME_STATE_HOST does not list it), so what the frames showed survives
  * their undoing.
@@ -85,6 +94,7 @@
 #include <sysdolphin/baselib/gobj.h>
 
 #define AHEAD_MAX 180 /* frames one lookahead may play */
+#define PLAY_MAX 45   /* frames one "play" may play (the line's length) */
 #define ROUTE_MAX 600 /* frames one route may play */
 /* frames a route is followed after it landed, for the fighter to be free */
 #define ROUTE_LANDED 70
@@ -168,6 +178,10 @@ static struct {
     /* "hitboxes": PORT's active hitboxes frame by frame, as the reply */
     char hb[32768];
     int hb_len;
+    /* "play": both ports' pads, and the reply so far */
+    HostPad play[PLAY_MAX][2];
+    char said[PLAY_MAX * 2 * 160];
+    int said_len;
 } ahead;
 
 int host_ahead_active(void)
@@ -481,10 +495,14 @@ static void reply(void)
 /// reply has been printed.
 static int route_boundary(void);
 static int hitboxes_boundary(void);
+static int play_boundary(void);
 
 int host_ahead_boundary(void)
 {
     Row* row;
+    if (ahead.route == 3) {
+        return play_boundary();
+    }
     if (ahead.route == 2) {
         return hitboxes_boundary();
     }
@@ -920,5 +938,92 @@ static int route_boundary(void)
     ahead.active = 0;
     ahead.route = 0;
     route_reply();
+    return 0;
+}
+
+/* ---- frames played and kept, in a forked copy ---------------------------- */
+
+const char* host_play_begin(const char* line)
+{
+    int n = 0, used = 0;
+    if (!host_engine_forked()) {
+        return "play: in a forked game alone";
+    }
+    if (ahead.active) {
+        return "a lookahead is already running";
+    }
+    if (sscanf(line, "%d%n", &n, &used) != 1 || n < 1 || n > PLAY_MAX) {
+        return "play N PAD PAD ...: N 1..45";
+    }
+    line += used;
+    for (int i = 0; i < n * 2; i++) {
+        HostPad* pad = &ahead.play[i / 2][i % 2];
+        unsigned buttons;
+        int lx, ly, cx, cy, lt;
+        if (sscanf(line, "%x %d %d %d %d %d%n", &buttons, &lx, &ly, &cx, &cy,
+                   &lt, &used) < 6)
+        {
+            return "play: two pads a frame, BUTTONS LX LY CX CY LT each";
+        }
+        line += used;
+        memset(pad, 0, sizeof *pad);
+        pad->connected = 1;
+        pad->buttons = (uint16_t) buttons;
+        pad->lx = (int8_t) lx;
+        pad->ly = (int8_t) ly;
+        pad->cx = (int8_t) cx;
+        pad->cy = (int8_t) cy;
+        pad->lt = (uint8_t) lt;
+    }
+    ahead.route = 3;
+    ahead.total = n;
+    ahead.played = 0;
+    ahead.said_len = 0;
+    ahead.scene_end = 0;
+    ahead.active = 1;
+    host.draw = 0;
+    host.pads[0] = ahead.play[0][0];
+    host.pads[1] = ahead.play[0][1];
+    return NULL;
+}
+
+static int play_boundary(void)
+{
+    for (int p = 0; p < 2; p++) {
+        Fighter* fp = fighter_of(p);
+        char* to = ahead.said + ahead.said_len;
+        size_t room = sizeof ahead.said - (size_t) ahead.said_len;
+        if (fp == NULL) {
+            ahead.said_len +=
+                snprintf(to, room, " -1 0 0 0 0 0 0 0 0 0 0 0 0");
+            continue;
+        }
+        ahead.said_len += snprintf(
+            to, room, " %d %.9g %.9g %.9g %d %.9g %.9g %g %d %d %d %.9g %g",
+            (int) fp->kind, fp->cur_pos.x, fp->cur_pos.y,
+            fp->dmg.x1830_percent, (int) fp->motion_id, fp->shield_health,
+            fp->cur_anim_frame, fp->facing_dir, (int) fp->ground_or_air,
+            (int) fp->x1968_jumpsUsed, (int) Player_GetStocks(p),
+            fp->x221C_b6 ? *(float*) &fp->mv : 0.0F,
+            fp->dmg.x195c_hitlag_frames);
+    }
+    ahead.played++;
+    /* the game's timeline, as host_frame_tick runs it */
+    host.int_enabled = 1;
+    host_deliver();
+    host.frame++;
+    host_advance(HOST_TICKS_PER_FRAME);
+    host_match_install();
+    if (ahead.played < ahead.total && !ahead.scene_end) {
+        host_anchor_frame();
+        host_rng_frame();
+        host.pads[0] = ahead.play[ahead.played][0];
+        host.pads[1] = ahead.play[ahead.played][1];
+        return 1;
+    }
+    ahead.active = 0;
+    ahead.route = 0;
+    printf("@ ok %d%s\n", ahead.played, ahead.said);
+    fflush(stdout);
     return 0;
 }

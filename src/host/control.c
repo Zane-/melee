@@ -795,6 +795,15 @@ static void command(char* line)
         } else {
             steps_left = 1; /* this boundary goes on: the frames run */
         }
+    } else if (strcmp(cmd, "play") == 0) {
+        /* "play N PAD PAD ...": frames played and kept, in a forked copy
+           (ahead.c) */
+        const char* why = host_play_begin(line);
+        if (why != NULL) {
+            printf("@ error %s\n", why);
+        } else {
+            steps_left = 1; /* this boundary goes on: the frames run */
+        }
     } else if (strcmp(cmd, "route") == 0 || strcmp(cmd, "routep") == 0) {
         /* "route PORT TARGET HORIZON N BUTTONS LX LY CX CY L R [N ...] [|
            N ...]": a way back to the stage played ahead to where it is

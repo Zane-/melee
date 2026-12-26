@@ -200,6 +200,29 @@ class Table:
             g.frame = g._state["frame"]
         self.look()
 
+    def run(self, a, b):
+        """Several frames of every game in one go: a, b: RAW [frames,
+        games], the two ports'. -> packed [frames, games, 2]."""
+        import json
+        frames, out = len(a), np.zeros((len(a), len(self.g), 2), P)
+        a, b = a.tolist(), b.tolist()
+        for i, g in enumerate(self.g):
+            g._dirty.clear()
+            g.p.stdin.write("".join(
+                "tick 1 0 %x %d %d %d %d %d 0 1 %x %d %d %d %d %d 0\n" % (
+                    a[f][i] + b[f][i]) for f in range(frames)))
+            g.p.stdin.flush()
+        for i, g in enumerate(self.g):
+            for f in range(frames):
+                s = json.loads(g._reply())
+                for j in (0, 1):
+                    if s["p"][j]:
+                        seen(s["p"][j], out[f, i, j])
+            g._state = self.st[i] = s
+            g.frame = s["frame"]
+        self.p = out[-1].copy()
+        return out
+
     def snapshot(self):
         return [g.snapshot() for g in self.g]
 

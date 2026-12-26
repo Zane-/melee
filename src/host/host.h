@@ -368,6 +368,8 @@ const char* host_ahead_begin(const char* line);
 const char* host_route_begin(const char* line, int path);
 const char* host_hitboxes_begin(const char* line);
 int host_ahead_boundary(void);
+/// "play ...", in a forked copy: frames played and kept. NULL, or why not.
+const char* host_play_begin(const char* line);
 void host_frame_tick_rest(void);
 void host_control_resume(void);
 int host_predicting(void);

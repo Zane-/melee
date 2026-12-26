@@ -189,6 +189,9 @@ def main():
     a.add_argument("--told", action="store_true",
                    help="with --steered: the futures are --model's, told the "
                    "goal, instead of the ordinary Fox's")
+    a.add_argument("--choose", metavar="K,EVERY,AHEAD[,GUESS]",
+                   help="--model chooses among its own futures as it can in "
+                   "a live game (choose.py)")
     a.add_argument("--age", type=float,
                    help="seconds of a goal's age it is told, at most "
                    "(default: the model's own)")
@@ -204,10 +207,16 @@ def main():
     import players
     rng = np.random.default_rng(o.seed)
     t0 = time.time()
+    c = o.choose.split(",") if o.choose else []
     with arena.Table(o.games, "fox", o.against, seed=o.seed,
                      copies=16 if o.steered else 1) as t:
         other = M.load(OTHER[o.against])
-        if o.steered and o.told:
+        if c:
+            import choose
+            p = choose.Chosen(t, M.load(o.model, o.age), other, o.seed,
+                              k=int(c[0]), every=int(c[1]), ahead=int(c[2]),
+                              guess=(c + ["model"])[3], strength=o.strength)
+        elif o.steered and o.told:
             p = players.Steered(t, M.load(o.model, o.age), other, o.seed,
                                 strength=o.strength)
         elif o.steered:
@@ -217,11 +226,15 @@ def main():
                              o.strength)
         print("ready in %.0f s" % (time.time() - t0), flush=True)
         got, void = attempts(p, t, o.row, o.attempts, rng, o.limit)
-    out = dict(row=o.row, who=("steered " + o.model if o.told else "steered")
+    out = dict(row=o.row, who="choose %s %s" % (o.choose, o.model) if c else
+               ("steered " + o.model if o.told else "steered")
                if o.steered else o.model, age=o.age,
                against=o.against, seed=o.seed, strength=o.strength,
                left_out=void, **summary(got),
                seconds=round(time.time() - t0))
+    if c:
+        out["choice_ms"] = {k: round(float(np.median(
+            [x[k] for x in p.times])), 1) for k in p.times[0]}
     d = os.path.join(paths.HOME, "acceptance")
     os.makedirs(d, exist_ok=True)
     # (one write: several rows are run side by side)
