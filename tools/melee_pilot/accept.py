@@ -211,8 +211,9 @@ def main():
                seconds=round(time.time() - t0))
     d = os.path.join(paths.HOME, "acceptance")
     os.makedirs(d, exist_ok=True)
-    with open(os.path.join(d, "attempts.jsonl"), "a") as f:
-        f.write(json.dumps(dict(out, each=got)) + "\n")
+    # (one write: several rows are run side by side)
+    with open(os.path.join(d, "attempts.jsonl"), "ab", buffering=0) as f:
+        f.write((json.dumps(dict(out, each=got)) + "\n").encode())
     print(json.dumps(out), flush=True)
 
 

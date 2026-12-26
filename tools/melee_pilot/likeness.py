@@ -243,8 +243,8 @@ def main():
                **globals()[o.what](o), seconds=round(time.time() - t))
     d = os.path.join(paths.HOME, "acceptance")
     os.makedirs(d, exist_ok=True)
-    with open(os.path.join(d, "likeness.jsonl"), "a") as f:
-        f.write(json.dumps(out) + "\n")
+    with open(os.path.join(d, "likeness.jsonl"), "ab", buffering=0) as f:
+        f.write((json.dumps(out) + "\n").encode())
     print(json.dumps(out), flush=True)
 
 

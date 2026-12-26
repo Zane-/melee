@@ -154,6 +154,25 @@ human or model, strength), `tests/pilot/script_goals.py --seconds 300` (time).
 or above the baseline's. Every row is reported with its raw counts, and a
 row not run is reported as not run.
 
+### Scoring: what the rules above left open
+
+Written 2026-12-25 20:00, after the long run ended and before any
+acceptance or tuning test of it. `score.py` does all of it, unattended.
+
+- The version: the rule under Status, the scored file is
+  `~/melee-training/share/fox_pilot_v1.pkl` (read-only).
+- One goal strength for every row, picked from 1.5, 2, 3 and 4 on seeds from
+  4000 (100 attempts a test): the most tests at their pass mark (the goal
+  rows, contact, human or model, against each opponent), then the higher
+  mean share. Nothing is tuned after a run on seed 9000.
+- A test is one goal against one opponent, 200 attempts each: 7 moves
+  (nair, another aerial, grab, up smash, dash attack, shine, other), 3
+  stances. Crouch was dropped at check 1 and is not run. A row passes only
+  if every one of its tests does. Each is reported.
+- The baseline is run on the goal rows, as the comparison there needs.
+- Strength is played with no goals, so no goal strength enters it. Time is
+  taken last, alone, on the graphics card.
+
 ## Running it
 
 ```sh
