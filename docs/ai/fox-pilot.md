@@ -156,7 +156,7 @@ row not run is reported as not run.
 
 ### Scoring: what the rules above left open
 
-Written 2026-12-25 20:00, after the long run ended and before any
+Written 2026-12-25 19:52, after the long run ended and before any
 acceptance or tuning test of it. `score.py` does all of it, unattended.
 
 - The version: the rule under Status, the scored file is
@@ -171,7 +171,8 @@ acceptance or tuning test of it. `score.py` does all of it, unattended.
   if every one of its tests does. Each is reported.
 - The baseline is run on the goal rows, as the comparison there needs.
 - Strength is played with no goals, so no goal strength enters it. Time is
-  taken last, alone, on the graphics card.
+  taken alone, on the graphics card, after the pilot's rows and before the
+  baseline's.
 
 ## Running it
 

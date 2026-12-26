@@ -164,6 +164,32 @@ def tune():
     return best
 
 
+def speed(s):
+    """One game at 60 frames a second for 5 minutes, nothing else of ours
+    running; how busy the computer was is kept beside it."""
+    at = os.path.join(OUT, "speed.json")
+    if os.path.exists(at):
+        return json.load(open(at))
+    root = os.path.join(HERE, "..", "..")
+    others = lambda: int(subprocess.run(
+        ["pgrep", "-c", "melee_headless"], capture_output=True,
+        text=True).stdout or 0)
+    before = dict(load=os.getloadavg(), games=others())
+    r = subprocess.run([os.path.expanduser(
+        "~/Projects/melee/.venv/bin/python"), "-u", os.path.join(
+            root, "tests", "pilot", "script_goals.py"), SHARED, "--seconds",
+        "300", "--strength", str(s), "--time"], capture_output=True,
+        text=True, cwd=root)
+    after = dict(load=os.getloadavg(), games=others())
+    with open(os.path.join(OUT, "speed.log"), "a") as f:
+        f.write(r.stdout + r.stderr[-20000:])
+    out = dict(before=before, after=after, code=r.returncode,
+               said=r.stdout[-3000:])
+    json.dump(out, open(at, "w"), indent=1)
+    say("SPEED " + json.dumps(out))
+    return out
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     say("START")
@@ -173,14 +199,19 @@ def main():
     say("the pilot's rows done")
     got.update(all_of({"9000-pilot-strength": [
         "likeness.py", "strength", "--model", SHARED]}, 1))
+    say("the speed row begins (no other games now, please)")
+    time.sleep(30)
+    fast = speed(s)
+    say("the speed row is over; the baseline begins")
     got.update(all_of({
         "9000-steered-%s-%s" % (a, r.replace(":", "-")): [
             "accept.py", r, "--steered", "--against", a, "--attempts",
-            "200", "--limit", "7200"] for r in ROWS for a in AGAINST}, 3))
+            "200", "--limit", "7200"] for r in ROWS for a in AGAINST}, 2))
+    # (each is 320 games, 19 GB)
     table = {k: dict(v or {}, passed=passes(k, v)) for k, v in got.items()}
-    json.dump(dict(strength=s, rows=table), open(
+    json.dump(dict(strength=s, speed=fast, rows=table), open(
         os.path.join(OUT, "table.json"), "w"), indent=1)
-    say("DONE all but the speed row")
+    say("DONE")
 
 
 if __name__ == "__main__":
