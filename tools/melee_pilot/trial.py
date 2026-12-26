@@ -43,13 +43,81 @@ def losses(who, model):
             who + "-loss-new": ["losses.py", model, "--data", new]}
 
 
-def playing():
-    """Somebody at a game on this computer?"""
-    r = subprocess.run(["pgrep", "-fa", "melee_client/client.py|"
-                        "melee_native/play.py|[Ss]lippi.*[Dd]olphin|"
-                        "dolphin-emu|steamapps/common"],
-                       capture_output=True, text=True).stdout
-    return [x[:100] for x in r.splitlines() if "pgrep" not in x]
+def playing(proc="/proc"):
+    """Games a person can see on this computer now: ours in a window
+    (melee_native), Dolphin, Steam's. Not one without a window
+    (melee_headless), nor one on a display of its own that nobody sees
+    (Xvfb: the tests), nor a copy of ours left behind by a client that has
+    ended: none of those may hold the trial up."""
+    got, unseen = {}, set()
+    for d in os.listdir(proc):
+        if not d.isdigit():
+            continue
+        try:
+            read = lambda n: open("%s/%s/%s" % (proc, d, n), "rb").read()
+            args = [x.decode("utf8", "replace")
+                    for x in read("cmdline").split(b"\0")]
+            stat = read("stat").decode("utf8", "replace")
+            state, up = stat.rsplit(")", 1)[1].split()[:2]
+            env = read("environ")
+        except OSError:
+            continue                   # ended, or another user's
+        got[d] = args, state, up, dict(
+            x.split(b"=", 1) for x in env.split(b"\0") if b"=" in x)
+        if args[0].endswith("Xvfb"):
+            unseen |= {x.encode() for x in args[1:] if x[:1] == ":"}
+    out = []
+    for d, (args, state, up, env) in got.items():
+        name = os.path.basename(args[0])
+        ours = name.startswith("melee_native")
+        if state == "Z" or not (
+                ours or name in ("dolphin-emu", "slippi-dolphin") or
+                "steamapps/common/" in args[0]):
+            continue
+        shown = env.get(b"DISPLAY", b"").split(b".")[0]
+        if shown in unseen or not (shown or env.get(b"WAYLAND_DISPLAY")):
+            continue
+        # ours is played through a client in Python that is still there
+        for _ in range(4 if ours else 0):
+            if up not in got:
+                break
+            if "python" in os.path.basename(got[up][0][0]):
+                ours = False
+                break
+            up = got[up][2]
+        if not ours:
+            out.append("%s %s" % (d, name))
+    return out
+
+
+def slot(minutes=35):
+    """The graphics card is left to another for so long, once: slot.txt says
+    "OPEN until HH:MM Pacific", then "CLOSED"; slot.done ends it early."""
+    at, done = (os.path.join(OUT, n) for n in ("slot.txt", "slot.done"))
+    until = os.path.join(OUT, "slot.until")
+
+    def write(path, text):
+        with open(path + ".part", "w") as f:
+            f.write(text + "\n")
+        os.replace(path + ".part", path)
+    if os.path.exists(at) and open(at).read().strip() == "CLOSED":
+        return
+    if os.path.exists(until):         # (started again in the middle of it)
+        end = float(open(until).read())
+    else:
+        end = time.time() + 60 * minutes
+        write(until, "%f" % end)
+    here = dict(os.environ, TZ="America/Los_Angeles")
+    text = "OPEN until %s Pacific" % subprocess.run(
+        ["date", "-d", "@%d" % end, "+%H:%M"], env=here,
+        capture_output=True, text=True).stdout.strip()
+    write(at, text)
+    score.say("the graphics card is free for another: " + text)
+    while time.time() < end and not os.path.exists(done):
+        time.sleep(5)
+    write(at, "CLOSED")
+    score.say("the graphics card is ours again")
+    quiet("go on")
 
 
 def quiet(what):
@@ -99,6 +167,7 @@ def main():
     time.sleep(60)
     score.speed(3, "cpu")
     score.say("the processor's speed test is over")
+    slot()
     got = score.all_of(dict(tests("v1", V1), **losses("v1", V1)), 8)
     got.update(score.all_of(tests("v1age30", V1, ("--age", "0.5"), False),
                             8))
