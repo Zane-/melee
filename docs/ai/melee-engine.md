@@ -1339,8 +1339,8 @@ the next (the special they used, from the state's "move"; until 2026-12-26 only 
 frames of a way), but what it knows only moves where it waits: it answers what it sees.
 
 **When a sure answer misses (2026-12-26).** Every answer begun in 400 of those tries (and in
-four sets of 20 that stopped early) was recorded and replayed from a copy of the game kept from its table's frame, with the planned
-pads and the real ones of each side in turn. Of 141 called sure 65 hit (46%). The 76 misses:
+four sets of 20 that stopped early) was recorded and replayed from a copy of the game
+kept from its table's frame, with the planned pads and the real ones of each side in turn. Of 141 called sure 65 hit (46%). The 76 misses:
 
 | Why | Misses |
 |-|-|
@@ -1363,7 +1363,11 @@ half of either where they had not chosen for good yet. Recorded again: 76 of 90 
 | 15, before / after | 164 / 193 (40%) | 3 (2) / 3 (2) | 47% / 51% |
 | 18, before / after | 133 / 151 (31%) | 4 (3) / 2 (1) | 37% / 44% |
 
-LIVE
+Beside a game at real speed the new code and the old, run at the same time on the same 192
+starts: 69 and 75 stocks, no difference; hits in 84 and 72 tries; 1 and 3 of its own lost; 47
+of 1,440 tables late (3%) and 36 of 1,526 (2%); 0.09% and 0.20% of frames over 16.7 ms. The
+check against the other routes stops when the table's time is up; an answer it had no time for
+is not called sure.
 
 ### Staying on the stage (2026-12-25)
 

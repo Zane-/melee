@@ -78,6 +78,7 @@ MOVES, AIRDODGE = {19: "side_b", 20: "up_b"}, 236
 FIRST = 4                 # routes home played before the others
 TRIED = 2                 # answers followed past their hit, a cell
 LIKE = 4                  # routes an answer is tried against beside its way
+MISSED = 15               # frames past its hit it is still followed, live
 ALIKE = 4.0               # units: routes closer than this are one of them
 
 
@@ -366,14 +367,21 @@ def _worth(dmg, left):
     return min(0.9, HIT + 0.45 * max(0.0, 1.0 - 2.0 * left) + dmg / 150.0)
 
 
-def holds_over(game, guard, player, mine, w):
-    """The part of the ways that look like `w` (`alike`) the pads `mine`
-    still hit, before the player can act again."""
+def holds_over(game, guard, player, mine, at, w, until=None):
+    """The part of the ways that look like `w` (`alike`) the pads `mine`,
+    that hit it on frame `at`, still hit, before the player can act again.
+    Out of time (`until`): of those tried, and never a sure one's."""
     if len(w.get("like") or ()) < 2:
         return 1.0
     got = w["like"][0][0]         # (its own: the search's)
+    tried = got
+    if until is not None:
+        mine = mine[:at + MISSED]
     plan = _plan(RC.segments(mine) + [(1, NONE)])
     for part, segs, free in w["like"][1:]:
+        if until is not None and time.time() > until:
+            return min(got / tried, SAFE - 0.01)
+        tried += part
         seen = look(game, guard, player, plan, stop=1, their=segs)
         at = seen.frame if seen.contact == "hit" else next(
             (i for i, x in enumerate(seen.rows)
@@ -423,7 +431,8 @@ def answers(game, guard, player, w, prefix, horizon, moves, holds, rng, half,
         left = 0.8 if l.contact == "grab" else after(
             game, guard, player, mine[:l.contact_at + 14],
             theirs[:l.contact_at] + [NONE] * 14, rng, half)
-        odds = holds_over(game, guard, player, mine, w)
+        odds = holds_over(game, guard, player, mine, l.contact_at, w,
+                          until)
         v = _worth(l.dmg, left) * part * odds
         best.append((v, dict(kind="late" if late or unsaid or odds < SAFE
                              else "sure",
