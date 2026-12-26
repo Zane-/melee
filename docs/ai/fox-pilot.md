@@ -304,3 +304,14 @@ Written as it happens; a number here was measured.
     gives 27%: it was hardly learned. Age held: 39%.
   - People's play has the examples: in 47% of random 180-frame stretches some
     band 15 wide holds 75% of the scored frames.
+- Long goals and the age that stops (2026-12-26): 5.3% of all frames told a
+  long distance; without them the labels are v1's to the bit
+  (`tests/pilot/long_goals.py`). **Audits: 100 of 100 as the loader gives
+  them (seed 3), 95 of 100 of the long ones alone (seed 4): just enough.**
+  The first try gave 92 on a practice seed: the band was judged only on the
+  frames both were in neutral; the labeller was changed, not the audit.
+- `trial.py` (foxpilot-trial2.service; `trial2/status.txt`) waits for the
+  acceptance tests to end, then: the speed test on the processor, v1 on
+  seeds 6000 as it is and with its age held at 30 frames, v1 as the source of
+  the steered futures and what that costs live, the 2 h run, its tests, the
+  verdict.

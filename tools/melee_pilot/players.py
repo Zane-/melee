@@ -51,13 +51,19 @@ class Steered:
     one future, then goes back to where they parted."""
     AHEAD = G.GO
 
-    def __init__(self, table, model, other, seed, k=16, every=10):
+    def __init__(self, table, model, other, seed, k=16, every=10,
+                 strength=None):
+        """strength: the model is a pilot, told the goal so strongly while
+        its futures are made (None: an ordinary one, told nothing)."""
         assert every <= G.DELAY and len(table.g) == k * table.n
         n = self.n = table.n
         self.t, self.k, self.every = table, k, every
-        self.me = arena.Agent(model, n, seed=seed, strength=None)
+        self.told = strength is not None
+        self.last, self.age = [None] * n, [0] * n
+        self.me = arena.Agent(model, n, seed=seed, strength=strength)
         self.you = arena.Agent(other, n, seed=seed + 1, strength=None)
-        self.me_k = arena.Agent(model, n * k, seed=seed + 2, strength=None)
+        self.me_k = arena.Agent(model, n * k, seed=seed + 2,
+                                strength=strength)
         self.you_k = arena.Agent(other, n * k, seed=seed + 3, strength=None)
 
     def _see(self, port):
@@ -76,14 +82,22 @@ class Steered:
         import jax
         import jax.numpy as jnp
         many = lambda x: jnp.concatenate([x] * self.k)
+        # a pilot's memory: the rows with the goal, then those without
+        both = many if wide.strength is None else lambda x: jnp.concatenate(
+            [x[:self.n]] * self.k + [x[self.n:]] * self.k)
         _, prev, hidden, fresh, queue = agent.keep()
         wide.back((wide.key, jax.tree.map(many, prev),
-                   jax.tree.map(many, hidden), np.tile(fresh, self.k),
+                   jax.tree.map(both, hidden), np.tile(fresh, self.k),
                    [np.tile(q, self.k) for q in queue]))
 
     def run(self, goals, record):
         import jax
         import jax.numpy as jnp
+        for i, g in enumerate(goals):
+            g = g or None
+            self.age[i] = self.age[i] + self.every if g == self.last[i] \
+                else 0
+            self.last[i] = g
         if not any(goals):
             for _ in range(self.every):
                 self._play(self.me.step(*self._see(0)))
@@ -96,8 +110,13 @@ class Steered:
         for f in range(G.DELAY + self.AHEAD):
             # the last DELAY frames' pads are decided already
             if f < self.AHEAD:
-                a, b = (x.step(*self.t.see(i)) for i, x in
-                        enumerate((self.me_k, self.you_k)))
+                g = None
+                if self.told:
+                    g = np.tile(np.stack([G.make(age=self.age[i] + f, **x)
+                                          if x else G.blank() for i, x in
+                                          enumerate(goals)]), (self.k, 1))
+                a = self.me_k.step(*self.t.see(0), g)
+                b = self.you_k.step(*self.t.see(1))
             else:
                 a, b = (x.queue.popleft() for x in (self.me_k, self.you_k))
             self.t.pads(0, a)
@@ -124,6 +143,8 @@ class Steered:
         assert (self.t.p[:self.n] == first[-1]).all(), \
             "the game did not go as it was played ahead"
         take = lambda x: jnp.asarray(x)[rows]
+        both = take if not self.told else lambda x: jnp.asarray(x)[
+            np.concatenate([rows, rows + self.n * self.k])]
         self.me.back((self.me.key, jax.tree.map(take, after[1]),
-                      jax.tree.map(take, after[2]), after[3][rows],
+                      jax.tree.map(both, after[2]), after[3][rows],
                       [q[rows] for q in after[4]]))

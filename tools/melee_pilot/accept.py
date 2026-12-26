@@ -186,6 +186,12 @@ def main():
     a.add_argument("row")
     a.add_argument("--model", default="v3")
     a.add_argument("--steered", action="store_true")
+    a.add_argument("--told", action="store_true",
+                   help="with --steered: the futures are --model's, told the "
+                   "goal, instead of the ordinary Fox's")
+    a.add_argument("--age", type=float,
+                   help="seconds of a goal's age it is told, at most "
+                   "(default: the model's own)")
     a.add_argument("--against", default="fox", choices=tuple(OTHER))
     a.add_argument("--attempts", type=int, default=200)
     a.add_argument("--strength", type=float, default=1.0)
@@ -201,11 +207,18 @@ def main():
     with arena.Table(o.games, "fox", o.against, seed=o.seed,
                      copies=16 if o.steered else 1) as t:
         other = M.load(OTHER[o.against])
-        p = players.Steered(t, M.load("v3"), other, o.seed) if o.steered \
-            else players.Told(t, M.load(o.model), other, o.seed, o.strength)
+        if o.steered and o.told:
+            p = players.Steered(t, M.load(o.model, o.age), other, o.seed,
+                                strength=o.strength)
+        elif o.steered:
+            p = players.Steered(t, M.load("v3"), other, o.seed)
+        else:
+            p = players.Told(t, M.load(o.model, o.age), other, o.seed,
+                             o.strength)
         print("ready in %.0f s" % (time.time() - t0), flush=True)
         got, void = attempts(p, t, o.row, o.attempts, rng, o.limit)
-    out = dict(row=o.row, who="steered" if o.steered else o.model,
+    out = dict(row=o.row, who=("steered " + o.model if o.told else "steered")
+               if o.steered else o.model, age=o.age,
                against=o.against, seed=o.seed, strength=o.strength,
                left_out=void, **summary(got),
                seconds=round(time.time() - t0))

@@ -164,10 +164,12 @@ def tune():
     return best
 
 
-def speed(s):
-    """One game at 60 frames a second for 5 minutes, nothing else of ours
+def speed(s, where=None):
+    """where: "cpu", off the graphics card. One game at 60 frames a second for 5 minutes, nothing else of ours
     running; how busy the computer was is kept beside it."""
     at = os.path.join(OUT, "speed.json")
+    env = dict(os.environ, CUDA_VISIBLE_DEVICES="", JAX_PLATFORMS="cpu") \
+        if where == "cpu" else None
     if os.path.exists(at):
         return json.load(open(at))
     root = os.path.join(HERE, "..", "..")
@@ -179,7 +181,7 @@ def speed(s):
         "~/Projects/melee/.venv/bin/python"), "-u", os.path.join(
             root, "tests", "pilot", "script_goals.py"), SHARED, "--seconds",
         "300", "--strength", str(s), "--time"], capture_output=True,
-        text=True, cwd=root)
+        text=True, cwd=root, env=env)
     after = dict(load=os.getloadavg(), games=others())
     with open(os.path.join(OUT, "speed.log"), "a") as f:
         f.write(r.stdout + r.stderr[-20000:])
