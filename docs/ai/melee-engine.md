@@ -1138,6 +1138,136 @@ come each frame (`sense.ask`), and right after a handback the model has none: `M
 with its `wait` of 1 s held 11 of 11 handbacks for 22 to 63 ms. With `wait` 0 no frame was
 over 9 ms, and 2 pads in 0.9 minutes came late. So `wait` 0 beside a live game.
 
+### Edgeguarding: the search as the guard (2026-12-25)
+
+No drill has an opponent that edgeguards. Measured as one: the player is off the stage and
+recovers (`recover.Pilot`, its usual reaction of 15 frames; Fox and Marth), started as
+`fox-edgeguard` starts its opponent (its ten kinds of start, both sides, none without a way
+back), and `think` guards. Beside it a simple guard: it stands 6 units in from the ledge and
+runs `punish` whenever the player is committed within 35 units. Headless, 60 tries a row,
+the same starts in every arm. With a guard that does nothing the player got back 120 of 120.
+
+| Guard, reaction | Stocks taken | Guard lost its own (never hit) | Tries with a hit | Player back | Guard's frames standing still, off the stage, on the ledge |
+|-|-|-|-|-|-|
+| `think`, 15 | 24 of 480 (5%) | 2 (2) | 34% | 453 | 12%, 1.3%, 0.2% |
+| `think`, 18 | 25 of 480 (5%) | 3 (3) | 32% | 454 | 14%, 1.2%, 0.2% |
+| simple, 15 | 45 of 480 (9%) | 32 (23) | 41% | 423 | 19%, 3.1%, 0.0% |
+| simple, 18 | 53 of 480 (11%) | 23 (16) | 41% | 419 | 19%, 3.2%, 0.0% |
+
+(The simple guard has no way back of its own: off the stage it falls, also once the player
+is back.) By guard and recovering fighter, each cell 60 tries:
+
+| Who, guard and reaction | Stocks | Lost its own (never hit) | Tries with a hit | Hits off / on the stage | Back | Still, longest |
+|-|-|-|-|-|-|-|
+| Fox against Fox, `think` 15 | 3 | 0 (0) | 14 | 4 / 15 | 57 | 12%, 43 |
+| Fox against Fox, `think` 18 | 2 | 0 (0) | 19 | 4 / 36 | 58 | 14%, 68 |
+| Fox against Fox, simple 15 | 5 | 4 (4) | 19 | 7 / 23 | 53 | 19%, 125 |
+| Fox against Fox, simple 18 | 4 | 4 (4) | 22 | 10 / 20 | 53 | 20%, 132 |
+| Fox against Marth, `think` 15 | 1 | 0 (0) | 11 | 4 / 10 | 59 | 13%, 46 |
+| Fox against Marth, `think` 18 | 0 | 0 (0) | 14 | 13 / 13 | 60 | 14%, 55 |
+| Fox against Marth, simple 15 | 8 | 5 (5) | 31 | 12 / 36 | 50 | 21%, 126 |
+| Fox against Marth, simple 18 | 7 | 3 (3) | 28 | 16 / 33 | 51 | 20%, 129 |
+| Marth against Fox, `think` 15 | 5 | 0 (0) | 19 | 8 / 20 | 55 | 11%, 36 |
+| Marth against Fox, `think` 18 | 3 | 0 (0) | 20 | 4 / 25 | 57 | 13%, 46 |
+| Marth against Fox, simple 15 | 11 | 12 (7) | 29 | 12 / 31 | 46 | 16%, 142 |
+| Marth against Fox, simple 18 | 12 | 6 (4) | 32 | 14 / 43 | 46 | 14%, 136 |
+| Marth against Marth, `think` 15 | 6 | 0 (0) | 32 | 9 / 30 | 54 | 10%, 46 |
+| Marth against Marth, `think` 18 | 5 | 0 (0) | 24 | 5 / 28 | 55 | 14%, 66 |
+| Marth against Marth, simple 15 | 8 | 4 (4) | 30 | 12 / 29 | 49 | 15%, 151 |
+| Marth against Marth, simple 18 | 11 | 1 (1) | 27 | 10 / 21 | 49 | 16%, 120 |
+| Sheik against Fox, `think` 15 | 3 | 1 (1) | 29 | 8 / 51 | 55 | 11%, 45 |
+| Sheik against Fox, `think` 18 | 6 | 1 (1) | 23 | 4 / 41 | 54 | 14%, 37 |
+| Sheik against Fox, simple 15 | 7 | 0 (0) | 26 | 8 / 32 | 53 | 20%, 125 |
+| Sheik against Fox, simple 18 | 4 | 2 (0) | 22 | 10 / 39 | 56 | 20%, 125 |
+| Sheik against Marth, `think` 15 | 2 | 0 (0) | 19 | 2 / 27 | 58 | 12%, 46 |
+| Sheik against Marth, `think` 18 | 2 | 1 (1) | 20 | 5 / 31 | 57 | 14%, 73 |
+| Sheik against Marth, simple 15 | 1 | 3 (3) | 37 | 10 / 35 | 58 | 20%, 123 |
+| Sheik against Marth, simple 18 | 1 | 4 (4) | 36 | 12 / 35 | 58 | 19%, 126 |
+| Captain Falcon against Fox, `think` 15 | 3 | 0 (0) | 17 | 10 / 15 | 57 | 12%, 51 |
+| Captain Falcon against Fox, `think` 18 | 4 | 1 (1) | 13 | 4 / 19 | 56 | 14%, 55 |
+| Captain Falcon against Fox, simple 15 | 2 | 3 (0) | 9 | 2 / 9 | 58 | 21%, 125 |
+| Captain Falcon against Fox, simple 18 | 4 | 3 (0) | 10 | 1 / 10 | 56 | 22%, 118 |
+| Captain Falcon against Marth, `think` 15 | 1 | 1 (1) | 22 | 2 / 27 | 58 | 12%, 46 |
+| Captain Falcon against Marth, `think` 18 | 3 | 0 (0) | 20 | 5 / 20 | 57 | 13%, 55 |
+| Captain Falcon against Marth, simple 15 | 3 | 1 (0) | 16 | 5 / 13 | 56 | 22%, 118 |
+| Captain Falcon against Marth, simple 18 | 10 | 0 (0) | 18 | 5 / 15 | 50 | 23%, 121 |
+
+**Not good enough for a drill.** It is safe (5 stocks lost of 960 tries, never hit: Sheik's
+up B past the edge twice and an attack over it once, Captain Falcon's side B off the
+stage twice)
+and it is weak: it stays on the stage, shuffles
+and shields within 20 units of the edge, never holds the ledge, and hits the player mostly
+once they are back on the stage. Standing still is not the fault (73 frames at most). The
+faults, from its own decisions while the player was out (12 tries each for Marth and Sheik):
+
+- It asks of a player off the stage only whether a plain way home or two, flown against a
+  guard who does nothing, gets there (`game_returns`). Where neither does it counts the
+  stock as taken already: 26 of 85 and 32 of 88 of its plans were worth 100 points and more.
+  Then nothing it could do is worth more than waiting. The player has other ways and uses them.
+- Where one does, the ways back are not the player's choices in its matrix. It guards
+  against their next move, not against where they are going to be.
+
+What it needs is what the tech chase has: a table of the player's ways back (the routes
+`recover.py` already plays ahead: `candidates`), an answer to each searched while they are
+still in hitstun, the ledge held and hits off the stage among them (only with a way back of
+its own), a way to wait, and the answer on the frame the route shows. Not built.
+
+### Staying on the stage (2026-12-25)
+
+A script's opponent could run, slide, hop or walk off the stage by itself. Counted in every
+drill opponent that moves (21 drills, 355 scenarios with scripts of their own), against three
+stand-ins that never attack (still; a dash dance; walks up and shields), until 60 frames
+after the first contact or 600 frames (one seed each, 1,065 tries a row):
+
+| | Falls before | After | Tries that played differently | First contact: tries, median frame |
+|-|-|-|-|-|
+| From the drill's own places | 26 (2.4%) | 0 | 29 | 603, 112 before; 615, 112 after |
+| Moved to begin 25 units from the ledge | 68 (6.4%) | 0 | 98 | 568, 108 before; 596, 109 after |
+
+Most often before, from the drills' own places: `fox-waveshine-usmash` 3 of 21,
+`fox-running-shine` 3 of 33, `fox-wavedash-back-punish` 5 of 66, `fox-aerial-confirm` 4 of
+60, `universal-asdi` 4 of 72; the drills with `approach`: 3 of 276
+(`fox-shine-oos` 1 of 33, `fox-shield-then-punish` 1 of 60, `universal-crouch-cancel` 1 of
+153, `fox-anti-air` 0 of 30). The soonest was 92 frames into a try;
+19 of 26 came after two seconds or more.
+
+What took it there, and what was done (`footwork.py`, `behave.py`, `script.py`):
+
+- **A dash cut short.** A step ends in the middle of a dash, the plan that would have turned
+  it is dropped, the next step stands, shields or plans anew: it slides past the edge
+  (`brake`, `Brink`: such a dash is turned back first; a slide it stands in is dashed out
+  of).
+- **A wavedash slides further than planned.** The model keeps half of the speed the fighter
+  had; the game keeps none. Out of a dash the other way Marth was planned at 6 units and
+  slid 29. The edge is now judged by the real slide (`slides_off`), and a plan that would
+  leave the stage from where the fighter really is is made again. The model itself is left
+  as it is everywhere else: putting it right would move where every opponent's wavedashes end.
+- **An attack that drifts off** (`approach`: a back air or down air beside the edge) is not
+  chosen (`on_stage`: played ahead, 3 ms, within 65 units of an edge); a `move` that would
+  end off the stage or within 4 units of the edge is not made.
+- **A walk away from a player who keeps coming** (`hold` with the stick and `far`) stops
+  before the edge.
+- **A hop pressed on a frame the game takes no jump** ran on, the stick held, to the edge:
+  let go of and pressed again.
+
+Knocked off the stage, a script's opponent still has no way back: it holds the stick in and
+falls, unless a step `recover` or `think` comes next. `tests/engine/script.py`, `edge` and
+`edge_drills`.
+
+The other tries of the count played the same frame for frame. The 27 drills whose opponents
+use these steps pass `check.py` whole. `check_play.py fox-whiff-punish --runs 30`, a fixed
+example against an opponent on the move, is right in 321 of 330 runs, 324 before.
+`universal-crouch-cancel`'s last part is right in 1 of 15 there, before and after (its
+example does not read the opponent).
+
+### Sheik's pause in the down throw (2026-12-25)
+
+Measured earlier at 13 frames standing still at real speed. Measured again with the machine
+quieter (copies of the game, console speed, 16 throws each, against Fox): 6.5 frames on
+average at 100% (26 at most), 6.2 at 0% (17). Headless: 4.3 and 4.2. In every frame of it the
+table was ready and its way to wait was to stand until the player's choice shows. So the
+search has no gap to play in; the 13 was not seen again and its cause not found.
+
 ### When it is made
 
 The answers are wanted before the opponent can first act after its throw, so the table
