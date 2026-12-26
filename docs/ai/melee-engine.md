@@ -1257,8 +1257,8 @@ falls, unless a step `recover` or `think` comes next. `tests/engine/script.py`, 
 The other tries of the count played the same frame for frame. The 27 drills whose opponents
 use these steps pass `check.py` whole. `check_play.py fox-whiff-punish --runs 30`, a fixed
 example against an opponent on the move, is right in 321 of 330 runs, 324 before.
-`universal-crouch-cancel`'s last part is right in 1 of 15 there, before and after (its
-example does not read the opponent).
+`universal-crouch-cancel`'s last part is right in 1 of 15 there, before and after
+(not looked into).
 
 ### Sheik's pause in the down throw (2026-12-25)
 
