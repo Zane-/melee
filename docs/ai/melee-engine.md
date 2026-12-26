@@ -1253,7 +1253,58 @@ with every line the engine tried), each asked of the archive again before it is 
 copy of the game that did not answer in time is also no longer asked again (`fork.py`): its
 late answer was read as the answer to the next question.
 
-@@NUMBERS@@
+**Measured** as the section before measured the search (the same 480 starts a line, headless):
+
+| Guard, reaction | Stocks taken | Its own lost (never hit) | Tries with a hit | Player back | On the ledge |
+|-|-|-|-|-|-|
+| `think` with the table, 15 | 164 of 480 (34%) | 3 (2) | 47% | 313 | 17% |
+| `think` with the table, 18 | 133 of 480 (28%) | 4 (3) | 37% | 344 | 18% |
+| `think` without it, 15 / 18 | 24 / 25 (5%) | 2 / 3 | 34% / 32% | 453 / 454 | 0.2% |
+| simple guard, 15 / 18 | 45 / 53 (9%, 11%) | 32 / 23 | 41% | 423 / 419 | 0% |
+
+| Guard against | Stocks at 15 / 18, of 60 | Its own lost | Tries with a hit |
+|-|-|-|-|
+| Fox against Fox | 33 / 29 | 0 / 0 | 27 / 24 |
+| Fox against Marth | 18 / 17 | 0 / 0 | 28 / 21 |
+| Marth against Fox | 27 / 15 | 0 / 0 | 33 / 29 |
+| Marth against Marth | 12 / 11 | 1 / 1 | 33 / 20 |
+| Sheik against Fox | 21 / 20 | 0 / 0 | 27 / 27 |
+| Sheik against Marth | 11 / 9 | 0 / 0 | 27 / 23 |
+| Captain Falcon against Fox | 25 / 21 | 2 / 2 | 20 / 18 |
+| Captain Falcon against Marth | 17 / 11 | 0 / 1 | 33 / 20 |
+
+**Can a person get back?** What the recovering side flew, both reactions together, and how
+often it got there (the rest was hit, or fell with the ledge held). Under 15 flown: the
+number alone.
+
+| Way back | Fox: flown, got there | Marth: flown, got there |
+|-|-|-|
+| up B onto the stage | 134, 59% | 153, 44% |
+| side B onto the stage | 148, 36% | 16, 88% |
+| up B to the ledge | 116, 40% | 106, 76% |
+| side B to the ledge | 116, 64% | (10) |
+| air dodge onto the stage | (2) | 141, 72% |
+| jump onto the stage | (10) | 87, 77% |
+| drift onto the stage | 22, 82% | 64, 80% |
+| steering in, onto the stage | 59, 56% | 18, 39% |
+| drift to the ledge | (3) | 48, 81% |
+| steering in, to the ledge | 24, 54% | (10) |
+
+None of the ways flown often is always safe and none never works: 36% to 82%. Fox's side B
+onto the stage is the worst, a jump or a drift the best.
+
+**How long it takes.** 0.57 s in the middle for a table with 12 copies on the owner's machine
+with nothing else of ours running, nine in ten under 0.78 (22 tables); 24 copies hardly help
+(0.54), the longest single answer decides. A coarser search took 0.32 s and its tables looked
+as good (what the best wait is worth on average: 0.773 against 0.772), but it *played* worse:
+55 stocks against 85 in the same 222 tries. Judge a setting by play, not by its own tables.
+
+**Beside a game at real speed** (a table is for 30 frames on, `Guard.LEAD`, its last search
+begun 14 before that, `SPARE`; no window, 60 frames a second kept by the harness) it is weaker
+and less measured: 7 stocks in 24 tries with those two, 20 in 72 over three settings, none of
+its own lost. With only 3 frames to spare it was 15 in 96: a search begun just before the
+deadline ran past it and the whole table was thrown away. About one table in five still is.
+Not tried in the client, nor by a person.
 
 ### Staying on the stage (2026-12-25)
 
