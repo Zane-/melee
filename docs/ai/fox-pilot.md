@@ -241,3 +241,28 @@ Written as it happens; a number here was measured.
   the two held-out losses, all frames, right goals (`losses.py` on the
   validation split of the first games and of the added ones, 1,024 sides
   each). No acceptance test or pass mark changes.
+- **The long run ended 2026-12-25 19:37** (25.5 h). Scored: its last save
+  (mean held-out loss 0.81877, the lowest of 16), strength 3 (tuning seeds:
+  14, 15, 16 and 15 of 32 tests at their mark for 1.5, 2, 3 and 4).
+- **Acceptance: not passed.** Pass: hold (98%, 96% against Fox, Marth), go
+  (99%, 98%), contact (9.7 and 8.4 points under people), human or model (56%,
+  69%), strength (104 of 200). Fail: gap (28%, 33%), stance (dash dance 36%,
+  39%; stand 43%, 26%; shield 7%, 2%), move (dash attack 51%, 47%; up smash
+  58%, 56%; grab 79%, 74%; the others 87% or more), sequence (53%, 52%), time
+  (10.15 ms on the graphics card, no frame missed). The steered baseline is
+  better than the pilot on gap (59%, 75%) and on every stance: so "no worse
+  on other rows" fails too. The other baseline rows: `scoring/status.txt`.
+- **Why gap and stance fail** (`~/melee-training/diagnosis/`; held-out labels
+  and seeds 4700 to 4704 only):
+  - The labels are short. Goals with a gap last 31 frames (median; 8% of
+    their frames are older than 60), dash dance 32, shield 30 (1% older than
+    60). The tests ask for 120 to 180. Of people's runs of 25 frames or more,
+    120 or more last: dash dance 1.2%, stand 6.1%, shield 0.2%.
+  - Shield is lost late: on goal 54, 56, 25 and 8% of the frames by half
+    second. With the goal's age held at 30 frames: 56, 59, 62 and 62%, and
+    28% of attempts pass against 7%. So the age, past what training showed,
+    is a cause. Dash dance 40 to 50%, stand 42 to 46%: within the noise.
+  - Gap is not drift: 20 to 37% from first to last. 31% where no goal at all
+    gives 27%: it was hardly learned. Age held: 39%.
+  - People's play has the examples: in 47% of random 180-frame stretches some
+    band 15 wide holds 75% of the scored frames.
