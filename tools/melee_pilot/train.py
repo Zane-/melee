@@ -119,7 +119,12 @@ def host(x):
 def main():
     a = argparse.ArgumentParser()
     a.add_argument("name")
-    a.add_argument("--start", default="scratch", choices=("scratch", "v3"))
+    a.add_argument("--start", default="scratch",
+                   help="scratch, v3, or a run's file")
+    a.add_argument("--long", type=float, default=0.0,
+                   help="how often a segment is a long goal")
+    a.add_argument("--age", type=float, default=3.0,
+                   help="seconds of a goal's age the network is told")
     a.add_argument("--hours", type=float, default=2.0)
     a.add_argument("--lr", type=float, default=2e-4)
     a.add_argument("--batch", type=int, default=512)
@@ -138,7 +143,7 @@ def main():
     extra = [b for b in open(extra).read().split() if b not in batches] \
         if os.path.exists(extra) else []
 
-    pilot = M.build(o.start, o.seed)
+    pilot = M.build(o.start, o.seed, o.age)
     graph, params = nnx.split(pilot, nnx.Param)[0], nnx.state(pilot,
                                                               nnx.Param)
     rest = nnx.state(pilot, nnx.Not(nnx.Param))
@@ -162,7 +167,8 @@ def main():
     step, ev = make_step(graph, tx), make_eval(graph)
 
     games = loader.Games("train", batches + extra)
-    src = loader.Source(games, o.batch, o.unroll, o.seed + 1 + c["step"])
+    src = loader.Source(games, o.batch, o.unroll, o.seed + 1 + c["step"],
+                        long=o.long)
     val = Val(batches=batches)
     new = Val(batches=extra) if extra else None
     print("games: %s; added: %s" % (" ".join(batches), " ".join(extra)))
@@ -190,13 +196,13 @@ def main():
         if v["right"][0] < c["best"]:
             c["best"] = v["right"][0]
             save(os.path.join(d, "best.pkl"), dict(
-                params=host(params), counters=dict(c)))
+                params=host(params), counters=dict(c), age_cap=o.age))
         if not np.isfinite(v["right"][0]):
             raise RuntimeError("the loss is no longer a number")
 
     def keep():
         save(latest, dict(params=host(params), opt=host(opt),
-                          counters=dict(c)))
+                          counters=dict(c), age_cap=o.age))
 
     hidden = hidden0(o.batch)
     check()

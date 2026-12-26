@@ -46,7 +46,8 @@ def where(state, g):
 
 
 class Goal(nnx.Module):
-    def __init__(self, rngs, inputs, outputs):
+    def __init__(self, rngs, inputs, outputs, age_cap=3.0):
+        self.age_cap = age_cap      # seconds of a goal's age it is told
         self.a = nnx.Linear(goals.DIM + 5, WIDTH, rngs=rngs)
         self.b = nnx.Linear(WIDTH, WIDTH, rngs=rngs)
         zero = nnx.initializers.zeros_init()
@@ -56,6 +57,7 @@ class Goal(nnx.Module):
                                   kernel_init=zero, rngs=rngs)
 
     def __call__(self, g, state):
+        g = g.at[..., goals.AGE].min(self.age_cap)
         # a blank goal adds nothing at all: the network alone
         on = jnp.any(g != 0, axis=-1, keepdims=True)
         x = nnx.gelu(self.b(nnx.gelu(self.a(
@@ -64,11 +66,11 @@ class Goal(nnx.Module):
 
 
 class Pilot(nnx.Module):
-    def __init__(self, config, seed=0):
+    def __init__(self, config, seed=0, age_cap=3.0):
         self.policy = saving.policy_from_config_dict(dict(config, seed=seed))
         net = self.policy.network
         self.goal = Goal(nnx.Rngs(seed + 1), net._embed_module.output_size,
-                         net.output_size)
+                         net.output_size, age_cap)
 
     def initial_state(self, n):
         return self.policy.initial_state(n)
@@ -139,9 +141,13 @@ def config():
     return pickle.load(open(BASE, "rb"))["config"]
 
 
-def build(start="scratch", seed=0):
-    """start: "scratch", or "v3" (fox_d18_imitation_v3's weights)."""
-    p = Pilot(config(), seed)
+def build(start="scratch", seed=0, age_cap=3.0):
+    """start: "scratch", "v3" (fox_d18_imitation_v3's weights), or a run's
+    file."""
+    p = Pilot(config(), seed, age_cap)
+    if start.endswith(".pkl"):
+        nnx.update(p, jax.tree.map(jnp.asarray, pickle.load(
+            open(start, "rb"))["params"]))
     if start == "v3":
         st = saving.load_state_from_disk(BASE)
         params = st["state"]["policy"]
@@ -151,13 +157,14 @@ def build(start="scratch", seed=0):
     return p
 
 
-def load(what):
+def load(what, age_cap=None):
     """A pilot to play: "v3" or another converted slippi-ai checkpoint's
     name in models/ (no goals: its own play), or a run's file (best.pkl,
-    latest.pkl)."""
+    latest.pkl). age_cap: instead of the file's own."""
     if what.endswith(".pkl"):
-        p = build()
         z = pickle.load(open(what, "rb"))
+        p = build(age_cap=z.get("age_cap", 3.0) if age_cap is None
+                  else age_cap)
         nnx.update(p, jax.tree.map(jnp.asarray, z["params"]))
         return p
     path = BASE if what == "v3" else os.path.join(

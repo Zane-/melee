@@ -32,6 +32,7 @@ GO = 45                    # frames "go" has to start an attack in
 HOLD = 60                  # frames without one that make a "hold"
 LONGEST = 180              # a segment, at most
 KEEP = 20.0                # a distance kept: it changes by no more
+LONG = (90, 240)           # a long goal's frames
 GAP, STANCE, COMMIT, MOVE, AGE = 0, 3, 8, 11, 19
 DIM = 20
 SCALE = 50.0
@@ -129,8 +130,45 @@ class Events:
         out = np.flatnonzero(~self.neutral)
         k = np.searchsorted(out, np.arange(n))
         self.until = np.append(out, n)[k]     # first frame out of neutral
+        # and the first Fox itself is out of it on (what ends an attempt of
+        # the acceptance tests)
+        out = np.flatnonzero(OUT[a] | (me["y"] <= -5))
+        self.mine = np.append(out, n)[np.searchsorted(out, np.arange(n))]
         self.runs = self._runs(a, me["bits"] & 1)
+        self.act, self.facing, self._longs = a, me["bits"] & 1, None
         self.keeps = self._keeps()
+
+    def keeps_to(self, stance, a, b):
+        """Is the stretch [a, b) this stance, with short breaks?"""
+        t = {0: DD, 1: STAND, 3: SHIELD}[stance][self.act[a:b]]
+        if stance:
+            return t.mean() >= 0.85
+        d = np.flatnonzero((self.act[a + 1:b] == 20) &
+                           (self.act[a:b - 1] != 20)) + a + 1
+        f = self.facing[d]
+        return t.mean() >= 0.75 and int(
+            ((f[1:] != f[:-1]) & (np.diff(d) <= 30)).sum()) >= 2
+
+    @property
+    def longs(self):
+        """[(stance, first, one past the last)]: from a run on, LONG frames
+        of its stance with short breaks, neutral throughout."""
+        if self._longs is None:
+            self._longs, free = [], 0
+            for i, s, _ in self.runs:
+                if i == 2 or s < free:
+                    continue
+                m = min(LONG[1], int(self.until[s]) - s)
+                if m < LONG[0]:
+                    continue
+                t = {0: DD, 1: STAND, 3: SHIELD}[i][self.act[s:s + m]]
+                ok = t & (np.cumsum(t) / np.arange(1, m + 1) >=
+                          (0.85 if i else 0.75))
+                n = int(np.flatnonzero(ok)[-1]) + 1 if ok.any() else 0
+                if n >= LONG[0] and self.keeps_to(i, s, s + n):
+                    self._longs.append((i, s, s + n))
+                    free = s + n
+        return self._longs
 
     def _keeps(self):
         """[(first, one past the last)]: 45 frames of neutral or more in
@@ -182,10 +220,56 @@ def spans(x):
                     np.flatnonzero(d == -1).tolist()))
 
 
-def label(ev, rng, blanks=True, out=None):
+def long_goal(ev, e, rng):
+    """A goal of LONG frames from the free frame e, or shortly after it:
+    (first, one past the last, goal), or None. A stance about to be kept so
+    long; else the band the distance is in for most of the time, once there."""
+    v = blank()
+    for i, s, b in ev.longs:
+        if b - LONG[0] < e:
+            continue
+        a = max(e, s - int(rng.integers(0, 16)))
+        if s - e < 40 and ev.free[a] and ev.until[a] >= b and \
+                ev.keeps_to(i, max(a, s), b):
+            v[STANCE] = v[STANCE + 1 + i] = 1
+            break
+        if s - e >= 40:
+            a = None
+            break
+    else:
+        a = None
+    if not v.any():
+        a = e
+        b = min(e + int(rng.integers(120, LONG[1] + 1)), int(ev.mine[e]),
+                ev.n)
+        t0 = e + int(rng.integers(0, 61))
+        if b - e < LONG[0]:
+            return None
+        # (whatever the opponent is doing: hit or off the stage, it is as
+        # far away as it is)
+        d = np.sort(ev.gap[t0:b][FREE[ev.act[t0:b]]])
+        if len(d) < 45:
+            return None
+        w = min(rng.uniform(10, 20), float(d[-1] - d[0]) + 10)
+        n = np.searchsorted(d, d + w, "right") - np.arange(len(d))
+        k = int(np.argmax(n))
+        if n[k] < 0.8 * len(d):
+            return None
+        # the frames in it leave room at one side: it lies anywhere there
+        lo = max(0.0, float(d[k]) - rng.uniform(0, 1) * (
+            w - float(d[k + n[k] - 1] - d[k])))
+        v[GAP:GAP + 3] = 1, lo / SCALE, (lo + w) / SCALE
+    i = ev.next[a + 1]
+    if (i >= len(ev.starts) or ev.starts[i] >= b) and rng.random() < 0.5:
+        v[COMMIT] = v[COMMIT + 1] = 1
+    return a, b, v
+
+
+def label(ev, rng, blanks=True, out=None, long=0.0):
     """Goals for every frame of a game, by the time the action is carried
     out: float32 [n, DIM]. `out`: a list to be given each segment as
-    (first, one past the last, goal, attack frame or None, gap's first)."""
+    (first, one past the last, goal, attack frame or None, gap's first).
+    `long`: how often a segment is a long goal, where there is one."""
     g = blank(ev.n)
     e, k, q = 0, 0, 0
     keeps = ev.keeps
@@ -202,6 +286,18 @@ def label(ev, rng, blanks=True, out=None):
             e += nxt + int(rng.integers(0, 10))
             if e >= ev.n - 25 or not ev.free[e]:
                 continue
+        got = long_goal(ev, e, rng) if long and rng.random() < long else None
+        if got:
+            e, end, v = got
+            if blanks and rng.random() < P_ALL_BLANK:
+                v[:] = 0
+            if v.any():
+                g[e:end] = v
+                g[e:end, AGE] = np.minimum(np.arange(end - e) / 60.0, 3.0)
+                if out is not None:
+                    out.append((e, end, v, None, e))
+            e = end
+            continue
         while k < len(runs) and runs[k][2] - e < 25:
             k += 1
         stance = None

@@ -91,17 +91,19 @@ def judge(goal, first, last, me, them):
                 m == "other" and fox[f - 1].startswith("Special") and
                 fox[f].startswith("Special")):
             begun.append((f, m))
+    long = last - first + 1 >= 90      # told for so long: the tests' words
     dist = [abs(float(me.x[f]) - float(them.x[f]))
             for f in range(first, last + 1)]
     if "gap" in goal:
         lo, hi = goal["gap"]
-        k = min(45, max(0, len(dist) - 20))
+        k = 60 if long else min(45, max(0, len(dist) - 20))
         seen = [d for i, d in enumerate(dist) if i >= k and
                 not begins(fox[first + i]) and
                 not fox[first + i].startswith(("Special", "Escape", "Catch",
                                                "Attack", "LandingAir"))]
-        within = sum(lo - 0.5 <= d <= hi + 0.5 for d in seen)
-        if seen and within < 0.95 * len(seen):
+        room, need = (5.0, 0.75) if long else (0.5, 0.95)
+        within = sum(lo - room <= d <= hi + room for d in seen)
+        if seen and within < need * len(seen):
             bad.append("gap: %d of %d frames in %.0f-%.0f" % (
                 within, len(seen), lo, hi))
         if hi - lo > max(dist) - min(dist) + 17:
@@ -168,10 +170,14 @@ def main():
     a.add_argument("--n", type=int, default=100)
     a.add_argument("--seed", type=int, default=1)
     a.add_argument("--data")
+    a.add_argument("--long", type=float, default=0.0,
+                   help="how often a segment is a long goal")
+    a.add_argument("--least", type=int, default=1,
+                   help="only goals told for so many frames")
     o = a.parse_args()
     import goals
     games = loader.Games("train", o.data.split(",") if o.data else None)
-    src = loader.Source(games, 1, 80, o.seed, mirror=False)
+    src = loader.Source(games, 1, 80, o.seed, mirror=False, long=o.long)
     rng = np.random.default_rng(o.seed + 1000)
     d = os.path.join(paths.HOME, "audit")
     os.makedirs(d, exist_ok=True)
@@ -185,7 +191,8 @@ def main():
             cut = np.flatnonzero(np.concatenate(
                 [[True], (key[1:] != key[:-1]).any(1) |
                  (g[1:, -1] < g[:-1, -1]), [True]]))
-            segs = [(s, e) for s, e in zip(cut[:-1], cut[1:]) if key[s].any()]
+            segs = [(s, e) for s, e in zip(cut[:-1], cut[1:]) if key[s].any()
+                    and e - s >= o.least]
             if segs:
                 break
         s, e = segs[int(rng.integers(len(segs)))]

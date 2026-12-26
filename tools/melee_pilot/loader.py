@@ -85,7 +85,8 @@ class Row:
                 break
         if s.mirror and s.rng.random() < 0.5:
             me, them = mirrored(me), mirrored(them)
-        self.goal = goals.shown(goals.label(goals.Events(me, them), s.rng))
+        self.goal = goals.shown(goals.label(goals.Events(me, them), s.rng,
+                                            long=s.long))
         self.me, self.them, self.side, self.n = me, them, side, side["n"]
         # rows out of step with each other from the start
         self.at = int(s.rng.integers(0, self.n - s.t - D - 1)) if first \
@@ -97,8 +98,9 @@ class Source:
     players, act [t + 1, b] the controllers from the one before the first
     acted, goal [t, b, DIM], stage, reset [t, b])."""
 
-    def __init__(self, games, b, t, seed=0, mirror=True):
+    def __init__(self, games, b, t, seed=0, mirror=True, long=0.0):
         self.games, self.b, self.t, self.mirror = games, b, t, mirror
+        self.long = long
         self.rng = np.random.default_rng(seed)
         self.order, self.drawn = [], 0
         self.rows = [Row(self) for _ in range(b)]

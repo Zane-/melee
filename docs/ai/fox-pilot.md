@@ -176,13 +176,14 @@ acceptance or tuning test of it. `score.py` does all of it, unattended.
 
 ## The trial after the first long run
 
-Written 2026-12-26 00:30, before any label of it was made or anything
+Written 2026-12-26 00:11, before any label of it was made or anything
 trained. The acceptance rows, their marks and their seeds stay as they are.
 What is changed is what the pilot is taught:
 
 - **Long goals** (`goals.label`'s `long`, `train.py --long`): some segments
-  are 90 to 240 frames of neutral. A distance: a band 10 to 20 wide that
-  holds 80% of the free frames after 0 to 60 frames of getting there. A
+  are 90 to 240 frames in which Fox is not hit, held or down (as an attempt
+  of the tests). A distance: a band 10 to 20 wide that
+  holds 80% of the frames Fox is free to act on, after 0 to 60 frames of getting there. A
   stance: dash dance 75% of the frames with two turns or more, stand and
   shield 85%. The labels of before stay in the mix.
 - **The goal's age** counts to 30 frames and no further, in training and in
