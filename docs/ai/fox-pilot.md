@@ -340,3 +340,53 @@ Written as it happens; a number here was measured.
   `AGE`; `pilot:FILE:STRENGTH:AGE` to the server; None: as the file says).
   The acceptance scripts load the model themselves and are as they were:
   v1's official rows are of its own 3 s. `tests/pilot/age.py`.
+
+## Choosing among its own futures in a live game (2026-12-26)
+
+`tools/melee_pilot/choose.py`, `copies.py`; "play" in `src/host/ahead.c`.
+The steered baseline (`players.Steered`) cannot be played live as it is: it
+plays ahead with the pads its opponent has really decided for the next 18
+frames, which no person tells. `choose.Mind` guesses them, and nothing else
+in it is hidden from a live game.
+
+- **Where the time went** (16 futures, 63 frames, processor): of 524 ms, 408
+  the two networks one step at a time, 67 the game, 30 single steps. A
+  decided pad is played 19 frames on, so 18 steps can go in one call (`Net`):
+  7 ms on the graphics card, about 45 on the processor.
+- **The copies** are forked from the live game once a match (8 ms of one of
+  its frames) and kept in step by the pads really pressed (`Copies.follow`,
+  3 ms), compared with the game at each choice.
+- **Nothing waits**: a thread chooses (`Live`), and has 18 frames for it.
+- **The opponent** keeps the pad it holds. A model of it did no better (gap
+  48% to 47) and costs as much as the pilot.
+- **Best: 16 futures, 27 frames past the decided 18, every 5 frames.** Gap
+  against Fox, 200 attempts, seed 7100: alone 36%, every 10 frames 47, every
+  5 52, every 3 51, 32 futures 53, strength 1.5 52.
+
+Beside a game at 60 frames a second, 40 s (`tests/pilot/choose_live.py`):
+
+| | Graphics card | Processor |
+|-|-|-|
+| A choice, half / 99% | 48 / 88 ms | 95 / 124 ms |
+| Frames it took, half / most | 2 / 16 | 6 / 12 |
+| Late pads, copies apart | 0, 0 | 0, 0 |
+| Load of the machine (28 threads) | 5 | 11 |
+
+The game was headless: a window drawing on the same card is not measured.
+
+Tuning seeds 6000, 200 attempts, strength 3, age 0.5 s; Fox, Marth. No
+acceptance result (those seeds were not touched):
+
+| Row (mark) | v1, age held | Choosing |
+|-|-|-|
+| gap (75) | 38, 41% | 54, 55% |
+| dash dance (80) | 45, 48 | 91, 91 |
+| stand (80) | 42, 38 | 70, 64 |
+| shield (80) | 29, 27 | 61, 70 |
+| sequence (60) | 75, 70 | 75, 68 (138, 145 attempts) |
+| go (80) | 98, 99 | 98, 98 |
+| hold (90) | 97, 97 | 99, 99 |
+
+Moves have nothing chosen: the pilot itself, pad for pad
+(`tests/pilot/choose_same.py`). Up smash came out 57, 57 for 70, 64; again
+with 400 each: 58, 54 choosing, 55, 52 alone.

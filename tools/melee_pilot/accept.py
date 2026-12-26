@@ -232,7 +232,7 @@ def main():
                against=o.against, seed=o.seed, strength=o.strength,
                left_out=void, **summary(got),
                seconds=round(time.time() - t0))
-    if c:
+    if c and p.times:
         out["choice_ms"] = {k: round(float(np.median(
             [x[k] for x in p.times])), 1) for k in p.times[0]}
     d = os.path.join(paths.HOME, "acceptance")
