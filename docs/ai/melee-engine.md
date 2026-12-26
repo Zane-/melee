@@ -1290,7 +1290,7 @@ number alone.
 | drift to the ledge | (3) | 48, 81% |
 | steering in, to the ledge | 24, 54% | (10) |
 
-None of the ways flown often is always safe and none never works: 36% to 82%. Fox's side B
+None of the ways flown often is always safe and none never works: 36% to 88%. Fox's side B
 onto the stage is the worst, a jump or a drift the best.
 
 **How long it takes.** 0.57 s in the middle for a table with 12 copies on the owner's machine
