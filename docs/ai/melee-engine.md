@@ -1378,6 +1378,30 @@ picture (`MELEE_TIMING=1`, "begin"). The card sat at its idle clock (P8, 210 to 
 2,130), finding the game too light to speed up for; with other work on it raising the clock
 to 1,110 MHz, 12% were late. Measured on a virtual display, not on a desktop.
 
+### A model as the hybrid's body, measured (2026-12-26)
+
+Fox by `hybrid.py` against scripted stand-ins (Fox and Marth: a dash dance, a walk, an
+attacker, one who stands still, one who shields), 15 s a run or until a stock, in real time,
+the search at a reaction of 18; 30 runs a stand-in and kind, 300 a body. The model: the Fox
+pilot v1 with look-ahead on the graphics card (`fox-pilot.md` on its own branch; the merge is
+not pushed).
+
+| Body | Damage a minute, dealt / taken | Exchanges won against the attacker | The search has Fox | Taken back within 30 frames | Body's frames at 35 to 65 units | Still player hit |
+|-|-|-|-|-|-|-|
+| Scripted `approach` | 339 / 25 | 187 of 349 (54%) | 85% | 263 of 530 (50%) | 49% | 60 of 60 |
+| Model, go in with a nair | 358 / 14 | 239 of 308 (78%) | 82% | 228 of 444 (51%) | 58% | 56 of 60 |
+| Model, dash dance at 40 to 60 | 194 / 19 | 136 of 263 (52%) | 53% | 74 of 404 (18%) | 80% | 6 of 60 |
+| Model, dash dance, then in | 233 / 18 | 139 of 255 (55%) | 60% | 58 of 339 (17%) | 73% | 50 of 60 |
+
+- **For keeping a distance and moving there, the model is the better body**; it needs a goal
+  that changes, or it never comes to a player who waits. For pressure the script does as well
+  as anything but the go goal, which hardly dashes (3% of its frames).
+- Against a trained Marth the search had Fox 90% of the time: the body matters little there.
+- **Short plans** (`ModelBody.plan` while a choice is worked out): 416 of 614 takeovers, by 2.3
+  frames on average, some 16 frames of rest a minute. The search is told of the rest, so its
+  first answer still fits: 4 of 614 did not, each time Fox was in another state by then (3 of
+  the plans were short, 1 full). Holding the last stick instead changed nothing. Left as it is.
+
 ### Staying on the stage (2026-12-25)
 
 A script's opponent could run, slide, hop or walk off the stage by itself. Counted in every
