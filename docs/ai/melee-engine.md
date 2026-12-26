@@ -1390,8 +1390,8 @@ not pushed).
 |-|-|-|-|-|-|-|
 | Scripted `approach` | 339 / 25 | 187 of 349 (54%) | 85% | 263 of 530 (50%) | 49% | 60 of 60 |
 | Model, go in with a nair | 358 / 14 | 239 of 308 (78%) | 82% | 228 of 444 (51%) | 58% | 56 of 60 |
-| Model, dash dance at 40 to 60 | 194 / 19 | 136 of 263 (52%) | 53% | 74 of 404 (18%) | 80% | 6 of 60 |
-| Model, dash dance, then in | 233 / 18 | 139 of 255 (55%) | 60% | 58 of 339 (17%) | 73% | 50 of 60 |
+| Model, dash dance at 40 to 60 | 194 / 19 | 136 of 263 (52%) | 53% | 74 of 404 (18%) | 79% | 6 of 60 |
+| Model, dash dance, then in | 234 / 18 | 139 of 255 (55%) | 60% | 58 of 339 (17%) | 73% | 50 of 60 |
 
 - **For keeping a distance and moving there, the model is the better body**; it needs a goal
   that changes, or it never comes to a player who waits. For pressure the script does as well
