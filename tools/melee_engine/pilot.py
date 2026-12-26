@@ -26,18 +26,26 @@ for d in ("melee_client", "melee_actor", "melee_native"):
         sys.path.append(p)
 
 PARTS = ("gap", "stance", "commit", "move")
+AGE = 0.5                     # seconds: see Pilot
 
 
 class Pilot:
     def __init__(self, model, port=1, target=0, stage="final-destination",
-                 strength=None, wait=1.0):
+                 strength=None, wait=1.0, age=AGE):
         """wait: seconds a frame may wait for the answer to the one before
-        (0 in the client: the last pad is held instead)."""
+        (0 in the client: the last pad is held instead).
+        age: it is told how long a goal has stood up to so many seconds and
+        no further (None: as far as its file says, 3 s for v1, how the
+        acceptance tests played it). v1 saw few goals older than this in
+        training and lets go of older ones; docs/ai/fox-pilot.md has what it
+        changes."""
         from melee_engine.human import _Model
         self.port, self.wait = port, wait
         name = "pilot:" + os.path.abspath(os.path.expanduser(model))
-        if strength is not None:
-            name += ":%g" % strength
+        if strength is not None or age is not None:
+            name += ":%g" % (1 if strength is None else strength)
+        if age is not None:
+            name += ":%g" % age
         self.bot = _Model(name, port, target, stage).bot
         self.last = (0,) * 7
         self.missed = 0           # frames whose answer had not come
@@ -94,14 +102,14 @@ class ModelBody:
 
     def __init__(self, goal, model, port=1, target=0,
                  stage="final-destination", strength=3.0, wait=1.0,
-                 plan_wait=None):
-        """wait: seconds `pad` may wait for a pad that is not there yet;
+                 plan_wait=None, age=AGE):
+        """age: Pilot's. wait: seconds `pad` may wait for a pad that is not there yet;
         plan_wait: `plan`'s (None: the same). For a game a person plays
         wait=0.005, plan_wait=0: a few frames after a handback `plan` then
         has at rest what is not decided yet, instead of holding a frame up
         until it is."""
         self.mine = not isinstance(model, Pilot)
-        self.pilot = Pilot(model, port, target, stage, strength) \
+        self.pilot = Pilot(model, port, target, stage, strength, age=age) \
             if self.mine else model
         self.bot, self.goal, self.wait = self.pilot.bot, goal, wait
         self.plan_wait = plan_wait

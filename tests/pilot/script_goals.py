@@ -40,6 +40,9 @@ def main():
     a.add_argument("--seconds", type=float, default=60)
     a.add_argument("--fast", action="store_true")
     a.add_argument("--strength", type=float)
+    a.add_argument("--age", type=float,
+                   help="as Pilot's (default: as the model's file says, how "
+                   "the speed row was taken)")
     a.add_argument("--time", action="store_true",
                    help="time each decision, from asked to answered")
     o = a.parse_args()
@@ -51,7 +54,8 @@ def main():
     body = None
     try:
         n.start("marth", "fox", seed=3)
-        body = Pilot(o.model, port=1, target=0, strength=o.strength)
+        body = Pilot(o.model, port=1, target=0, strength=o.strength,
+                     age=o.age)
         opp = Opponent(None, 1, 0, SPEC, seed=1, pilot=body)
         assert opp.sense.react == 0, "the script still waits to react"
         answered = []

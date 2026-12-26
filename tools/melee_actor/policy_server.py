@@ -16,8 +16,10 @@ end):
         frames the model has already decided (it plays them DELAY frames
         late, so they are fixed now): what it will press next, the model
         of a player the search engine plays against (tools/melee_engine)
-    {"load": "pilot:FILE[:STRENGTH]", ...}: the Fox pilot (tools/melee_pilot,
-        docs/ai/fox-pilot.md); each frame may carry its goal beside it:
+    {"load": "pilot:FILE[:STRENGTH[:AGE]]", ...}: the Fox pilot
+        (tools/melee_pilot, docs/ai/fox-pilot.md). AGE: it is told how long
+        a goal has stood up to so many seconds (else, or if the file says
+        less, as the file says: for v1 3 s). Each frame may carry its goal beside it:
     {"frame": ..., "goal": {"gap": [LO, HI], "stance": S, "commit": C,
         "move": M}}, any part left out; no goal, or null: its own play.
         A goal steers what is decided from that frame on: `peek`'s pads,
@@ -96,11 +98,16 @@ class Pilot:
         import numpy as np
         import arena
         import live
-        path, _, strength = what.partition(":")
+        path, _, rest = what.partition(":")
+        strength, _, age = rest.partition(":")
         self.G, self.np, self.arena = goals, np, arena
         self.game, self.port, self.opponent = game, port, opponent
         self.stage = policy.STAGES.get(stage, 0)
-        self.agent = live.Live(model.load(path), 1,
+        pilot = model.load(path)
+        if age and float(age) < pilot.goal.age_cap:
+            pilot = model.load(path, float(age))
+        self.age_cap = pilot.goal.age_cap
+        self.agent = live.Live(pilot, 1,
                                strength=float(strength or 1), late=1,
                                seed=int.from_bytes(os.urandom(4), "little"))
         self.delay = goals.DELAY

@@ -326,3 +326,17 @@ Written as it happens; a number here was measured.
   29, 27%. Contact is 11.8 and 11.1 points under people there: the official
   pass (9.7, 8.4) is a near thing. A choice among 16 futures of it takes 235
   ms in one live game (8: 192 ms), and has 167.
+- **The trial: not passed (2026-12-26 06:08), 16 of 19 rules.** 2 h, 1.72
+  billion frames, held-out loss 0.8186 (v1 0.8188). Seeds 6000, strength 3,
+  Fox and Marth; `trial2/verdict.json`. Missed: gap 35, 46% (50 needed, v1
+  33, 33); grab against Marth 63% (v1 77). Met: dash dance 55, 58% (v1 37,
+  40), go, hold, nair, aerial, shine, other, the loss.
+- What the longer labels gave beside v1 with its age only held at 30 frames:
+  gap 35, 46 to 38, 41%; dash dance 55, 58 to 45, 48; sequence 51, 46 to 75,
+  70. So little of distance was won by them.
+- v1 as the source of the 16 futures (100 attempts): gap 53, 71%, dash dance
+  85, 88%. The plain Fox, on the acceptance seeds: 59, 75 and 63, 67%.
+- In play the pilot is told a goal's age up to 0.5 s (`melee_engine/pilot.py`,
+  `AGE`; `pilot:FILE:STRENGTH:AGE` to the server; None: as the file says).
+  The acceptance scripts load the model themselves and are as they were:
+  v1's official rows are of its own 3 s. `tests/pilot/age.py`.
