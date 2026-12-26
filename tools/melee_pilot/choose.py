@@ -47,6 +47,7 @@ import model as M                                        # noqa: E402
 D = G.DELAY
 WHEN = ("gap", "stance")
 NAMES = arena.P.names
+AT_SCREEN = (6, 7, 8, 9, 10)       # DeadUpFall and what follows it
 
 
 def fields(p):
@@ -473,9 +474,10 @@ class Guide:
     goal has a gap or a stance, what it decides is replaced by the best
     future's. In the order of a frame:
 
-        g.saw(p, pressed)            the game after it, packed [1, 2], the
+        g.saw(p, pressed, began)     the game after it, packed [1, 2], the
                                      pilot's fighter first; both ports' pads
-                                     as the game read them, RAW [2]
+                                     as the game read them, RAW [2]; how the
+                                     frame began (Native.pressed)
         g.think(goal, age)           if due() and nothing is waiting
         agent.step(...); g.put(goal) its new pad replaced, if there is a plan
 
@@ -484,7 +486,6 @@ class Guide:
     frames still to come they have played already). The game is never held
     up: the copies follow by what was pressed."""
     CHUNK = 40                     # "play" takes 45 frames at most
-    PERCENT = 10
 
     def __init__(self, agent, pilot, port, make, strength, stage, k=16,
                  every=5, ahead=27):
@@ -525,13 +526,13 @@ class Guide:
             self.copies.close()
         self.copies, self.since, self.has = None, [], 0
 
-    def saw(self, p, pressed):
+    def saw(self, p, pressed, began):
         self.mind.saw(p, pressed[1 - self.port][None])
         self.now = p[0] if self.port == 0 else p[0, ::-1]
         if self.has:                  # (the copies were made after it)
             self.has -= 1
         elif self.copies is not None:
-            self.since.append(pressed)
+            self.since.append((pressed, began))
 
     def due(self, goal):
         return self.failed < 5 and self.has == 0 and self.mind.due([goal])
@@ -542,7 +543,8 @@ class Guide:
 
     def follow(self):
         while self.since:
-            self.copies.follow(np.stack(self.since[:self.CHUNK]))
+            pads, began = zip(*self.since[:self.CHUNK])
+            self.copies.follow(np.stack(pads), began)
             self.since = self.since[self.CHUNK:]
 
     def _play(self, mine, theirs, shared):
@@ -571,17 +573,18 @@ class Guide:
             return False
 
     def _same(self, last):
-        """Are the copies the game as it is? A copy draws nothing, so it
-        never takes the 1% a second a fighter takes off the screen (the
-        magnifier's): a few percent less there change nothing worth new
-        copies, until a hit sends the fighter another way for it."""
-        away = [n for n in NAMES if (last[n] != self.now[n]).any()]
-        off = abs(last["percent"].astype(int) - self.now["percent"]).max()
-        if not away or away == ["percent"] and off <= self.PERCENT:
+        """Are the copies the game as it is?"""
+        # (one out at the top who falls at the screen is placed by the
+        # drawing: a copy has it elsewhere, until it is back in play)
+        gone = np.isin(self.now["action"], AT_SCREEN) & (
+            last["action"] == self.now["action"])
+        away = [n for n in NAMES if ((last[n] != self.now[n]) & ~(
+            gone & (n in ("x", "y")))).any()]
+        if not away:
             return True
         self.error = "the copies of the game came apart from it: " +             "; ".join("%s %s, in the copy %s" % (
                 n, self.now[n].tolist(), last[n].tolist()) for n in away)
-        self.failed += off == 0        # (else it is known why)
+        self.failed += 1
         return False
 
     def _lost(self, e):

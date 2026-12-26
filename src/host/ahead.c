@@ -86,6 +86,8 @@
 #include <time.h>
 #include <unistd.h>
 
+#include <melee/if/ifmagnify.h>
+#include <sysdolphin/baselib/random.h>
 #include <melee/ft/inlines.h>
 #include <melee/ft/types.h>
 #include <melee/gr/stage.h>
@@ -180,6 +182,8 @@ static struct {
     int hb_len;
     /* "play": both ports' pads, and the reply so far */
     HostPad play[PLAY_MAX][2];
+    HostBegan began[PLAY_MAX]; /* "play": the live game's, if known */
+    int knows;
     char said[PLAY_MAX * 2 * 160];
     int said_len;
 } ahead;
@@ -941,6 +945,28 @@ static int route_boundary(void)
     return 0;
 }
 
+HostBegan host_began;
+
+/// A frame begins: what the drawing before it has left.
+void host_note_began(void)
+{
+    host_began.seed = *HSD_RandSeedPtr;
+    host_began.off = 0;
+    for (int p = 0; p < 4; p++) {
+        host_began.off |=
+            ifMagnify_804A1DE0.player[p].state.is_offscreen << p;
+    }
+}
+
+/// This frame begins as that one did.
+void host_begin_as(const HostBegan* b)
+{
+    *HSD_RandSeedPtr = b->seed;
+    for (int p = 0; p < 4; p++) {
+        ifMagnify_804A1DE0.player[p].state.is_offscreen = b->off >> p & 1;
+    }
+}
+
 /* ---- frames played and kept, in a forked copy ---------------------------- */
 
 const char* host_play_begin(const char* line)
@@ -975,6 +1001,20 @@ const char* host_play_begin(const char* line)
         pad->cy = (int8_t) cy;
         pad->lt = (uint8_t) lt;
     }
+    used = 0;
+    sscanf(line, " began%n", &used);
+    ahead.knows = used > 0;
+    line += used;
+    for (int i = 0; ahead.knows && i < n; i++) {
+        unsigned seed;
+        int off;
+        if (sscanf(line, "%u %d%n", &seed, &off, &used) < 2) {
+            return "play ... began: SEED OFF for each frame";
+        }
+        line += used;
+        ahead.began[i].seed = seed;
+        ahead.began[i].off = off;
+    }
     ahead.route = 3;
     ahead.total = n;
     ahead.played = 0;
@@ -984,6 +1024,9 @@ const char* host_play_begin(const char* line)
     host.draw = 0;
     host.pads[0] = ahead.play[0][0];
     host.pads[1] = ahead.play[0][1];
+    if (ahead.knows) {
+        host_begin_as(&ahead.began[0]);
+    }
     return NULL;
 }
 
@@ -1019,6 +1062,9 @@ static int play_boundary(void)
         host_rng_frame();
         host.pads[0] = ahead.play[ahead.played][0];
         host.pads[1] = ahead.play[ahead.played][1];
+        if (ahead.knows) {
+            host_begin_as(&ahead.began[ahead.played]);
+        }
         return 1;
     }
     ahead.active = 0;

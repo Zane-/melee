@@ -88,6 +88,7 @@ void host_frame_tick_rest(void)
         host_audio_frame();
     }
     host_rng_frame();
+    host_note_began();
     if (host.on_frame != NULL && !host_predicting()) {
         host.on_frame();
     }

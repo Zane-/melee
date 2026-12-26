@@ -230,6 +230,16 @@ void host_window_rumble_state(int allowed[4], int running[4]);
 int host_motor(int chan);
 const HostPad* host_pad_read(int port);
 
+/// What drawing the frame before leaves to a frame's logic besides the pads.
+/// A copy draws nothing (ahead.c, "play"), so it is told.
+typedef struct HostBegan {
+    uint32_t seed; ///< the game's random numbers go on from here
+    int off;       ///< bit P: port P's fighter was off the screen
+} HostBegan;
+extern HostBegan host_began;       ///< the frame just played
+void host_note_began(void);
+void host_begin_as(const HostBegan* b);
+
 /// The last frame's wait for the driver on the control pipe, in ms.
 extern double host_driver_ms;
 

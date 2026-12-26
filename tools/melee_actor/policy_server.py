@@ -40,8 +40,9 @@ end):
     With ":choose" (tools/melee_pilot/choose.py: while a goal has a gap or a
         stance it plays the game ahead in forked copies of it and takes the
         best of 16 futures; every other goal as without): only the three
-        messages above, each frame with "pressed": [raw, raw], the pads the
-        game read for it (its command `pressed`), and
+        messages above, each frame with "pressed": [raw, raw, [seed,
+        off]], the pads the game read for it and how it began (its command
+        `pressed`), and
     {"fork": COMMAND}  ->  from the other side, after the frame it is on:
         {"forked": reply} or {"error": why, "forked": null}: the command run
         in the live game; the answers to "fixed" say "chose": {"took": ms
@@ -240,7 +241,8 @@ class Pilot:
         if self.guide.mind.stage[0] != self.stage:
             self.guide.mind.stage[:] = self.stage
         self.guide.saw(self.p, self.np.array(
-            [tuple(p[:5]) + (max(p[5:]),) for p in pads], self.arena.RAW))
+            [tuple(p[:5]) + (max(p[5:]),) for p in pads[:2]],
+            self.arena.RAW), pads[2])
 
     def begin(self):
         """A new match, if one was said: before anything asks whose turn it

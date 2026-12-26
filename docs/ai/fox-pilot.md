@@ -436,9 +436,24 @@ touched.
   16) with `plan_wait=0`, the rest at rest: an engine line made with those is
   dropped when the body plays otherwise. Refused, with the reason: a frame by
   frame `Pilot`, no `game`, Windows (no copies of the game there).
-- **A copy misses the 1% a second taken off the screen** (it draws nothing,
-  so nothing is off its screen). Up to 10% apart is let be; the hit after it
-  makes new copies: 0 to 2 times in 200 s.
+- **A copy is told how each frame began**, besides its pads: the random seed
+  and who was off the screen ("pressed" gives them, "play ... began" takes
+  them; `HostBegan` in `src/host/host.h`). The game decides who is off the
+  screen as it draws, takes 1% a second from them in the next frame's logic,
+  and shakes the damage on the screen with the random numbers the fighters
+  draw from. A copy draws nothing, so until 2026-12-26 it first missed 1%,
+  then had other random numbers, and later flew or tumbled otherwise: damage
+  [40, 137] for [40, 138], then another action. Nothing to do with a
+  takeover. `tests/pilot/copies_drift.py` compares every frame, drawn
+  (`--plain` is the old way and comes apart, seeds 1 and 2; headless it
+  never did). The futures looked ahead from there still draw nothing.
+  One difference is left alone: a fighter out at the top who falls at the
+  screen is placed by the drawing, and is elsewhere in a copy until it is
+  back in play (`--knockouts`: the same game again from then on).
+- **A pad can be late after a handback** that meets a choice being made
+  (`tests/pilot/body.py --live --often`: 3 to 29 in 60 to 90 s of takeovers
+  every second or less, before this change as after): the frames in
+  hand are gone, and the first pad waits for the model's process.
 
 `tests/client/fox_pilot.py`, the window drawing on the graphics card but on a
 virtual display (not on a monitor), 60 s each, the same moving stand-in:

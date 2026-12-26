@@ -805,10 +805,11 @@ static void command(char* line)
             printf(" %x %d %d %d %d %d %d", pad->buttons, pad->lx, pad->ly,
                    pad->cx, pad->cy, pad->lt, pad->rt);
         }
-        printf("\n");
+        /* and how that frame began (HostBegan) */
+        printf(" %u %d\n", host_began.seed, host_began.off);
     } else if (strcmp(cmd, "play") == 0) {
-        /* "play N PAD PAD ...": frames played and kept, in a forked copy
-           (ahead.c) */
+        /* "play N PAD PAD ... [began SEED OFF ...]": frames played and
+           kept, in a forked copy (ahead.c) */
         const char* why = host_play_begin(line);
         if (why != NULL) {
             printf("@ error %s\n", why);

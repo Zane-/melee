@@ -175,6 +175,8 @@ def main():
     ap.add_argument("--film-for", type=float, default=12)
     ap.add_argument("--save")
     ap.add_argument("--real", action="store_true")
+    ap.add_argument("--every-frame", action="store_true",
+                    help="a copy of the test's own, compared every frame")
     o = ap.parse_args()
     w = bot = person = None
     os.environ["MELEE_TIMING"] = "1"
@@ -215,11 +217,39 @@ def main():
         load0 = os.getloadavg()[0]
         gone, filmed = 0, 0
         paced = time.perf_counter()
+        own, apart, said = None, [], []
+        if o.every_frame:
+            sys.path.append(os.path.join(ROOT, "tests", "pilot"))
+            import copies_drift
+            plain = w._cmd
+
+            def told(text, *more, **kw):
+                said.append(text)
+                return plain(text, *more, **kw)
+            w._cmd = told
         for f in range(frames):
             s = time.perf_counter()
             c.frame()
             took.append((time.perf_counter() - s) * 1000)
             st = w.state()
+            if o.every_frame:
+                if own and f > frames // 2 >= own.at:
+                    own.close()              # (they were put back)
+                    own = None
+                if own:
+                    mine = own.play(w.pressed(), w.pressed()[2])
+                    for q, v in zip(st["p"], mine["p"]):
+                        if q and v and 6 <= q["state"] <= 10:
+                            v.update(x=q["x"], y=q["y"])
+                    wrong = copies_drift.differ(st, mine)
+                    if wrong:
+                        apart.append((f, wrong[:6], said[-40:]))
+                        own.close()
+                        own = None
+                if own is None and f != frames // 2:
+                    own = copies_drift.Copy(w)
+                    own.at = f
+                said = said[-60:]
             a, b = st["p"][1], st["p"][0]
             if not (a and b and bot.opp):
                 continue
@@ -259,6 +289,11 @@ def main():
             print(json.dumps(dict(window=shown(w), seconds=round(wall, 1),
                                   p99=at(took[120:], .99))))
             return
+        if o.every_frame:
+            for x in apart[:4]:
+                print("frame %d: %s; told before it: %s" % x)
+            check("a copy of the test's own was the game on every frame",
+                  not apart, "%d times apart" % len(apart))
         b = bot.body
         t = [x["all"] for x in b.chose]
         check("no pad came late", b.missed == late0 == 0, str(b.missed))
@@ -266,12 +301,10 @@ def main():
         if not o.no_look_ahead:
             check("it chose among its futures", len(t) > frames / 60,
                   "%d times" % len(t))
-            # (a hit on a fighter who had been off the screen: a copy
-            # misses that damage, choose.Guide._same)
-            check("the copies stayed the same game but for damage taken off "
-                  "the screen", 2 <= b.copies == 2 + len(b.lost) and
-                  all("percent" in x for x in b.lost),
-                  "made %d times: %s" % (b.copies, b.lost))
+            check("the copies stayed the same game, made once for the match "
+                  "and once after the fighters were put back",
+                  b.copies == 2 and not b.lost, "made %d times: %s" % (
+                      b.copies, b.lost))
         after = [r for r in rec if r[0] > gone + 60]
         check("it goes on after they were put back",
               len({r[1]["state"] for r in after}) >= 8)

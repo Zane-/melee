@@ -79,6 +79,8 @@ def main():
     a.add_argument("--choose", action="store_true",
                    help="look-ahead for the goals of a distance or a stance "
                    "(this checkout's own build)")
+    a.add_argument("--often", action="store_true",
+                   help="taken for 1 to 30 frames, 1 to 60 frames apart")
     o = a.parse_args()
     n = Native(exe=os.path.join(ROOT, "build/native/melee_headless")
                if o.choose else
@@ -99,6 +101,7 @@ def main():
         if o.live:
             body.wait, body.plan_wait = o.wait, 0.0
         whose, backs, gone = [], 0, 0
+        turns, take = random.Random(11), 70
         frames = int(o.seconds * 60)
         t0 = time.perf_counter()
         for f in range(frames):
@@ -118,9 +121,12 @@ def main():
                 away = driver.engine
             else:
                 back = False
-                if away == 0 and f % 150 == 70:
+                if away == 0 and (f == take if o.often else f % 150 == 70):
                     # taken for 20 to 80 frames; the plan is played first
                     away = random.Random(f).randrange(20, 80)
+                    if o.often:
+                        away = turns.randrange(2, 32)
+                        take = f + away + turns.randrange(0, 60)
                     other.take_over(body.plan(st, 18))
                 if away:
                     away -= 1

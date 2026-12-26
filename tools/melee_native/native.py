@@ -866,10 +866,12 @@ class Native:
 
     def pressed(self):
         """The pads the game read for the frame it has just played, ports 0
-        and 1: [buttons, lx, ly, cx, cy, lt, rt] each."""
+        and 1: [buttons, lx, ly, cx, cy, lt, rt] each; and what drawing the
+        frame before left to it, [random seed, a bit for each port off the
+        screen]: a copy, which draws nothing, is told both (copies.py)."""
         w = self._cmd("pressed").split()[1:]
         return [[int(w[i], 16)] + [int(v) for v in w[i + 1:i + 7]]
-                for i in (0, 7)]
+                for i in (0, 7)] + [[int(v) for v in w[14:16]]]
 
     def fighter(self, i):
         return Fighter(self.state()["p"][i])

@@ -9,7 +9,12 @@ from one choice to the next (choose.py).
 
 A copy is the game as it was at the fork, and what is pressed is all that
 moves it: given the same pads it stays the same game (tests/pilot/choose.py
-compares every frame). So the live game is forked once, not at each choice.
+compares every frame). A game that draws has two things more, found
+2026-12-26 (tests/pilot/copies_drift.py): drawing decides who is off the
+screen, whose 1% a second the next frame's logic takes; and that damage
+shakes the number on the screen with random numbers the fighters draw from
+too, so a launch later spins in one game and not in the other. A copy draws
+nothing: it is told both (`began`). So the live game is forked once, not at each choice.
 What is changed in it by other ways than a pad (fighters placed, a new
 match) makes them old: Copies anew.
 """
@@ -90,14 +95,16 @@ class Copies:
             self._say(i, text)
         return [self._ok(i) for i in range(self.k)]
 
-    def _ask(self, a, b):
-        """a, b: RAW [T, k], the two ports'."""
+    def _ask(self, a, b, began=None):
+        """a, b: RAW [T, k], the two ports'. began: [T] (seed, off)."""
+        tail = "" if began is None else " began " + " ".join(
+            "%d %d" % tuple(x) for x in began)
         t = len(a)
         a, b = a.tolist(), b.tolist()
         for i in range(self.k):
             self._say(i, "play %d %s" % (t, " ".join(
                 "%x %d %d %d %d %d" % x for f in range(t)
-                for x in (a[f][i], b[f][i]))))
+                for x in (a[f][i], b[f][i])) + tail))
 
     def _hear(self):
         out = []
@@ -115,12 +122,13 @@ class Copies:
                 self._ok(i)            # (two commands, two replies)
             self.ahead = False
 
-    def follow(self, pads):
-        """pads: RAW [T, 2] pressed in the live game since. -> packed
-        [T, 2]: the frames they made."""
+    def follow(self, pads, began=None):
+        """pads: RAW [T, 2] pressed in the live game since. began: how each
+        of those frames began there (Native.pressed's last), for a game that
+        draws. -> packed [T, 2]: the frames they made."""
         self._home()
         a, b = (np.repeat(pads[:, p][:, None], self.k, 1) for p in (0, 1))
-        self._ask(a, b)
+        self._ask(a, b, began)
         rec = self._hear()
         self._all("rb mark")
         self.last = rec[-1, 0]
