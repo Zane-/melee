@@ -1316,6 +1316,29 @@ in five before). A guard that stands still takes none. Frames later than 16.7 ms
 0.08%, against 0.07% without thinking; the worst 57 ms, against 58. Not tried in the client,
 nor by a person.
 
+**The drill against it (2026-12-26, a draft).** `fox-recovery-mixup`: the player is Fox,
+recovering; the guard is Fox, Marth, Sheik or Captain Falcon at a reaction of 18, `edgeguard`
+while he is off the stage and `think` otherwise. Stand-ins (`recovery_habits.py`: headless,
+60 tries a guard, 240 an arm, the same starts), tries back on the stage:
+
+| The stand-in | Fox | Marth | Sheik | Captain Falcon | All |
+|-|-|-|-|-|-|
+| Fox Illusion onto the stage, always | 30 | 35 | 33 | 39 | 137 (57%) |
+| Fox Illusion to the ledge, always | 33 | 36 | 27 | 36 | 132 (55%) |
+| Fire Fox onto the stage, always | 33 | 46 | 45 | 47 | 171 (71%) |
+| Fire Fox to the ledge, always | 42 | 35 | 43 | 41 | 161 (67%) |
+| one of the four, drawn | 34 | 36 | 38 | 40 | 148 (62%) |
+| the engine's own recovery (looks, and changes) | 32 | 40 | 44 | 46 | 162 (68%) |
+
+(Marth standing still: 120 of 120, 20 an arm.) **A habit is not punished more than a mix**:
+601 of 960 against 148 of 240. The guard remembers the ways from one try to the next, but
+until 2026-12-26 it kept the last frames of one (a "steer", once the special is spent) and
+not the special; it keeps the special now (the state's "move"). That changed little (Marth and
+Fox before: 297 of 480 for the habits, 72 of 120 for the mix): what it knows only moves where it
+waits, it answers what it sees, and its table often counts every way as covered from where it
+stands, so nothing is left for a habit to tip. In 16 tries of Fire Fox onto the stage
+against Marth, 5 of 10 answers called sure had a hit follow, and in 5 tries it began none.
+
 ### Staying on the stage (2026-12-25)
 
 A script's opponent could run, slide, hop or walk off the stage by itself. Counted in every

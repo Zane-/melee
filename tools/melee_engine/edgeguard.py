@@ -63,6 +63,9 @@ KO, HIT = 1.0, 0.25       # the stock; a hit they come back from
 LOOK = 75                 # frames looked ahead for where a run ends
 GRAB_MOST = 85            # ... and for the ledge to be taken
 GRACE = 0.05              # s: what follows a hit, still played after the end
+# what a way is known by afterwards: the special it used, by the game's own
+# number for the move (FtMoveId; the state's "move"), or an air dodge
+MOVES, AIRDODGE = {19: "side_b", 20: "up_b"}, 236
 FIRST = 4                 # routes home played before the others
 TRIED = 2                 # answers followed past their hit, a cell
 
@@ -608,6 +611,7 @@ class Guard:
         self.need = True
         self.asked = -999
         self.way = None           # the way they were last seen on
+        self.took = None          # the special they chose (MOVES)
         self.percent = None
         self.ended = None
         self.tag = 0
@@ -718,11 +722,26 @@ class Guard:
         self.log.append((self.frame, "%s seen: %s (%s, %.2f)" % (
             w["name"], c["line"], c["kind"], c["worth"])))
 
-    def _over(self, why):
+    def _note(self, base, them=None):
+        """What they chose, remembered: `base`, and where it ended (still
+        out: where their last way was going)."""
+        self.took = None
+        if base is None:
+            return
+        if them is not None and them["state"] > 13 and (
+                them["state"] in RC.LEDGE_ALL or not them["air"]):
+            end = "ledge" if them["state"] in RC.LEDGE_ALL else "stage"
+        else:
+            end = self.way["key"].partition(">")[2] if self.way else "stage"
+        CH.noted(self.memory.setdefault("edgeguard", {}),
+                 "%s>%s" % (base, end))
+
+    def _over(self, why, them=None):
         self.ended = why
-        if why in ("back", "gone") and self.way is not None:
-            CH.noted(self.memory.setdefault("edgeguard", {}),
-                     self.way["key"])
+        if why == "back" and self.took is None and self.way is not None:
+            self._note(self.way["key"].partition(">")[0], them)
+        else:
+            self._note(self.took, them)
         self.stop()
         return None
 
@@ -737,15 +756,20 @@ class Guard:
                 me["state"] in S.THROWN:
             return self._over("hit")
         self.hist.append((them["x"], them["y"], them["state"]))
+        if them["air"]:
+            self.took = "airdodge" if them["state"] == AIRDODGE else \
+                MOVES.get(them.get("move"), self.took) \
+                if them["state"] >= 341 else self.took
         # (landed in its lag, or knocked down on the stage: only an answer
         # already on its way is played out)
         if them["state"] in RC.LEDGE_ALL or (not them["air"] and (
                 them["state"] in S.FREE or self.answer is None or
                 not any(map(pressed, self.plan)))):
-            return self._over("back")
+            return self._over("back", them)
         if self.percent is not None and them["percent"] > self.percent and \
                 (them.get("hitlag") or 0) > 0:
             self.need, self.tab, self.answer = True, None, None
+            self._note(self.took)
         self.percent = them["percent"]
         if not (self.answer is not None and any(map(pressed, self.plan))) \
                 and self.hangs + 4 < self.frame and me["air"] and \

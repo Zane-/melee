@@ -65,7 +65,7 @@ void host_frame_tick(void)
         host_match_start();
     }
     if (trace_every != 0 && host.frame % trace_every == 0) {
-        char a[512], b[512];
+        char a[640], b[640];
         host_fighter_json(0, a, sizeof a);
         host_fighter_json(1, b, sizeof b);
         printf("@ %u %s %s\n", host.frame, a, b);

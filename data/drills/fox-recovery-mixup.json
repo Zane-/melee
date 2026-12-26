@@ -1,0 +1,2813 @@
+{
+ "id": "fox-recovery-mixup",
+ "name": "Recover against an edgeguard",
+ "part": "defense",
+ "characters": [
+  "fox"
+ ],
+ "goal": "Stand on the stage again with an opponent guarding the ledge",
+ "why": "Knocked off the stage, Fox has his jump, Fox Illusion, Fire Fox and an air dodge to get back, and both specials are linear and slow to start. An opponent that knows where he ends covers it. The way it is not covering is the way back, and it changes with every try.",
+ "switch": "success",
+ "reset": {
+  "after": "quiet",
+  "seconds": 1
+ },
+ "tutorial": {
+  "what": "Fox is knocked off the stage and the opponent guards it. Stand on the stage again, free to act.",
+  "expect": "A try runs until Fox stands on the stage, free to act, or loses his stock. The ledge is not the end: from it he still has to get up. A hit is not the end either: he starts again from where it sends him. The opponent may wait on the stage, take the ledge or go out to meet him. It sees what Fox does its reaction time later.",
+  "example": [
+   {
+    "stick": [
+     1,
+     0
+    ],
+    "frame": 26,
+    "hold": 3
+   },
+   {
+    "press": "B",
+    "frame": 26,
+    "hold": 2
+   }
+  ],
+  "marks": {
+   "26": "Frame {f}: B with the stick toward the stage. Fox Illusion",
+   "46": "Frame {f}: it moves, 20 frames after the press"
+  },
+  "lessons": [
+   {
+    "title": "The ways back",
+    "text": [
+     "Fox Illusion (B, stick to the side) moves on frame 21 and goes straight across. Fire Fox (B, stick up) charges and moves on frame 43, in the direction the stick is held. His jump rises higher than one from the ground. An air dodge onto the stage works from close in.",
+     "Each ends at the ledge or on the stage. Illusion and Fire Fox leave him helpless until he lands or catches the ledge: once one has started, it cannot be taken back."
+    ],
+    "scenario": 0,
+    "checks": [
+     "alive",
+     "back"
+    ],
+    "show": {
+     "example": {
+      "inputs": [
+       {
+        "stick": [
+         1,
+         0
+        ],
+        "frame": 26,
+        "hold": 3
+       },
+       {
+        "press": "B",
+        "frame": 26,
+        "hold": 2
+       }
+      ],
+      "marks": {
+       "26": "Frame {f}: B with the stick toward the stage. Fox Illusion",
+       "46": "Frame {f}: it moves, 20 frames after the press"
+      },
+      "cues": [
+       {
+        "frames": [
+         1,
+         25
+        ],
+        "words": "Out of the hit: see where the guard is",
+        "kind": "info"
+       },
+       {
+        "frames": [
+         26,
+         28
+        ],
+        "words": "B, stick toward the stage",
+        "kind": "go"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "title": "What it is not covering",
+    "text": [
+     "Only one fighter hangs from a ledge. With the opponent on it, a way that ends at the ledge falls past: go onto the stage. With the opponent on the stage by the edge, a landing beside it is punished: go to the ledge, or over it and past.",
+     "When it comes out to meet Fox, go above or below it: it has to get back too."
+    ],
+    "scenario": 4,
+    "show": {
+     "still": {
+      "inputs": [
+       {
+        "stick": [
+         1,
+         0
+        ],
+        "frame": 26,
+        "hold": 3
+       },
+       {
+        "press": "B",
+        "frame": 26,
+        "hold": 2
+       }
+      ],
+      "frame": 24,
+      "cue": {
+       "words": "Look at the opponent before B",
+       "kind": "info"
+      }
+     }
+    }
+   },
+   {
+    "title": "Wait for it to commit",
+    "text": [
+     "The opponent answers what it sees, its reaction time late: 18 frames unless CPU reaction in the pause menu is changed. Drift, the jump and the shine change when Fox arrives without ending his way back.",
+     "Its jump, its attack or its run to the ledge is its choice made: take the way it left."
+    ],
+    "scenario": 4,
+    "show": {
+     "still": {
+      "inputs": [
+       {
+        "stick": [
+         1,
+         0
+        ],
+        "frame": 26,
+        "hold": 3
+       },
+       {
+        "press": "B",
+        "frame": 26,
+        "hold": 2
+       }
+      ],
+      "frame": 26,
+      "cue": {
+       "words": "Committed: it sees this 18 frames later",
+       "kind": "info"
+      }
+     }
+    }
+   },
+   {
+    "title": "No way is always safe",
+    "text": [
+     "Against the four opponents here a computer player flew each way 240 times. Fire Fox got back 69 times in 100, Fox Illusion 56. With the opponent standing still, every way gets back. None is safe every time, and which one is open depends on where the opponent is.",
+     "It remembers the specials you came back by from one try to the next. Change the way, where it ends, the ledge or the stage, and when it comes."
+    ],
+    "scenario": 4,
+    "show": {
+     "still": {
+      "inputs": [
+       {
+        "stick": [
+         1,
+         0
+        ],
+        "frame": 26,
+        "hold": 3
+       },
+       {
+        "press": "B",
+        "frame": 26,
+        "hold": 2
+       }
+      ],
+      "frame": 46,
+      "cue": {
+       "words": "One way of several: another next time",
+       "kind": "info"
+      }
+     }
+    }
+   }
+  ]
+ },
+ "scenarios": [
+  {
+   "name": "Fox stands still",
+   "stage": "final-destination",
+   "player": {
+    "launch": [
+     {
+      "name": "normal",
+      "knockback": [
+       117.8,
+       129.5
+      ],
+      "angle": [
+       38,
+       50
+      ],
+      "percent": [
+       40,
+       90
+      ],
+      "inland": [
+       4,
+       20
+      ],
+      "y": [
+       2,
+       12
+      ],
+      "weight": 3
+     },
+     {
+      "name": "hard",
+      "knockback": [
+       142.0,
+       163.0
+      ],
+      "angle": [
+       55,
+       63
+      ],
+      "percent": [
+       80,
+       125
+      ],
+      "inland": [
+       4,
+       22
+      ],
+      "y": [
+       2,
+       12
+      ],
+      "weight": 2
+     },
+     {
+      "name": "shallow",
+      "knockback": [
+       108.0,
+       118.0
+      ],
+      "angle": [
+       26,
+       38
+      ],
+      "percent": [
+       55,
+       95
+      ],
+      "inland": [
+       6,
+       22
+      ],
+      "y": [
+       2,
+       10
+      ],
+      "weight": 2
+     },
+     {
+      "name": "no jump",
+      "knockback": [
+       118.7,
+       129.3
+      ],
+      "angle": [
+       42,
+       50
+      ],
+      "percent": [
+       40,
+       90
+      ],
+      "jump": false,
+      "inland": [
+       4,
+       16
+      ],
+      "y": [
+       2,
+       10
+      ],
+      "weight": 2
+     },
+     {
+      "name": "low",
+      "knockback": [
+       89.3,
+       100.0
+      ],
+      "angle": [
+       12,
+       20
+      ],
+      "percent": [
+       30,
+       80
+      ],
+      "inland": [
+       0,
+       6
+      ],
+      "y": [
+       4,
+       10
+      ],
+      "weight": 1
+     },
+     {
+      "name": "off the stage",
+      "knockback": [
+       25,
+       50
+      ],
+      "angle": [
+       25,
+       70
+      ],
+      "percent": [
+       20,
+       110
+      ],
+      "inland": [
+       -85,
+       -45
+      ],
+      "y": [
+       -12,
+       45
+      ],
+      "weight": 2,
+      "opponent": {
+       "inland": [
+        4,
+        22
+       ],
+       "facing": "either"
+      }
+     },
+     {
+      "name": "off the stage without its jump",
+      "knockback": [
+       25,
+       45
+      ],
+      "angle": [
+       35,
+       70
+      ],
+      "percent": [
+       30,
+       110
+      ],
+      "jump": false,
+      "inland": [
+       -62,
+       -44.8
+      ],
+      "y": [
+       5,
+       45
+      ],
+      "weight": 1,
+      "opponent": {
+       "inland": [
+        4,
+        22
+       ],
+       "facing": "either"
+      }
+     },
+     {
+      "name": "high",
+      "knockback": [
+       30,
+       55
+      ],
+      "angle": [
+       40,
+       90
+      ],
+      "percent": [
+       70,
+       140
+      ],
+      "inland": [
+       -80,
+       -49.3
+      ],
+      "y": [
+       95,
+       150
+      ],
+      "weight": 4
+     },
+     {
+      "name": "high and far",
+      "knockback": [
+       30,
+       50
+      ],
+      "angle": [
+       30,
+       70
+      ],
+      "percent": [
+       70,
+       140
+      ],
+      "inland": [
+       -112,
+       -78
+      ],
+      "y": [
+       80,
+       135
+      ],
+      "weight": 3
+     },
+     {
+      "name": "high without its jump",
+      "knockback": [
+       30,
+       50
+      ],
+      "angle": [
+       40,
+       90
+      ],
+      "percent": [
+       70,
+       140
+      ],
+      "jump": false,
+      "inland": [
+       -72,
+       -49.6
+      ],
+      "y": [
+       90,
+       140
+      ],
+      "weight": 2
+     }
+    ],
+    "example": {
+     "launch": [
+      {
+       "name": "off the stage",
+       "knockback": 60,
+       "angle": 70,
+       "percent": 50,
+       "inland": -50,
+       "y": 72,
+       "opponent": {
+        "inland": 45,
+        "facing": "ledge"
+       }
+      }
+     ]
+    }
+   },
+   "opponent": {
+    "character": "fox",
+    "inland": [
+     40,
+     60
+    ],
+    "facing": "ledge",
+    "react": 18,
+    "script": [
+     {
+      "do": "hold",
+      "pad": "stand"
+     }
+    ]
+   },
+   "camera": "normal"
+  },
+  {
+   "name": "Marth stands still",
+   "stage": "final-destination",
+   "player": {
+    "launch": [
+     {
+      "name": "normal",
+      "knockback": [
+       117.8,
+       129.5
+      ],
+      "angle": [
+       38,
+       50
+      ],
+      "percent": [
+       40,
+       90
+      ],
+      "inland": [
+       4,
+       20
+      ],
+      "y": [
+       2,
+       12
+      ],
+      "weight": 3
+     },
+     {
+      "name": "hard",
+      "knockback": [
+       142.0,
+       163.0
+      ],
+      "angle": [
+       55,
+       63
+      ],
+      "percent": [
+       80,
+       125
+      ],
+      "inland": [
+       4,
+       22
+      ],
+      "y": [
+       2,
+       12
+      ],
+      "weight": 2
+     },
+     {
+      "name": "shallow",
+      "knockback": [
+       108.0,
+       118.0
+      ],
+      "angle": [
+       26,
+       38
+      ],
+      "percent": [
+       55,
+       95
+      ],
+      "inland": [
+       6,
+       22
+      ],
+      "y": [
+       2,
+       10
+      ],
+      "weight": 2
+     },
+     {
+      "name": "no jump",
+      "knockback": [
+       118.7,
+       129.3
+      ],
+      "angle": [
+       42,
+       50
+      ],
+      "percent": [
+       40,
+       90
+      ],
+      "jump": false,
+      "inland": [
+       4,
+       16
+      ],
+      "y": [
+       2,
+       10
+      ],
+      "weight": 2
+     },
+     {
+      "name": "low",
+      "knockback": [
+       89.3,
+       100.0
+      ],
+      "angle": [
+       12,
+       20
+      ],
+      "percent": [
+       30,
+       80
+      ],
+      "inland": [
+       0,
+       6
+      ],
+      "y": [
+       4,
+       10
+      ],
+      "weight": 1
+     },
+     {
+      "name": "off the stage",
+      "knockback": [
+       25,
+       50
+      ],
+      "angle": [
+       25,
+       70
+      ],
+      "percent": [
+       20,
+       110
+      ],
+      "inland": [
+       -85,
+       -45
+      ],
+      "y": [
+       -12,
+       45
+      ],
+      "weight": 2,
+      "opponent": {
+       "inland": [
+        4,
+        22
+       ],
+       "facing": "either"
+      }
+     },
+     {
+      "name": "off the stage without its jump",
+      "knockback": [
+       25,
+       45
+      ],
+      "angle": [
+       35,
+       70
+      ],
+      "percent": [
+       30,
+       110
+      ],
+      "jump": false,
+      "inland": [
+       -62,
+       -44.8
+      ],
+      "y": [
+       5,
+       45
+      ],
+      "weight": 1,
+      "opponent": {
+       "inland": [
+        4,
+        22
+       ],
+       "facing": "either"
+      }
+     },
+     {
+      "name": "high",
+      "knockback": [
+       30,
+       55
+      ],
+      "angle": [
+       40,
+       90
+      ],
+      "percent": [
+       70,
+       140
+      ],
+      "inland": [
+       -80,
+       -49.3
+      ],
+      "y": [
+       95,
+       150
+      ],
+      "weight": 4
+     },
+     {
+      "name": "high and far",
+      "knockback": [
+       30,
+       50
+      ],
+      "angle": [
+       30,
+       70
+      ],
+      "percent": [
+       70,
+       140
+      ],
+      "inland": [
+       -112,
+       -78
+      ],
+      "y": [
+       80,
+       135
+      ],
+      "weight": 3
+     },
+     {
+      "name": "high without its jump",
+      "knockback": [
+       30,
+       50
+      ],
+      "angle": [
+       40,
+       90
+      ],
+      "percent": [
+       70,
+       140
+      ],
+      "jump": false,
+      "inland": [
+       -72,
+       -49.6
+      ],
+      "y": [
+       90,
+       140
+      ],
+      "weight": 2
+     }
+    ],
+    "example": {
+     "launch": [
+      {
+       "name": "off the stage",
+       "knockback": 60,
+       "angle": 70,
+       "percent": 50,
+       "inland": -50,
+       "y": 72,
+       "opponent": {
+        "inland": 45,
+        "facing": "ledge"
+       }
+      }
+     ]
+    }
+   },
+   "opponent": {
+    "character": "marth",
+    "inland": [
+     40,
+     60
+    ],
+    "facing": "ledge",
+    "react": 18,
+    "script": [
+     {
+      "do": "hold",
+      "pad": "stand"
+     }
+    ]
+   },
+   "camera": "normal"
+  },
+  {
+   "name": "Sheik stands still",
+   "stage": "final-destination",
+   "player": {
+    "launch": [
+     {
+      "name": "normal",
+      "knockback": [
+       117.8,
+       129.5
+      ],
+      "angle": [
+       38,
+       50
+      ],
+      "percent": [
+       40,
+       90
+      ],
+      "inland": [
+       4,
+       20
+      ],
+      "y": [
+       2,
+       12
+      ],
+      "weight": 3
+     },
+     {
+      "name": "hard",
+      "knockback": [
+       142.0,
+       163.0
+      ],
+      "angle": [
+       55,
+       63
+      ],
+      "percent": [
+       80,
+       125
+      ],
+      "inland": [
+       4,
+       22
+      ],
+      "y": [
+       2,
+       12
+      ],
+      "weight": 2
+     },
+     {
+      "name": "shallow",
+      "knockback": [
+       108.0,
+       118.0
+      ],
+      "angle": [
+       26,
+       38
+      ],
+      "percent": [
+       55,
+       95
+      ],
+      "inland": [
+       6,
+       22
+      ],
+      "y": [
+       2,
+       10
+      ],
+      "weight": 2
+     },
+     {
+      "name": "no jump",
+      "knockback": [
+       118.7,
+       129.3
+      ],
+      "angle": [
+       42,
+       50
+      ],
+      "percent": [
+       40,
+       90
+      ],
+      "jump": false,
+      "inland": [
+       4,
+       16
+      ],
+      "y": [
+       2,
+       10
+      ],
+      "weight": 2
+     },
+     {
+      "name": "low",
+      "knockback": [
+       89.3,
+       100.0
+      ],
+      "angle": [
+       12,
+       20
+      ],
+      "percent": [
+       30,
+       80
+      ],
+      "inland": [
+       0,
+       6
+      ],
+      "y": [
+       4,
+       10
+      ],
+      "weight": 1
+     },
+     {
+      "name": "off the stage",
+      "knockback": [
+       25,
+       50
+      ],
+      "angle": [
+       25,
+       70
+      ],
+      "percent": [
+       20,
+       110
+      ],
+      "inland": [
+       -85,
+       -45
+      ],
+      "y": [
+       -12,
+       45
+      ],
+      "weight": 2,
+      "opponent": {
+       "inland": [
+        4,
+        22
+       ],
+       "facing": "either"
+      }
+     },
+     {
+      "name": "off the stage without its jump",
+      "knockback": [
+       25,
+       45
+      ],
+      "angle": [
+       35,
+       70
+      ],
+      "percent": [
+       30,
+       110
+      ],
+      "jump": false,
+      "inland": [
+       -62,
+       -44.8
+      ],
+      "y": [
+       5,
+       45
+      ],
+      "weight": 1,
+      "opponent": {
+       "inland": [
+        4,
+        22
+       ],
+       "facing": "either"
+      }
+     },
+     {
+      "name": "high",
+      "knockback": [
+       30,
+       55
+      ],
+      "angle": [
+       40,
+       90
+      ],
+      "percent": [
+       70,
+       140
+      ],
+      "inland": [
+       -80,
+       -49.3
+      ],
+      "y": [
+       95,
+       150
+      ],
+      "weight": 4
+     },
+     {
+      "name": "high and far",
+      "knockback": [
+       30,
+       50
+      ],
+      "angle": [
+       30,
+       70
+      ],
+      "percent": [
+       70,
+       140
+      ],
+      "inland": [
+       -112,
+       -78
+      ],
+      "y": [
+       80,
+       135
+      ],
+      "weight": 3
+     },
+     {
+      "name": "high without its jump",
+      "knockback": [
+       30,
+       50
+      ],
+      "angle": [
+       40,
+       90
+      ],
+      "percent": [
+       70,
+       140
+      ],
+      "jump": false,
+      "inland": [
+       -72,
+       -49.6
+      ],
+      "y": [
+       90,
+       140
+      ],
+      "weight": 2
+     }
+    ],
+    "example": {
+     "launch": [
+      {
+       "name": "off the stage",
+       "knockback": 60,
+       "angle": 70,
+       "percent": 50,
+       "inland": -50,
+       "y": 72,
+       "opponent": {
+        "inland": 45,
+        "facing": "ledge"
+       }
+      }
+     ]
+    }
+   },
+   "opponent": {
+    "character": "sheik",
+    "inland": [
+     40,
+     60
+    ],
+    "facing": "ledge",
+    "react": 18,
+    "script": [
+     {
+      "do": "hold",
+      "pad": "stand"
+     }
+    ]
+   },
+   "camera": "normal"
+  },
+  {
+   "name": "Captain Falcon stands still",
+   "stage": "final-destination",
+   "player": {
+    "launch": [
+     {
+      "name": "normal",
+      "knockback": [
+       117.8,
+       129.5
+      ],
+      "angle": [
+       38,
+       50
+      ],
+      "percent": [
+       40,
+       90
+      ],
+      "inland": [
+       4,
+       20
+      ],
+      "y": [
+       2,
+       12
+      ],
+      "weight": 3
+     },
+     {
+      "name": "hard",
+      "knockback": [
+       142.0,
+       163.0
+      ],
+      "angle": [
+       55,
+       63
+      ],
+      "percent": [
+       80,
+       125
+      ],
+      "inland": [
+       4,
+       22
+      ],
+      "y": [
+       2,
+       12
+      ],
+      "weight": 2
+     },
+     {
+      "name": "shallow",
+      "knockback": [
+       108.0,
+       118.0
+      ],
+      "angle": [
+       26,
+       38
+      ],
+      "percent": [
+       55,
+       95
+      ],
+      "inland": [
+       6,
+       22
+      ],
+      "y": [
+       2,
+       10
+      ],
+      "weight": 2
+     },
+     {
+      "name": "no jump",
+      "knockback": [
+       118.7,
+       129.3
+      ],
+      "angle": [
+       42,
+       50
+      ],
+      "percent": [
+       40,
+       90
+      ],
+      "jump": false,
+      "inland": [
+       4,
+       16
+      ],
+      "y": [
+       2,
+       10
+      ],
+      "weight": 2
+     },
+     {
+      "name": "low",
+      "knockback": [
+       89.3,
+       100.0
+      ],
+      "angle": [
+       12,
+       20
+      ],
+      "percent": [
+       30,
+       80
+      ],
+      "inland": [
+       0,
+       6
+      ],
+      "y": [
+       4,
+       10
+      ],
+      "weight": 1
+     },
+     {
+      "name": "off the stage",
+      "knockback": [
+       25,
+       50
+      ],
+      "angle": [
+       25,
+       70
+      ],
+      "percent": [
+       20,
+       110
+      ],
+      "inland": [
+       -85,
+       -45
+      ],
+      "y": [
+       -12,
+       45
+      ],
+      "weight": 2,
+      "opponent": {
+       "inland": [
+        4,
+        22
+       ],
+       "facing": "either"
+      }
+     },
+     {
+      "name": "off the stage without its jump",
+      "knockback": [
+       25,
+       45
+      ],
+      "angle": [
+       35,
+       70
+      ],
+      "percent": [
+       30,
+       110
+      ],
+      "jump": false,
+      "inland": [
+       -62,
+       -44.8
+      ],
+      "y": [
+       5,
+       45
+      ],
+      "weight": 1,
+      "opponent": {
+       "inland": [
+        4,
+        22
+       ],
+       "facing": "either"
+      }
+     },
+     {
+      "name": "high",
+      "knockback": [
+       30,
+       55
+      ],
+      "angle": [
+       40,
+       90
+      ],
+      "percent": [
+       70,
+       140
+      ],
+      "inland": [
+       -80,
+       -49.3
+      ],
+      "y": [
+       95,
+       150
+      ],
+      "weight": 4
+     },
+     {
+      "name": "high and far",
+      "knockback": [
+       30,
+       50
+      ],
+      "angle": [
+       30,
+       70
+      ],
+      "percent": [
+       70,
+       140
+      ],
+      "inland": [
+       -112,
+       -78
+      ],
+      "y": [
+       80,
+       135
+      ],
+      "weight": 3
+     },
+     {
+      "name": "high without its jump",
+      "knockback": [
+       30,
+       50
+      ],
+      "angle": [
+       40,
+       90
+      ],
+      "percent": [
+       70,
+       140
+      ],
+      "jump": false,
+      "inland": [
+       -72,
+       -49.6
+      ],
+      "y": [
+       90,
+       140
+      ],
+      "weight": 2
+     }
+    ],
+    "example": {
+     "launch": [
+      {
+       "name": "off the stage",
+       "knockback": 60,
+       "angle": 70,
+       "percent": 50,
+       "inland": -50,
+       "y": 72,
+       "opponent": {
+        "inland": 45,
+        "facing": "ledge"
+       }
+      }
+     ]
+    }
+   },
+   "opponent": {
+    "character": "captain-falcon",
+    "inland": [
+     40,
+     60
+    ],
+    "facing": "ledge",
+    "react": 18,
+    "script": [
+     {
+      "do": "hold",
+      "pad": "stand"
+     }
+    ]
+   },
+   "camera": "normal"
+  },
+  {
+   "name": "Fox",
+   "stage": "final-destination",
+   "player": {
+    "launch": [
+     {
+      "name": "normal",
+      "knockback": [
+       117.8,
+       129.5
+      ],
+      "angle": [
+       38,
+       50
+      ],
+      "percent": [
+       40,
+       90
+      ],
+      "inland": [
+       4,
+       20
+      ],
+      "y": [
+       2,
+       12
+      ],
+      "weight": 3
+     },
+     {
+      "name": "hard",
+      "knockback": [
+       142.0,
+       163.0
+      ],
+      "angle": [
+       55,
+       63
+      ],
+      "percent": [
+       80,
+       125
+      ],
+      "inland": [
+       4,
+       22
+      ],
+      "y": [
+       2,
+       12
+      ],
+      "weight": 2
+     },
+     {
+      "name": "shallow",
+      "knockback": [
+       108.0,
+       118.0
+      ],
+      "angle": [
+       26,
+       38
+      ],
+      "percent": [
+       55,
+       95
+      ],
+      "inland": [
+       6,
+       22
+      ],
+      "y": [
+       2,
+       10
+      ],
+      "weight": 2
+     },
+     {
+      "name": "no jump",
+      "knockback": [
+       118.7,
+       129.3
+      ],
+      "angle": [
+       42,
+       50
+      ],
+      "percent": [
+       40,
+       90
+      ],
+      "jump": false,
+      "inland": [
+       4,
+       16
+      ],
+      "y": [
+       2,
+       10
+      ],
+      "weight": 2
+     },
+     {
+      "name": "low",
+      "knockback": [
+       89.3,
+       100.0
+      ],
+      "angle": [
+       12,
+       20
+      ],
+      "percent": [
+       30,
+       80
+      ],
+      "inland": [
+       0,
+       6
+      ],
+      "y": [
+       4,
+       10
+      ],
+      "weight": 1
+     },
+     {
+      "name": "off the stage",
+      "knockback": [
+       25,
+       50
+      ],
+      "angle": [
+       25,
+       70
+      ],
+      "percent": [
+       20,
+       110
+      ],
+      "inland": [
+       -85,
+       -45
+      ],
+      "y": [
+       -12,
+       45
+      ],
+      "weight": 2,
+      "opponent": {
+       "inland": [
+        4,
+        22
+       ],
+       "facing": "either"
+      }
+     },
+     {
+      "name": "off the stage without its jump",
+      "knockback": [
+       25,
+       45
+      ],
+      "angle": [
+       35,
+       70
+      ],
+      "percent": [
+       30,
+       110
+      ],
+      "jump": false,
+      "inland": [
+       -62,
+       -44.8
+      ],
+      "y": [
+       5,
+       45
+      ],
+      "weight": 1,
+      "opponent": {
+       "inland": [
+        4,
+        22
+       ],
+       "facing": "either"
+      }
+     },
+     {
+      "name": "high",
+      "knockback": [
+       30,
+       55
+      ],
+      "angle": [
+       40,
+       90
+      ],
+      "percent": [
+       70,
+       140
+      ],
+      "inland": [
+       -80,
+       -49.3
+      ],
+      "y": [
+       95,
+       150
+      ],
+      "weight": 4
+     },
+     {
+      "name": "high and far",
+      "knockback": [
+       30,
+       50
+      ],
+      "angle": [
+       30,
+       70
+      ],
+      "percent": [
+       70,
+       140
+      ],
+      "inland": [
+       -112,
+       -78
+      ],
+      "y": [
+       80,
+       135
+      ],
+      "weight": 3
+     },
+     {
+      "name": "high without its jump",
+      "knockback": [
+       30,
+       50
+      ],
+      "angle": [
+       40,
+       90
+      ],
+      "percent": [
+       70,
+       140
+      ],
+      "jump": false,
+      "inland": [
+       -72,
+       -49.6
+      ],
+      "y": [
+       90,
+       140
+      ],
+      "weight": 2
+     }
+    ],
+    "example": {
+     "launch": [
+      {
+       "name": "off the stage",
+       "knockback": 60,
+       "angle": 70,
+       "percent": 50,
+       "inland": -50,
+       "y": 72,
+       "opponent": {
+        "inland": 45,
+        "facing": "ledge"
+       }
+      }
+     ]
+    }
+   },
+   "opponent": {
+    "character": "fox",
+    "inland": [
+     8,
+     30
+    ],
+    "facing": "either",
+    "react": 18,
+    "script": [
+     {
+      "do": "edgeguard"
+     },
+     {
+      "do": "think",
+      "until": "offstage"
+     }
+    ],
+    "loop": true,
+    "example": {
+     "script": [
+      {
+       "do": "hold",
+       "pad": "stand"
+      }
+     ]
+    }
+   },
+   "camera": "normal"
+  },
+  {
+   "name": "Marth",
+   "stage": "final-destination",
+   "player": {
+    "launch": [
+     {
+      "name": "normal",
+      "knockback": [
+       117.8,
+       129.5
+      ],
+      "angle": [
+       38,
+       50
+      ],
+      "percent": [
+       40,
+       90
+      ],
+      "inland": [
+       4,
+       20
+      ],
+      "y": [
+       2,
+       12
+      ],
+      "weight": 3
+     },
+     {
+      "name": "hard",
+      "knockback": [
+       142.0,
+       163.0
+      ],
+      "angle": [
+       55,
+       63
+      ],
+      "percent": [
+       80,
+       125
+      ],
+      "inland": [
+       4,
+       22
+      ],
+      "y": [
+       2,
+       12
+      ],
+      "weight": 2
+     },
+     {
+      "name": "shallow",
+      "knockback": [
+       108.0,
+       118.0
+      ],
+      "angle": [
+       26,
+       38
+      ],
+      "percent": [
+       55,
+       95
+      ],
+      "inland": [
+       6,
+       22
+      ],
+      "y": [
+       2,
+       10
+      ],
+      "weight": 2
+     },
+     {
+      "name": "no jump",
+      "knockback": [
+       118.7,
+       129.3
+      ],
+      "angle": [
+       42,
+       50
+      ],
+      "percent": [
+       40,
+       90
+      ],
+      "jump": false,
+      "inland": [
+       4,
+       16
+      ],
+      "y": [
+       2,
+       10
+      ],
+      "weight": 2
+     },
+     {
+      "name": "low",
+      "knockback": [
+       89.3,
+       100.0
+      ],
+      "angle": [
+       12,
+       20
+      ],
+      "percent": [
+       30,
+       80
+      ],
+      "inland": [
+       0,
+       6
+      ],
+      "y": [
+       4,
+       10
+      ],
+      "weight": 1
+     },
+     {
+      "name": "off the stage",
+      "knockback": [
+       25,
+       50
+      ],
+      "angle": [
+       25,
+       70
+      ],
+      "percent": [
+       20,
+       110
+      ],
+      "inland": [
+       -85,
+       -45
+      ],
+      "y": [
+       -12,
+       45
+      ],
+      "weight": 2,
+      "opponent": {
+       "inland": [
+        4,
+        22
+       ],
+       "facing": "either"
+      }
+     },
+     {
+      "name": "off the stage without its jump",
+      "knockback": [
+       25,
+       45
+      ],
+      "angle": [
+       35,
+       70
+      ],
+      "percent": [
+       30,
+       110
+      ],
+      "jump": false,
+      "inland": [
+       -62,
+       -44.8
+      ],
+      "y": [
+       5,
+       45
+      ],
+      "weight": 1,
+      "opponent": {
+       "inland": [
+        4,
+        22
+       ],
+       "facing": "either"
+      }
+     },
+     {
+      "name": "high",
+      "knockback": [
+       30,
+       55
+      ],
+      "angle": [
+       40,
+       90
+      ],
+      "percent": [
+       70,
+       140
+      ],
+      "inland": [
+       -80,
+       -49.3
+      ],
+      "y": [
+       95,
+       150
+      ],
+      "weight": 4
+     },
+     {
+      "name": "high and far",
+      "knockback": [
+       30,
+       50
+      ],
+      "angle": [
+       30,
+       70
+      ],
+      "percent": [
+       70,
+       140
+      ],
+      "inland": [
+       -112,
+       -78
+      ],
+      "y": [
+       80,
+       135
+      ],
+      "weight": 3
+     },
+     {
+      "name": "high without its jump",
+      "knockback": [
+       30,
+       50
+      ],
+      "angle": [
+       40,
+       90
+      ],
+      "percent": [
+       70,
+       140
+      ],
+      "jump": false,
+      "inland": [
+       -72,
+       -49.6
+      ],
+      "y": [
+       90,
+       140
+      ],
+      "weight": 2
+     }
+    ],
+    "example": {
+     "launch": [
+      {
+       "name": "off the stage",
+       "knockback": 60,
+       "angle": 70,
+       "percent": 50,
+       "inland": -50,
+       "y": 72,
+       "opponent": {
+        "inland": 45,
+        "facing": "ledge"
+       }
+      }
+     ]
+    }
+   },
+   "opponent": {
+    "character": "marth",
+    "inland": [
+     8,
+     30
+    ],
+    "facing": "either",
+    "react": 18,
+    "script": [
+     {
+      "do": "edgeguard"
+     },
+     {
+      "do": "think",
+      "until": "offstage"
+     }
+    ],
+    "loop": true,
+    "example": {
+     "script": [
+      {
+       "do": "hold",
+       "pad": "stand"
+      }
+     ]
+    }
+   },
+   "camera": "normal"
+  },
+  {
+   "name": "Sheik",
+   "stage": "final-destination",
+   "player": {
+    "launch": [
+     {
+      "name": "normal",
+      "knockback": [
+       117.8,
+       129.5
+      ],
+      "angle": [
+       38,
+       50
+      ],
+      "percent": [
+       40,
+       90
+      ],
+      "inland": [
+       4,
+       20
+      ],
+      "y": [
+       2,
+       12
+      ],
+      "weight": 3
+     },
+     {
+      "name": "hard",
+      "knockback": [
+       142.0,
+       163.0
+      ],
+      "angle": [
+       55,
+       63
+      ],
+      "percent": [
+       80,
+       125
+      ],
+      "inland": [
+       4,
+       22
+      ],
+      "y": [
+       2,
+       12
+      ],
+      "weight": 2
+     },
+     {
+      "name": "shallow",
+      "knockback": [
+       108.0,
+       118.0
+      ],
+      "angle": [
+       26,
+       38
+      ],
+      "percent": [
+       55,
+       95
+      ],
+      "inland": [
+       6,
+       22
+      ],
+      "y": [
+       2,
+       10
+      ],
+      "weight": 2
+     },
+     {
+      "name": "no jump",
+      "knockback": [
+       118.7,
+       129.3
+      ],
+      "angle": [
+       42,
+       50
+      ],
+      "percent": [
+       40,
+       90
+      ],
+      "jump": false,
+      "inland": [
+       4,
+       16
+      ],
+      "y": [
+       2,
+       10
+      ],
+      "weight": 2
+     },
+     {
+      "name": "low",
+      "knockback": [
+       89.3,
+       100.0
+      ],
+      "angle": [
+       12,
+       20
+      ],
+      "percent": [
+       30,
+       80
+      ],
+      "inland": [
+       0,
+       6
+      ],
+      "y": [
+       4,
+       10
+      ],
+      "weight": 1
+     },
+     {
+      "name": "off the stage",
+      "knockback": [
+       25,
+       50
+      ],
+      "angle": [
+       25,
+       70
+      ],
+      "percent": [
+       20,
+       110
+      ],
+      "inland": [
+       -85,
+       -45
+      ],
+      "y": [
+       -12,
+       45
+      ],
+      "weight": 2,
+      "opponent": {
+       "inland": [
+        4,
+        22
+       ],
+       "facing": "either"
+      }
+     },
+     {
+      "name": "off the stage without its jump",
+      "knockback": [
+       25,
+       45
+      ],
+      "angle": [
+       35,
+       70
+      ],
+      "percent": [
+       30,
+       110
+      ],
+      "jump": false,
+      "inland": [
+       -62,
+       -44.8
+      ],
+      "y": [
+       5,
+       45
+      ],
+      "weight": 1,
+      "opponent": {
+       "inland": [
+        4,
+        22
+       ],
+       "facing": "either"
+      }
+     },
+     {
+      "name": "high",
+      "knockback": [
+       30,
+       55
+      ],
+      "angle": [
+       40,
+       90
+      ],
+      "percent": [
+       70,
+       140
+      ],
+      "inland": [
+       -80,
+       -49.3
+      ],
+      "y": [
+       95,
+       150
+      ],
+      "weight": 4
+     },
+     {
+      "name": "high and far",
+      "knockback": [
+       30,
+       50
+      ],
+      "angle": [
+       30,
+       70
+      ],
+      "percent": [
+       70,
+       140
+      ],
+      "inland": [
+       -112,
+       -78
+      ],
+      "y": [
+       80,
+       135
+      ],
+      "weight": 3
+     },
+     {
+      "name": "high without its jump",
+      "knockback": [
+       30,
+       50
+      ],
+      "angle": [
+       40,
+       90
+      ],
+      "percent": [
+       70,
+       140
+      ],
+      "jump": false,
+      "inland": [
+       -72,
+       -49.6
+      ],
+      "y": [
+       90,
+       140
+      ],
+      "weight": 2
+     }
+    ],
+    "example": {
+     "launch": [
+      {
+       "name": "off the stage",
+       "knockback": 60,
+       "angle": 70,
+       "percent": 50,
+       "inland": -50,
+       "y": 72,
+       "opponent": {
+        "inland": 45,
+        "facing": "ledge"
+       }
+      }
+     ]
+    }
+   },
+   "opponent": {
+    "character": "sheik",
+    "inland": [
+     8,
+     30
+    ],
+    "facing": "either",
+    "react": 18,
+    "script": [
+     {
+      "do": "edgeguard"
+     },
+     {
+      "do": "think",
+      "until": "offstage"
+     }
+    ],
+    "loop": true,
+    "example": {
+     "script": [
+      {
+       "do": "hold",
+       "pad": "stand"
+      }
+     ]
+    }
+   },
+   "camera": "normal"
+  },
+  {
+   "name": "Captain Falcon",
+   "stage": "final-destination",
+   "player": {
+    "launch": [
+     {
+      "name": "normal",
+      "knockback": [
+       117.8,
+       129.5
+      ],
+      "angle": [
+       38,
+       50
+      ],
+      "percent": [
+       40,
+       90
+      ],
+      "inland": [
+       4,
+       20
+      ],
+      "y": [
+       2,
+       12
+      ],
+      "weight": 3
+     },
+     {
+      "name": "hard",
+      "knockback": [
+       142.0,
+       163.0
+      ],
+      "angle": [
+       55,
+       63
+      ],
+      "percent": [
+       80,
+       125
+      ],
+      "inland": [
+       4,
+       22
+      ],
+      "y": [
+       2,
+       12
+      ],
+      "weight": 2
+     },
+     {
+      "name": "shallow",
+      "knockback": [
+       108.0,
+       118.0
+      ],
+      "angle": [
+       26,
+       38
+      ],
+      "percent": [
+       55,
+       95
+      ],
+      "inland": [
+       6,
+       22
+      ],
+      "y": [
+       2,
+       10
+      ],
+      "weight": 2
+     },
+     {
+      "name": "no jump",
+      "knockback": [
+       118.7,
+       129.3
+      ],
+      "angle": [
+       42,
+       50
+      ],
+      "percent": [
+       40,
+       90
+      ],
+      "jump": false,
+      "inland": [
+       4,
+       16
+      ],
+      "y": [
+       2,
+       10
+      ],
+      "weight": 2
+     },
+     {
+      "name": "low",
+      "knockback": [
+       89.3,
+       100.0
+      ],
+      "angle": [
+       12,
+       20
+      ],
+      "percent": [
+       30,
+       80
+      ],
+      "inland": [
+       0,
+       6
+      ],
+      "y": [
+       4,
+       10
+      ],
+      "weight": 1
+     },
+     {
+      "name": "off the stage",
+      "knockback": [
+       25,
+       50
+      ],
+      "angle": [
+       25,
+       70
+      ],
+      "percent": [
+       20,
+       110
+      ],
+      "inland": [
+       -85,
+       -45
+      ],
+      "y": [
+       -12,
+       45
+      ],
+      "weight": 2,
+      "opponent": {
+       "inland": [
+        4,
+        22
+       ],
+       "facing": "either"
+      }
+     },
+     {
+      "name": "off the stage without its jump",
+      "knockback": [
+       25,
+       45
+      ],
+      "angle": [
+       35,
+       70
+      ],
+      "percent": [
+       30,
+       110
+      ],
+      "jump": false,
+      "inland": [
+       -62,
+       -44.8
+      ],
+      "y": [
+       5,
+       45
+      ],
+      "weight": 1,
+      "opponent": {
+       "inland": [
+        4,
+        22
+       ],
+       "facing": "either"
+      }
+     },
+     {
+      "name": "high",
+      "knockback": [
+       30,
+       55
+      ],
+      "angle": [
+       40,
+       90
+      ],
+      "percent": [
+       70,
+       140
+      ],
+      "inland": [
+       -80,
+       -49.3
+      ],
+      "y": [
+       95,
+       150
+      ],
+      "weight": 4
+     },
+     {
+      "name": "high and far",
+      "knockback": [
+       30,
+       50
+      ],
+      "angle": [
+       30,
+       70
+      ],
+      "percent": [
+       70,
+       140
+      ],
+      "inland": [
+       -112,
+       -78
+      ],
+      "y": [
+       80,
+       135
+      ],
+      "weight": 3
+     },
+     {
+      "name": "high without its jump",
+      "knockback": [
+       30,
+       50
+      ],
+      "angle": [
+       40,
+       90
+      ],
+      "percent": [
+       70,
+       140
+      ],
+      "jump": false,
+      "inland": [
+       -72,
+       -49.6
+      ],
+      "y": [
+       90,
+       140
+      ],
+      "weight": 2
+     }
+    ],
+    "example": {
+     "launch": [
+      {
+       "name": "off the stage",
+       "knockback": 60,
+       "angle": 70,
+       "percent": 50,
+       "inland": -50,
+       "y": 72,
+       "opponent": {
+        "inland": 45,
+        "facing": "ledge"
+       }
+      }
+     ]
+    }
+   },
+   "opponent": {
+    "character": "captain-falcon",
+    "inland": [
+     8,
+     30
+    ],
+    "facing": "either",
+    "react": 18,
+    "script": [
+     {
+      "do": "edgeguard"
+     },
+     {
+      "do": "think",
+      "until": "offstage"
+     }
+    ],
+    "loop": true,
+    "example": {
+     "script": [
+      {
+       "do": "hold",
+       "pad": "stand"
+      }
+     ]
+    }
+   },
+   "camera": "normal"
+  }
+ ],
+ "attempt": {
+  "start": "start",
+  "judge": [
+   "returns",
+   {
+    "enters": "dead"
+   }
+  ],
+  "cancel": [],
+  "limit": 1500,
+  "timeout": "judge"
+ },
+ "measures": {
+  "lost": {
+   "happened": {
+    "enters": "dead"
+   }
+  },
+  "stood": {
+   "happened": "returns"
+  },
+  "hits": {
+   "count": "hit"
+  },
+  "ledges": {
+   "count": {
+    "enters": "ledge_catch"
+   }
+  }
+ },
+ "checks": {
+  "alive": {
+   "measure": "lost",
+   "equals": false,
+   "expect": "Fox keeps his stock",
+   "words": "Fox did not make it back",
+   "headline": "Fox was lost",
+   "fix": "Look at the opponent before the special: on the ledge, go onto the stage; by the edge, go to the ledge or past it; coming out, go above or below it. Keep the jump until it has committed, and take another way than last time."
+  },
+  "back": {
+   "measure": "stood",
+   "equals": true,
+   "expect": "Fox stands on the stage, free to act",
+   "words": "Fox never stood on the stage",
+   "headline": "Out of time",
+   "fix": "The ledge is not the end. Get up from it: stand, roll, attack, jump, or let go and jump back onto the stage."
+  }
+ },
+ "verdict": {
+  "success": "Back on the stage."
+ },
+ "parts": [
+  {
+   "name": "Every way back",
+   "teach": "The opponent stands still. Get back onto the stage by Fox Illusion, by Fire Fox, by the ledge and with the jump: a different way each time. D-pad left and right: another opponent.",
+   "example": [
+    {
+     "stick": [
+      1,
+      0
+     ],
+     "frame": 26,
+     "hold": 3
+    },
+    {
+     "press": "B",
+     "frame": 26,
+     "hold": 2
+    }
+   ],
+   "marks": {
+    "26": "Frame {f}: B with the stick toward the stage. Fox Illusion",
+    "46": "Frame {f}: it moves, 20 frames after the press"
+   },
+   "cues": [
+    {
+     "frames": [
+      1,
+      25
+     ],
+     "words": "Out of the hit: see where the guard is",
+     "kind": "info"
+    },
+    {
+     "frames": [
+      26,
+      28
+     ],
+     "words": "B, stick toward the stage",
+     "kind": "go"
+    }
+   ],
+   "checks": [
+    "alive",
+    "back"
+   ],
+   "streak": 4,
+   "scenario": [
+    0,
+    1,
+    2,
+    3
+   ]
+  },
+  {
+   "name": "Against the guard",
+   "teach": "The opponent guards the stage. See whether it waits, takes the ledge or comes out, then take the way it is not covering, and not the same one every time. D-pad left and right: another opponent.",
+   "example": [
+    {
+     "stick": [
+      1,
+      0
+     ],
+     "frame": 26,
+     "hold": 3
+    },
+    {
+     "press": "B",
+     "frame": 26,
+     "hold": 2
+    }
+   ],
+   "marks": {
+    "26": "Frame {f}: B with the stick toward the stage. Fox Illusion",
+    "46": "Frame {f}: it moves, 20 frames after the press"
+   },
+   "cues": [
+    {
+     "frames": [
+      1,
+      25
+     ],
+     "words": "Out of the hit: see where the guard is",
+     "kind": "info"
+    },
+    {
+     "frames": [
+      26,
+      28
+     ],
+     "words": "B, stick toward the stage",
+     "kind": "go"
+    }
+   ],
+   "checks": [
+    "alive",
+    "back"
+   ],
+   "streak": 3,
+   "scenario": [
+    4,
+    5,
+    6,
+    7
+   ]
+  }
+ ],
+ "mistakes": [
+  {
+   "name": "nothing pressed",
+   "inputs": [
+    {
+     "stick": [
+      0,
+      0
+     ],
+     "frame": 1,
+     "hold": 2
+    }
+   ],
+   "fails": "alive"
+  }
+ ],
+ "coach": {
+  "rows": [
+   {
+    "label": "Jump (X or Y)",
+    "button": "jump",
+    "perfect": []
+   },
+   {
+    "label": "Special (B)",
+    "button": "B",
+    "perfect": []
+   },
+   {
+    "label": "Air dodge (L or R)",
+    "button": "shield",
+    "perfect": []
+   },
+   {
+    "label": "On the ledge",
+    "state": "ledge",
+    "perfect": []
+   }
+  ],
+  "note": "Any way back counts. Compare where the opponent was with where this way ended: it was covering that one."
+ }
+}
