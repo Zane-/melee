@@ -174,6 +174,43 @@ acceptance or tuning test of it. `score.py` does all of it, unattended.
   taken alone, on the graphics card, after the pilot's rows and before the
   baseline's.
 
+## The trial after the first long run
+
+Written 2026-12-26 00:30, before any label of it was made or anything
+trained. The acceptance rows, their marks and their seeds stay as they are.
+What is changed is what the pilot is taught:
+
+- **Long goals** (`goals.label`'s `long`, `train.py --long`): some segments
+  are 90 to 240 frames of neutral. A distance: a band 10 to 20 wide that
+  holds 80% of the free frames after 0 to 60 frames of getting there. A
+  stance: dash dance 75% of the frames with two turns or more, stand and
+  shield 85%. The labels of before stay in the mix.
+- **The goal's age** counts to 30 frames and no further, in training and in
+  play (`model.Pilot.age_cap`, kept in the run's file; 180 for v1).
+
+**The audit again**, before training: 100 labels as the loader gives them and
+100 long ones, 95 right or more of each. Its rules for a goal told for 90
+frames or more are the acceptance tests' own words: after 60 frames, 75% of
+the free frames within 5 units of the band; the stance's share of its test.
+`audit_catches.py` must catch a band moved by 20 units.
+
+**The run**: `runs/trial2`, from `fox_pilot_v1`, 2 h of training at most.
+
+**It passes** if all of these hold on tuning seeds from 6000 (200 attempts a
+test, against Fox and Marth, strength 3 and not tuned; v1 is run on the same
+seeds first), the run's last weights:
+
+1. gap 50% or more against each, and 15 points above v1 there;
+2. dash dance 55% or more against each, and 10 points above v1 there;
+3. go 80%, hold 90% against each;
+4. nair, aerial, shine and other 75% against each; grab no more than 5
+   points under v1 against either;
+5. the mean held-out loss (labels of before, all frames, right goals,
+   `losses.py`) no more than 0.005 above v1's.
+
+Every other row is run and reported beside v1's. Nothing longer is started
+from it without a word.
+
 ## Running it
 
 ```sh
