@@ -315,3 +315,14 @@ Written as it happens; a number here was measured.
   seeds 6000 as it is and with its age held at 30 frames, v1 as the source of
   the steered futures and what that costs live, the 2 h run, its tests, the
   verdict.
+- **The whole table (2026-12-26 02:46): v1 is not accepted, 5 of 10 rows.**
+  `scoring/table.json`. Against the steered baseline (Fox, Marth): sequence
+  53, 52% to 36, 40%, a lead of 17.5 and 11.5 points where 20 are needed;
+  worse on gap (28, 33% to 59, 75%), dash dance (36, 39 to 63, 67), stand
+  (43, 26 to 50, 54), shield (7, 2 to 9, 6); better on hold and every move.
+- v1 on seeds 6000, no official result: on the processor the speed test gives
+  a 99th percentile of 3.22 ms (10.15 on the graphics card). Age held at 30
+  frames: sequence 45, 58 to 75, 70%, gap 33, 33 to 38, 41%, shield 8, 10 to
+  29, 27%. Contact is 11.8 and 11.1 points under people there: the official
+  pass (9.7, 8.4) is a near thing. A choice among 16 futures of it takes 235
+  ms in one live game (8: 192 ms), and has 167.
