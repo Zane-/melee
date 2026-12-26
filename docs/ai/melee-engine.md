@@ -1228,8 +1228,9 @@ it (`Player.without` "edgeguard" plays without; so `think` and `hybrid` have it,
 - **An answer to each way out of each wait**, searched from the frame it is seen; from the
   ledge the attack, up and then a move, or dropped with the jump and an aerial. The ledge held
   is itself the answer to a way that only reaches the ledge. "Sure" if it lands before the
-  player can do anything about it, else "late", worth 0.6 of a sure one. What a hit is worth is
-  the share of the player's routes home that it leaves.
+  player can do anything about it, else "late" (what each is worth: "When a sure answer
+  misses", below). What a hit is worth is the share of the player's routes home that it
+  leaves.
 
 An answer counts only if the guard, having played all of it and hit nothing, stands on the
 stage or has a route *onto the stage* (`safe`): the ledge does not count, since the player may
@@ -1323,21 +1324,46 @@ while he is off the stage and `think` otherwise. Stand-ins (`recovery_habits.py`
 
 | The stand-in | Fox | Marth | Sheik | Captain Falcon | All |
 |-|-|-|-|-|-|
-| Fox Illusion onto the stage, always | 30 | 35 | 33 | 39 | 137 (57%) |
-| Fox Illusion to the ledge, always | 33 | 36 | 27 | 36 | 132 (55%) |
-| Fire Fox onto the stage, always | 33 | 46 | 45 | 47 | 171 (71%) |
-| Fire Fox to the ledge, always | 42 | 35 | 43 | 41 | 161 (67%) |
-| one of the four, drawn | 34 | 36 | 38 | 40 | 148 (62%) |
-| the engine's own recovery (looks, and changes) | 32 | 40 | 44 | 46 | 162 (68%) |
+| Fox Illusion onto the stage, always | 26 | 31 | 30 | 34 | 121 (50%) |
+| Fox Illusion to the ledge, always | 31 | 32 | 28 | 35 | 126 (52%) |
+| Fire Fox onto the stage, always | 29 | 43 | 36 | 38 | 146 (61%) |
+| Fire Fox to the ledge, always | 36 | 39 | 41 | 42 | 158 (66%) |
+| one of the four, drawn | 34 | 34 | 38 | 33 | 139 (58%) |
+| the engine's own recovery (looks, and changes) | 34 | 36 | 39 | 41 | 150 (62%) |
 
-(Marth standing still: 120 of 120, 20 an arm.) **A habit is not punished more than a mix**:
-601 of 960 against 148 of 240. The guard remembers the ways from one try to the next, but
-until 2026-12-26 it kept the last frames of one (a "steer", once the special is spent) and
-not the special; it keeps the special now (the state's "move"). That changed little (Marth and
-Fox before: 297 of 480 for the habits, 72 of 120 for the mix): what it knows only moves where it
-waits, it answers what it sees, and its table often counts every way as covered from where it
-stands, so nothing is left for a habit to tip. In 16 tries of Fire Fox onto the stage
-against Marth, 5 of 10 answers called sure had a hit follow, and in 5 tries it began none.
+(Marth standing still: 120 of 120, 20 an arm. The table is after the fix below; before it the
+habits got back 601 of 960, the mix 148 of 240, the engine's own 162.) **A habit is not
+punished more than a mix**: 551 of 960 (57%)
+against 139 of 240 (58%). The guard remembers the ways from one try to
+the next (the special they used, from the state's "move"; until 2026-12-26 only the last
+frames of a way), but what it knows only moves where it waits: it answers what it sees.
+
+**When a sure answer misses (2026-12-26).** Every answer begun in 400 of those tries (and in
+four sets of 20 that stopped early) was recorded and replayed from a copy of the game kept from its table's frame, with the planned
+pads and the real ones of each side in turn. Of 141 called sure 65 hit (46%). The 76 misses:
+
+| Why | Misses |
+|-|-|
+| the hit was due after the player could act again | 42 |
+| they flew another way: left it in the reaction time (24), or before what was seen (8) | 32 |
+| they changed after the answer had begun | 2 |
+| the guard was not where the plan had it; the answer began late; traded | 0 (3 of the 32 were hit first) |
+
+So: a hit has to land by the frame the player is free. An answer is played ahead against up to
+four more of the routes home that look like its way at the frame it is seen (`alike`), and
+counts for the part of them it hits (`odds`); "sure" is 85% of them or more, and a way whose
+special had been aimed by then. A way whose special should have begun is not seen in a player
+who is in none. What each kind is worth is how often it hit in 480 tries: sure 0.85, late 0.75,
+half of either where they had not chosen for good yet. Recorded again: 76 of 90 sure ones hit
+(84%). On 240 tries from starts the values were not set on: sure 29 of 32 (91%), late 35 of 63
+(56%).
+
+| `think` with the table, the same 480 starts | Stocks taken | Its own lost (never hit) | Tries with a hit |
+|-|-|-|-|
+| 15, before / after | 164 / 193 (40%) | 3 (2) / 3 (2) | 47% / 51% |
+| 18, before / after | 133 / 151 (31%) | 4 (3) / 2 (1) | 37% / 44% |
+
+LIVE
 
 ### Staying on the stage (2026-12-25)
 
