@@ -20,7 +20,11 @@ Here it is what the tech chase is (chase.py), for a player off the stage:
    answer takes it off the stage. One that does not is no answer.
 
 "sure": it connects (or the ledge is held) before the player can do
-anything about it; "late": they could still change what they do. The waits
+anything about it, on nearly every route home that looked the same when it
+was seen (`alike`), and by then they had chosen; "late": they could still
+change what they do, or it holds for a part of those routes only (`odds`).
+A hit due after they can act again is none. Each is worth what one of its
+kind did when it was played (`SURE`, `OPEN`, `UNDECIDED`). The waits
 against the ways are a matrix game, mixed as `chase.choose` mixes a tech
 chase's, the player's habits trusted as far as there.
 
@@ -58,7 +62,12 @@ AIR = "nair,fair,bair,uair,dair"
 SEARCH = dict(scan=3, near=40, enough=5, trial=20)
 AFTER = 80                # frames after a way is seen an answer has
 THEIRS = 15               # frames the player takes to see what it does
-OPEN = 0.6                # a late answer's part of a sure one's worth
+SAFE = 0.85               # a sure one holds over this much of what it may be
+# what an answer is worth of its hit, by how often one of its kind did hit
+# when it was played (480 tries of the drill fox-recovery-mixup, four guards
+# at a reaction of 18): a sure one 85 in 100, a late one 75, and half of
+# that where they had not chosen for good yet at what was seen of them
+SURE, OPEN, UNDECIDED = 0.85, 0.75, 0.5
 KO, HIT = 1.0, 0.25       # the stock; a hit they come back from
 LOOK = 75                 # frames looked ahead for where a run ends
 GRAB_MOST = 85            # ... and for the ledge to be taken
@@ -68,6 +77,8 @@ GRACE = 0.05              # s: what follows a hit, still played after the end
 MOVES, AIRDODGE = {19: "side_b", 20: "up_b"}, 236
 FIRST = 4                 # routes home played before the others
 TRIED = 2                 # answers followed past their hit, a cell
+LIKE = 4                  # routes an answer is tried against beside its way
+ALIKE = 4.0               # units: routes closer than this are one of them
 
 
 UNDER = -20.0             # below this is under the stage (a throw into the
@@ -164,8 +175,42 @@ def ways(n, player, guard, their, rng, workers=6, most=WAYS):
         w["share"] /= total
         others = [_apart(w["path"], v["path"])[0] for v in kept if v is not w]
         w["show"] = max([1] + [x for x in others if x is not None])
+        w["pool"] = good
     kept.sort(key=lambda w: -w["share"])
     return kept, len(got), len(good)
+
+
+def alike(opts, w, j):
+    """What else the player may be flying when `w` is what `j` frames of
+    flight look like: the routes home nearer to it then than to any other
+    way of `opts`, in range of FIT, but not the same later on. [(part of
+    the whole, segs, free)], `w` itself first; the parts sum to 1. The
+    guard sees `j` frames of a way and answers all of these."""
+    def at(path):
+        return path[min(max(j, 1), len(path)) - 1]
+
+    def gap(a, b):
+        return math.hypot(a[0] - b[0], a[1] - b[1])
+    best = max(c.score for c in w["pool"])
+    mine = at(w["path"])
+    out = [[0.0, w["segs"], w["free"], w["path"]]]
+    for c in w["pool"]:
+        here = at(c.res.path)
+        d = gap(here, mine)
+        if d > FIT or any(gap(here, at(v["path"])) < d for v in opts
+                          if v is not w):
+            continue
+        near = min((_apart(c.res.path, o[3])[1], i)
+                   for i, o in enumerate(out))
+        part = math.exp((c.score - best) / 16.0)
+        if near[0] > ALIKE and len(out) <= LIKE:
+            out.append([part, c.segs, c.res.free or c.res.frame,
+                        c.res.path])
+        else:
+            out[near[1]][0] += part
+    out[0][0] = max(out[0][0], 0.05)
+    total = sum(o[0] for o in out)
+    return [(o[0] / total, o[1], o[2]) for o in out]
 
 
 # ---- how the guard waits --------------------------------------------------
@@ -321,6 +366,23 @@ def _worth(dmg, left):
     return min(0.9, HIT + 0.45 * max(0.0, 1.0 - 2.0 * left) + dmg / 150.0)
 
 
+def holds_over(game, guard, player, mine, w):
+    """The part of the ways that look like `w` (`alike`) the pads `mine`
+    still hit, before the player can act again."""
+    if len(w.get("like") or ()) < 2:
+        return 1.0
+    got = w["like"][0][0]         # (its own: the search's)
+    plan = _plan(RC.segments(mine) + [(1, NONE)])
+    for part, segs, free in w["like"][1:]:
+        seen = look(game, guard, player, plan, stop=1, their=segs)
+        at = seen.frame if seen.contact == "hit" else next(
+            (i for i, x in enumerate(seen.rows)
+             if x.t_state in S.CAPTURED), None)
+        if at is not None and at + 1 <= free:
+            got += part
+    return got
+
+
 def answers(game, guard, player, w, prefix, horizon, moves, holds, rng, half,
             extra=(), until=None):
     """The best answers found to way `w` having played `prefix`: [(worth,
@@ -346,7 +408,8 @@ def answers(game, guard, player, w, prefix, horizon, moves, holds, rng, half,
             continue
         seen.add(name)
         late = _late(w, l.contact_at, len(prefix))
-        part = OPEN if late else 1.0
+        unsaid = w["commit"] is not None and w["commit"] > w.get("seen", 0)
+        part = (OPEN if late else SURE) * (UNDECIDED if unsaid else 1.0)
         if best and KO * part <= max(v for v, _ in best):
             continue              # (it can be no better, whatever follows)
         if until is not None and time.time() > until + GRACE:
@@ -360,9 +423,11 @@ def answers(game, guard, player, w, prefix, horizon, moves, holds, rng, half,
         left = 0.8 if l.contact == "grab" else after(
             game, guard, player, mine[:l.contact_at + 14],
             theirs[:l.contact_at] + [NONE] * 14, rng, half)
-        v = _worth(l.dmg, left) * part
-        best.append((v, dict(kind="late" if late else "sure",
-                             at=l.contact_at, contact=l.contact,
+        odds = holds_over(game, guard, player, mine, w)
+        v = _worth(l.dmg, left) * part * odds
+        best.append((v, dict(kind="late" if late or unsaid or odds < SAFE
+                             else "sure",
+                             odds=odds, at=l.contact_at, contact=l.contact,
                              line=l.names, pads=list(extra) + pads, worth=v,
                              left=left)))
         if len(best) >= TRIED:
@@ -385,7 +450,7 @@ def waiting(game, guard, player, stance, w, see):
         return None
     late = _late(w, min(res.frame, w["at"]), hang or see)
     return dict(NOTHING, kind="late" if late else "sure", held=True,
-                worth=KO * (OPEN if late else 1.0), at=res.frame,
+                worth=KO * (OPEN if late else SURE), at=res.frame,
                 pads=[NONE], line="held", left=0.0)
 
 
@@ -415,7 +480,7 @@ def cover(game, guard, player, stance, w, see, part, rng, half, side,
             (up, GROUND, "none,in"),
             (down[:-1], "ledge_attack", "none"))[part]
     found = answers(game, guard, player, w, prefix,
-                    min(see + AFTER, w["free"] + 6, 240), moves, holds, rng,
+                    min(see + AFTER, w["free"], 240), moves, holds, rng,
                     half, extra, until)
     return max(found, key=lambda x: x[0])[1] if found else NOTHING
 
@@ -479,6 +544,11 @@ def table(n, guard, player, react, half, prefix=(), rng=None, workers=12,
                         see={}, start=len(prefix) + 1, partial=False,
                         wall=times["ways"], searches=0, times=times)
         see = {w["name"]: max(w["show"] + react, len(prefix)) for w in opts}
+        for w in opts:
+            w["seen"] = see[w["name"]] - react
+            w["like"] = alike(opts, w, w["seen"])
+        for w in opts:
+            del w["pool"]
         team = RC.Team(n, 0, own)
         cells = [(s, w) for w in opts for s in waits]
         found = {}
@@ -696,9 +766,16 @@ class Guard:
         j = k - self.react
         if j < 1:
             return
-        x, y = self.hist[self.at + j][:2]
+        x, y, state, move = self.hist[self.at + j]
+        doing = MOVES.get(move) if state >= 341 else None
 
         def off(w):
+            # (its special begun by now, and they are in none, or in
+            # another: near it, but not it)
+            base = w["key"].partition(">")[0]
+            if base in MOVES.values() and w["commit"] and \
+                    j > w["commit"] + 1 and doing != base:
+                return math.inf
             q = w["path"][min(j, len(w["path"])) - 1]
             return math.hypot(q[0] - x, q[1] - y)
         w = min(self.tab["options"], key=off)
@@ -755,7 +832,8 @@ class Guard:
         if me["state"] in RC.DAMAGE or me["state"] in S.CAPTURED or \
                 me["state"] in S.THROWN:
             return self._over("hit")
-        self.hist.append((them["x"], them["y"], them["state"]))
+        self.hist.append((them["x"], them["y"], them["state"],
+                          them.get("move")))
         if them["air"]:
             self.took = "airdodge" if them["state"] == AIRDODGE else \
                 MOVES.get(them.get("move"), self.took) \

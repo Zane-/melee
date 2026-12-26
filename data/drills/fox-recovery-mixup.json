@@ -2649,12 +2649,12 @@
    "expect": "Fox keeps his stock",
    "words": "Fox did not make it back",
    "headline": "Fox was lost",
-   "fix": "Look at the opponent before the special: on the ledge, go onto the stage; by the edge, go to the ledge or past it; coming out, go above or below it. Keep the jump until it has committed, and take another way than last time."
+   "fix": "Look at the opponent before the special. On the ledge: go onto the stage. By the edge: the ledge, or past it. Coming out: above or below it. Keep the jump until it commits."
   },
   "back": {
    "measure": "stood",
    "equals": true,
-   "expect": "Fox stands on the stage, free to act",
+   "expect": "Fox is back on the stage",
    "words": "Fox never stood on the stage",
    "headline": "Out of time",
    "fix": "The ledge is not the end. Get up from it: stand, roll, attack, jump, or let go and jump back onto the stage."
@@ -2788,22 +2788,22 @@
  "coach": {
   "rows": [
    {
-    "label": "Jump (X or Y)",
+    "label": "Jump",
     "button": "jump",
     "perfect": []
    },
    {
-    "label": "Special (B)",
+    "label": "Special",
     "button": "B",
     "perfect": []
    },
    {
-    "label": "Air dodge (L or R)",
+    "label": "Air dodge",
     "button": "shield",
     "perfect": []
    },
    {
-    "label": "On the ledge",
+    "label": "Ledge",
     "state": "ledge",
     "perfect": []
    }

@@ -11,6 +11,9 @@ player's use of it), on the headless game.
   the wait's;
 - every answer called sure or late hits (or takes the stock) when it is
   played frame by frame against its way;
+- none is due after the player can act again; one called sure hits nearly
+  every route home that looked the same when the way was seen, played for
+  real, and only a way they have chosen for good by then has any;
 - the ledge held is an answer to a way that only reaches the ledge;
 - a line with no way back onto the stage for the guard is no answer
   (`safe`);
@@ -113,6 +116,7 @@ def tables(n):
     """Tables from three starts, everything they say played for real."""
     apart, leaks, answers, missed, held, takes, wrong = 0, 0, 0, [], 0, 0, []
     same, counted, off = True, 0, []
+    tardy, sure, early, loose = 0, 0, 0, 0
     for i in range(3):
         half, _ = launched(n, i, "fox")
         was = n.state()
@@ -148,6 +152,21 @@ def tables(n):
                 mine = wait if c.get("held") else wait[:see] + c["pads"]
                 n.restore(snap)
                 pct = n.state()["p"][1]["percent"]
+                if not c.get("held"):
+                    tardy += c["at"] > w["free"]
+                    if c["kind"] == "sure":
+                        sure += 1
+                        early += (w["commit"] or 0) > see - REACT
+                        part = 0.0
+                        for share, segs, free in w["like"]:
+                            n.restore(snap)
+                            got = ticks(n, mine, RC.frames(segs), free)
+                            part += share * any(
+                                g["p"][1] and (g["p"][1]["percent"] > pct or
+                                               g["p"][1]["state"] in
+                                               S.CAPTURED) for g in got)
+                        loose += part < EG.SAFE - 0.01
+                        n.restore(snap)
                 got = ticks(n, mine, RC.frames(w["segs"]),
                             c["at"] + (12 if not c.get("held") else 40))
                 last = got[-1]["p"][1]
@@ -168,6 +187,12 @@ def tables(n):
     check("every answer hits, played frame by frame",
           answers >= 20 and not missed,
           "%d answers, %d missed %s" % (answers, len(missed), missed[:3]))
+    check("none is due after the player can act again", tardy == 0,
+          "%d" % tardy)
+    check("a sure one hits what else looked the same when it was seen",
+          sure >= 5 and loose == 0 and early == 0,
+          "%d sure; %d do not, %d before they had chosen" % (
+              sure, loose, early))
     check("holding the ledge is one of them", held >= 1, "%d" % held)
 
 
@@ -211,12 +236,12 @@ def on_stage(n):
 
 def played(n):
     ends, opps = [], []
-    for i in range(10):
+    for i in range(20):
         end, pads, opp = play(n, "fox", i, [{"do": "think"}])
         ends.append(end)
         opps.append((pads, opp))
     check("it takes stocks and loses none of its own",
-          ends.count("player dead") >= 2 and "guard dead" not in ends,
+          ends.count("player dead") >= 4 and "guard dead" not in ends,
           ", ".join(ends))
     _, again, _ = play(n, "fox", 0, [{"do": "think"}])
     check("the same seed plays the same", again == opps[0][0],
