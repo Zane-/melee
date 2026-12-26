@@ -17,6 +17,7 @@ import argparse
 import collections
 import os
 import random
+import subprocess
 import sys
 import tempfile
 import time
@@ -134,6 +135,37 @@ class Flyer(smoke.Player):
         if self.pilot is not None:
             self.pilot.stop()
             self.pilot = None
+
+
+def gap(path):
+    """The coach card's empty columns between "How to fix it" and its words
+    (a 1280 by 720 picture): the longest run past the green edge."""
+    w, h = 1280, 720
+    raw = subprocess.run(["magick", path, "-resize", "%dx%d!" % (w, h),
+                          "-depth", "8", "rgb:-"], check=True,
+                         capture_output=True).stdout
+
+    def pixel(x, y):
+        return raw[3 * (y * w + x):3 * (y * w + x) + 3]
+    near = [(x, y) for x in range(w // 4) for y in range(h // 2, h)
+            if all(abs(a - b) < 12 for a, b in
+                   zip(pixel(x, y), (0x22, 0xB8, 0xA0)))]
+    if not near:
+        return 0
+    tall = collections.Counter(p[0] for p in near)
+    x = max(at for at, n in tall.items() if n == max(tall.values()))
+    rows = [y for at, y in near if at == x]
+    low, high = min(rows), max(rows)
+    best = run = 0
+    inked = False
+    for at in range(x + 4, x + 260):
+        if all(min(pixel(at, y)) > 235
+               for y in range(low + 6, high - 5)):
+            run += 1
+            best = max(best, run) if inked else 0
+        else:
+            inked, run = True, 0
+    return best
 
 
 def main():
@@ -257,6 +289,10 @@ def main():
               not any(r["good"] for r in two if r["kind"] == "nothing"))
         check("the coach comes up after three misses in a row",
               len(p.coaches) >= 1, "%d times" % len(p.coaches))
+        if args.shots and p.coaches:
+            wide = gap(os.path.join(args.shots, "coach.png"))
+            check("its \"How to fix it\" stands clear of the words",
+                  wide >= 12, "%d pixels" % wide)
         guards = [g for r in two for g in r["guards"]]
         tables = sum(len(g.tables) for g in guards)
         late = sum(g.late for g in guards)

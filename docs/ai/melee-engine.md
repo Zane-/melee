@@ -1369,6 +1369,15 @@ of 1,440 tables late (3%) and 36 of 1,526 (2%); 0.09% and 0.20% of frames over 1
 check against the other routes stops when the table's time is up; an answer it had no time for
 is not called sure.
 
+In the client, drawn by the graphics card (2026-12-26): 77 tries of part 2 over four runs, 5 of
+their 301 tables late (2%), verdicts, resets, coach and guard right each time. Many
+frames came 2 ms or more late (29 to 57% in the three longer runs), in the Lab as
+much as in the drill (49% over two minutes against the Engine), and none of it is the drill's or
+the search's: the game's own work is about 2 ms, and the rest is the wait to begin the next
+picture (`MELEE_TIMING=1`, "begin"). The card sat at its idle clock (P8, 210 to 315 MHz of
+2,130), finding the game too light to speed up for; with other work on it raising the clock
+to 1,110 MHz, 12% were late. Measured on a virtual display, not on a desktop.
+
 ### Staying on the stage (2026-12-25)
 
 A script's opponent could run, slide, hop or walk off the stage by itself. Counted in every

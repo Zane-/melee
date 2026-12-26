@@ -17,6 +17,7 @@ import courses  # noqa: E402
 import opening  # noqa: E402
 
 CC = "universal-crouch-cancel"
+RECOVER = "fox-recovery-mixup"
 checks = []
 
 
@@ -65,7 +66,7 @@ def names():
           opening.find("lab", None, "Marth").character == "marth")
 
 
-def game():
+def game(gpu):
     import client
     import window
     from pausekeys import Chooser
@@ -74,7 +75,7 @@ def game():
                         "client.json")
     w = None
     try:
-        w = window.Window(window=(1280, 720))
+        w = window.Window(window=(1280, 720), gpu=gpu)
         w.step(30)
         c = client.Client(w, source="keyboard", save=save,
                           out=tempfile.mkdtemp(prefix="melee-ui-"))
@@ -96,7 +97,9 @@ def game():
         check("the Lab as Marth", c.screen == "opp" and
               c.me["id"] == "marth", c.me["id"])
 
-        for part in (5, 2):
+        for name, drill, part in (("crouch cancel", CC, 5),
+                                  ("crouch cancel", CC, 2),
+                                  ("fox-recovery-mixup", RECOVER, 2)):
             saw = dict(calls=0)
 
             def person(game, frame):
@@ -112,21 +115,21 @@ def game():
                     saw.setdefault("out", Chooser(c, "list"))(game)
 
             c.person = person
-            c.open_at(opening.find("crouch cancel", part))
+            c.open_at(opening.find(name, part))
             c.person = None
             for key in ("x", "Return", "Down", "s"):
                 w.key(key, False)
             w.pace(False)
             for _ in range(6):
                 c.frame()
-            check("the crouch cancel drill at part %d, as Fox, no tutorial "
-                  "first" % part, saw.get("part") == part - 1 and
-                  saw.get("drill") == CC and saw.get("who") == "fox" and
+            check("%s at part %d, as Fox, no tutorial first" % (name, part),
+                  saw.get("part") == part - 1 and
+                  saw.get("drill") == drill and saw.get("who") == "fox" and
                   saw.get("tutorial") is None, str(saw)[:120])
             check("leaving it goes to its row of the Defense list",
                   c.screen == "list" and
                   courses.PARTS[c.part] == "Defense" and
-                  c.drills()[c.row[c.part]]["id"] == CC, c.screen)
+                  c.drills()[c.row[c.part]]["id"] == drill, c.screen)
         check("the tutorial is still shown the first time it is opened "
               "from the list",
               not courses.Progress(save).drill(CC).get("tutorial"))
@@ -140,10 +143,12 @@ def game():
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--offline", action="store_true")
+    ap.add_argument("--gpu", action="store_true",
+                    help="drawn by the graphics card")
     args = ap.parse_args()
     names()
     if not args.offline:
-        game()
+        game(args.gpu)
     print("%d of %d checks passed" % (sum(checks), len(checks)))
     return 0 if all(checks) else 1
 
