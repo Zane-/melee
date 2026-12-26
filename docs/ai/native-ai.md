@@ -138,6 +138,8 @@ by eye, not pixel by pixel.
 It runs faster than the game needs: a frame of that match takes about 6 ms with the
 software renderer and 4 ms on this machine's GPU (240 a second), where the game wants one
 every 16.7 ms. `MELEE_TIMING=1` logs where a frame's time goes every 60 frames;
+`MELEE_ALL_CORES=1`
+lets the game run on a processor's efficiency cores too (`src/host/cores.c`);
 `MELEE_DEBUGGER=1` lets a debugger that is not the game's parent attach (the kernel's
 default forbids it), which is how the slow part below was found.
 
@@ -471,7 +473,7 @@ real stock match, and Tug of War's lead is a rule in the game's frame
 (`src/host/rules.c`, asked by `gm_GetMatchOutcome` through a patch, reading the players'
 falls), which ends the match as a last stock does: the game stops, GAME! and the
 announcer, the scene's end; the host starts the match again and the client's results come
-over it. KOs are the game's count of falls (`state()`'s new "falls"). Since the client
+over it. KOs are the game's count of falls (`state()`'s new "falls"). A fighter's "move" there is the game's number for the move it is in (`FtMoveId`: 18 to 21 the neutral, side, up and down specials of any character). Since the client
 never writes a score into the game (the earlier `stocks P N` and the colourless stocks
 are gone from it; `gameend` stays in the host, unused), the two games of an online session
 stay one: Online now goes through the mode select, the lobby's hello carries the mode and

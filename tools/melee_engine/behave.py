@@ -183,6 +183,11 @@ class Behaviour:
         """What it will press over the next `k` frames (raw pads)."""
         return [self.last] * k
 
+    # it only keeps the fighter where it is, or holds the stick
+    # (script.Opponent then turns back a dash toward the edge that the step
+    # before left it in, and stops a walk off it)
+    still = False
+
     # asked to end (the step's `for` or `until` came) while it could not
     # yet: "for" or "until", ended as soon as it can
     ending = None
@@ -210,6 +215,7 @@ class Hold(Behaviour):
     same way: a step back, the stick away, before it comes in."""
     name = "hold"
     PADS = {"stand": NONE, "shield": SHIELD, "crouch": CROUCH}
+    still = True
 
     def __init__(self, ctx, spec):
         super().__init__(ctx, spec)
@@ -555,6 +561,7 @@ class Oos(Behaviour):
     script loops it."""
     name = "oos"
     kind = "oos"
+    still = True
     OPTIONS = ("grab",)
     A = 0x100
     LOST = 0.5          # health a shield loses in a frame only to a hit
@@ -816,6 +823,25 @@ def raw_pad(raw):
     return raw_to_pad(raw)
 
 
+def on_stage(n, port, target, raws, half, most=45, near=65.0, margin=0.0):
+    """Does `port`, playing `raws` and then nothing, stay over the stage
+    (`half` its half width) until it is down? Looked at only where it could
+    leave it: within `near` units of an end. `margin`: nor comes to rest
+    nearer an end than that, further out than it is."""
+    x = abs(n.state()["p"][port]["x"])
+    if half - x > near:
+        return True
+    from melee_actor.ahead import compress, look
+    raws = raws[:LOOK_MOST - 1]
+    plan = compress([raw_pad(r) for r in raws]) + \
+        [(min(most, LOOK_MOST - len(raws)), raw_pad(NONE))]
+    rows = look(n, port, target, plan, stop=0).rows
+    if margin and rows and abs(rows[-1].a_x) > max(half - margin, x):
+        return False
+    return not any(row.a_air and abs(row.a_x) > half and row.a_y < 0.0
+                   for row in rows)
+
+
 def stun_over(n, port, target, raws, most=40, clear=0, single=False):
     """Where `port` plays `raws` against a shielding `target` (holding its
     pad), the first frame (counted from now, 1 the first) the target can
@@ -941,7 +967,9 @@ class Commit(Contract):
     def __init__(self, moves, kinds=LANDS["any"], answer=None, within=15,
                  near=50, trial=30, front=False, pick="best", recent=None,
                  weights=None, tried=None, one_hit=None, late=None,
-                 taken=None):
+                 taken=None, half=None):
+        self.half = half          # the stage's half width: no attack that
+        #                           carries it off (None: not looked at)
         self.taken = taken        # "crouch": the hit is taken, crouching
         self.due = 0              # frames until the player can act then
         # (the answer out of the shield must also hit pressed `late`
@@ -1075,6 +1103,10 @@ class Commit(Contract):
         return [l for l in r.lines if l.contact in self.kinds and
                 l.taken == 0], r
 
+    def _stays(self, n, port, target, pre, line):
+        return self.half is None or on_stage(
+            n, port, target, list(pre) + line.raw(), self.half)
+
     TRIES = 4             # lines whose answer is looked for, each look
 
     def find(self, n, port, target, pre, my_pad, rng, wide=False,
@@ -1095,7 +1127,14 @@ class Commit(Contract):
         if not found:
             return dict(ok=False, why="lands nowhere", ms=r.ms)
         if self.answer is None:
-            line = pick(found[:12], temperature, rng)
+            left, line = found[:12], None
+            while left:
+                line = pick(left, temperature, rng)
+                if self._stays(n, port, target, pre, line):
+                    break
+                left.remove(line)
+            if not left:
+                return dict(ok=False, why="off the stage", ms=r.ms)
             return dict(ok=True, line=line, pads=line.raw(),
                         press=press_at(line), ms=r.ms, answer=None)
         # with an answer: the lines in a softmax's order (drawn without
@@ -1106,6 +1145,8 @@ class Commit(Contract):
         for _ in range(min(self.TRIES, len(left))):
             line = pick(left, temperature, rng)
             left.remove(line)
+            if not self._stays(n, port, target, pre, line):
+                continue
             got, ams = self._answered(n, port, target, pre, my_pad, line,
                                       reaction)
             ms += ams
@@ -1152,6 +1193,8 @@ class Commit(Contract):
                     break
                 line = pick(left, temperature, rng)
                 left.remove(line)
+                if not self._stays(n, port, target, pre, line):
+                    continue
                 tries += 1
                 if self.answer is None:
                     got = (None, None)
@@ -1342,7 +1385,7 @@ class Approach(Behaviour):
                                weights=spec.get("weights"), tried=tried,
                                one_hit=con.get("one_hit"),
                                late=con.get("late"),
-                               taken=con.get("taken"))
+                               taken=con.get("taken"), half=ctx.half)
         self.noted = None         # the commitment its family was kept for
         body = spec.get("body", "footsies")
         if body == "footsies":
@@ -1493,12 +1536,20 @@ class Move(Driven):
     name = "move"
     quick = True
 
+    def __init__(self, ctx, spec):
+        super().__init__(ctx, spec)
+        self.pressed = None       # the frame it jumped on, False: no jump
+        self.missed = 0
+
     def job(self, st, pre):
         self.finished = True
         port, target, name = self.ctx.port, self.ctx.target, \
             self.spec["name"]
         # (`lcancel`: false, an aerial lands with its whole landing lag)
         lcancel = 1 if self.spec.get("lcancel", True) else 0
+        # (how far the move can take it: a jump out of a dash some 60 units)
+        half = self.ctx.half
+        near = 70.0 if name in ("hop", "jump") else 50.0
         me, them = st["p"][port], st["p"][target]
         if me is not None and them is not None and \
                 me["facing"] * (them["x"] - me["x"]) < 0 and \
@@ -1513,6 +1564,12 @@ class Move(Driven):
                        depth=1, moves=name, lcancel=lcancel)
             exact = [l for l in r.lines if l.names == name or
                      l.names.startswith(name + "_")] or r.lines[:1]
+            # (one that takes it off the stage, a hop out of a dash at the
+            # edge, is not made: over at once)
+            if exact and not on_stage(n, port, target, list(pre) +
+                                      exact[0].raw(), half, near=near,
+                                      margin=4.0):
+                return dict(pads=None, ms=r.ms, line="off the stage")
             return dict(pads=exact[0].raw() if exact else None, ms=r.ms,
                         line=exact[0].names if exact else None)
         return fn
@@ -1525,6 +1582,17 @@ class Move(Driven):
                 me["facing"] * (them["x"] - me["x"]) > 0:
             return NONE           # a dash toward: let go of first
         raw = self.drive(st)
+        if self.pressed is None:
+            self.pressed = self.frame if raw[0] & 0xC00 else False
+        elif me is not None and self.pressed is not False and \
+                self.pressed == self.frame - 3 and \
+                me["state"] in (18, 20, 21) and self.missed < 3:
+            # the jump it begins with was not taken (pressed on a frame the
+            # game reads only the stick on: the first of a dash): what
+            # follows would be a run, to the edge and off. Let go, again
+            self.missed += 1
+            self.queue, self.finished, self.pressed = [], False, None
+            return NONE
         if self.finished and self.pending is None and not self.queue:
             self.done = True
         return raw
@@ -1602,13 +1670,15 @@ class Chase(Punish):
     state"). Begun with the player in its grab (`chain_grab` with `chase`
     leaves them there), it makes the throw itself (`throw`): the table is
     asked for as the grab connects, in copies of the game, the throw
-    played ahead; it holds the grab until the table is back (`HOLD` frames
-    at most: a held player mashes out) and then throws, its answers ready
-    before the throw begins. Then one of the table's stances is taken (how
-    to wait: where to stand, or a read where reacting cannot cover an
-    option), weighed by what this player has chosen before; and when the
-    option is seen, its answer is played from that frame on: the reaction
-    is the reaction time, with no search after it. A missed tech is a
+    played ahead; it holds the grab until the table's stances and their
+    answers are back (`HOLD` frames at most: a held player mashes out) and
+    then throws. What the player can reply to the answers that are not
+    sure is searched on through the throw (`chase.refine`), and the whole
+    table replaces the first when it comes. Then one of the table's
+    stances is taken (how to wait: where to stand, or a read where
+    reacting cannot cover an option), weighed by what this player has
+    chosen before; and when the option is seen, its answer is
+    played from that frame on: the reaction is the reaction time, with no search after it. A missed tech is a
     second stage of the same kind (the getups). `ahead` false, an option
     the table has not got, or a table that is not back in time: the first
     version, which stands until the option is seen and then searches
@@ -1726,6 +1796,7 @@ class Chase(Punish):
                      shown=None, answer=None, cover=None, seen_at=None,
                      played=[], prefix=prefix, throw=throw, thrown_at=None,
                      held=0, early=early, whole=False, first=None,
+                     ready=None, rows=None, since=[],
                      patience=self.rng.randint(*self.PATIENCE))
         think.submit(stage["tag"], fn, self.kind)
         self.stages.append(stage)
@@ -1743,44 +1814,63 @@ class Chase(Punish):
 
     def _table_back(self, g, tab=None):
         """The stage's table, back: kept, and a stance chosen (`tab`: its
-        standing row alone, come first: the whole table replaces it when
-        it comes, unless an answer is already being played). False: there
+        standing row alone, or its stances before the replies to them,
+        come first: the whole table replaces them when it comes, unless
+        an answer is already being played). False: there
         is none (nothing to chase, or it failed)."""
         from melee_engine import chase as CH
         think = self.ctx.think
         whole = tab is None
+        known = getattr(think, "chase_known", None)
+        if known is None:
+            known = think.chase_known = {}
         if whole:
             tab = think.result(g["tag"])
             g["whole"] = True
             if tab is None or not tab["stances"]:
                 return g["tab"] is not None
             g["back"] = self.frame - g["asked"]
+            CH.learn(known, tab)
+        else:
+            # (a whole table can come after it has had to choose how to
+            # wait: until then, as the last one like it had it)
+            CH.recall(known, tab)
+        if (whole or tab is g["rows"]) and g["ready"] is None:
+            # (enough to throw and to choose how to wait)
+            g["ready"] = self.frame - g["asked"]
             if think.lead_for(self.kind):
                 was = getattr(think, "chase_frames", 16.0)
-                think.chase_frames = max(4.0, 0.5 * was + 0.5 * g["back"])
+                think.chase_frames = max(4.0, 0.5 * was + 0.5 * g["ready"])
+        if whole:
             if g["answer"] is not None:
                 return True       # (too late to change how it waits)
         if g["first"] is None:
             g["first"] = self.frame - g["asked"]
-        g["tab"] = tab
+        if self.coming is not None and g is self.stage:
+            return True           # (the getups' table counts on how it
+            #                       waits now: kept)
         prior = self.ctx.memory.get("chase", {}).get(tab["kind"], {})
         played = g["played"]
         if g["throw"] is not None:
-            # (of the table's frames: the throw, then standing since)
-            k = self._k(g)
-            at = tab["throw_at"]
-            played = [] if k is None else \
-                list(tab["lead"]) + [NONE] * (k - at)
-        stance = CH.choose(tab, played, dict(prior), self.rng)
+            # (of the table's frames: the throw, then what it did since)
+            played = [] if g["thrown_at"] is None else \
+                list(tab["lead"]) + g["since"]
+        stance = CH.choose(think.n, tab, played, dict(prior), self.rng)
         if stance is None:
-            return g["stance"] is not None
-        g["stance"] = stance
+            return g["stance"] is not None    # (what it had stays)
+        was = g["stance"]
+        if was is not None and was["name"] == stance["name"]:
+            # (a choice made before it moved is still one)
+            stance["of"] = max(stance["of"], was["of"])
+        g["tab"], g["stance"] = tab, stance
         self.log.append((self.frame, "%s: waits %s (worth %.2f; %d "
                          "searches, %.0f ms%s)" % (
                              tab["kind"], g["stance"]["name"],
                              g["stance"]["worth"], tab["searches"],
                              tab["wall"],
-                             ", its standing row" if not whole else
+                             ", its standing row"
+                             if tab is g["early"].get("tab") else
+                             ", before the replies" if not whole else
                              ", not all" if tab["partial"] else "")))
         return True
 
@@ -1796,7 +1886,7 @@ class Chase(Punish):
         g["shown"] = self.frame
         seen = self.ctx.memory.setdefault("chase", {}).setdefault(
             g["tab"]["kind"], {})
-        seen[o["name"]] = seen.get(o["name"], 0) + 1
+        CH.noted(seen, o["name"])
         return o
 
     def _table(self, st):
@@ -1809,17 +1899,22 @@ class Chase(Punish):
         if not g["whole"] and think.ready(g["tag"]):
             if not self._table_back(g):
                 return None
+        elif not g["whole"] and g["answer"] is None and \
+                g["early"].get("rows") is not g["rows"]:
+            # (twice: without the reads, then with them)
+            g["rows"] = g["early"]["rows"]
+            self._table_back(g, g["rows"])
         elif g["tab"] is None and g["early"].get("tab") is not None:
             self._table_back(g, g["early"]["tab"])
         if g["throw"] is not None and g["thrown_at"] is None:
             # its own grab: held until the table is back, then the throw
             if them["state"] in S.THROWN:
                 g["thrown_at"] = self.frame
-                if g["whole"] and g["back"] is not None:
+                if g["ready"] is not None:
                     self.log.append((self.frame, "thrown, its table back "
                                      "%d frames before" % (
                                          self.frame - g["asked"] -
-                                         g["back"])))
+                                         g["ready"])))
             elif them["state"] not in S.CAPTURED:
                 return None           # they got out of the grab
             else:
@@ -1827,7 +1922,8 @@ class Chase(Punish):
                 me = st["p"][self.ctx.port]
                 # (pressed once the grab has settled: a stick held from
                 # before that is no throw)
-                if (g["whole"] or g["held"] > self.HOLD) and \
+                if (g["whole"] or g["ready"] is not None or
+                        g["held"] > self.HOLD) and \
                         me["state"] == S.CATCH_WAIT:
                     return g["throw"]
                 return NONE
@@ -1836,6 +1932,7 @@ class Chase(Punish):
             # thrown, the table not back yet: it stands
             if self.frame - g["asked"] > self.LATEST:
                 return None
+            g["since"].append(NONE)
             return NONE
         if g["tab"] is None:
             if k > self.LATEST:
@@ -1885,10 +1982,11 @@ class Chase(Punish):
                         self.log.append((self.frame, "%s seen: no answer "
                                          "ready" % o["name"]))
                         return None
-                    g["answer"], g["cover"] = list(c["pads"]), c["kind"]
+                    line, pads = CH.answer(c, self.rng)
+                    g["answer"], g["cover"] = list(pads), c["kind"]
                     g["seen_at"] = k
                     self.log.append((self.frame, "%s seen: %s (%s, on "
-                                     "frame %s)" % (o["name"], c["line"],
+                                     "frame %s)" % (o["name"], line,
                                                     c["kind"], c["at"])))
                 elif k >= see + self.GIVE_UP + g["patience"]:
                     return None       # they did something else
@@ -1901,6 +1999,7 @@ class Chase(Punish):
                 pads = g["stance"]["pads"]
                 raw = pads[k] if k < len(pads) else NONE
         raw = tuple(raw)
+        g["since"].append(raw)
         for x in self.stages:
             if x["tab"] is None or x is g:
                 x["played"].append(raw)
@@ -2240,6 +2339,171 @@ class Recover(Behaviour):
         self.pilot.stop()
 
 
+class Edgeguard(Behaviour):
+    """Keeps a player who is off the stage from getting back (edgeguard.py):
+    their ways back played ahead before they choose one, a way to wait
+    drawn from the mix (where it is, at the edge, further in, on the ledge,
+    held), and the answer to the way they take from the frame it is seen,
+    `react` frames late. It leaves the stage only where it has a way back
+    itself, and flies it (recover.py). Over (`ended`) when the player hangs
+    from the ledge or stands on the stage ("back"), when it is hit ("hit"),
+    or a stock is gone; at once if they are not off the stage."""
+    name = "edgeguard"
+
+    def __init__(self, ctx, spec):
+        super().__init__(ctx, spec)
+        from melee_engine.edgeguard import Guard
+        self.guard = Guard(
+            ctx.think, ctx.port, ctx.target, react=ctx.react, half=ctx.half,
+            rng=random.Random(self.rng.random()), memory=ctx.memory)
+        self.pilot = None         # its own way back, off the stage
+        self.ended = None
+
+    def step(self, st):
+        from melee_engine import edgeguard as EG
+        me, them = st["p"][self.ctx.port], st["p"][self.ctx.target]
+        if self.pilot is None:
+            if self.guard.frame < 0 and them is not None and \
+                    not EG.off_stage(them, self.ctx.half):
+                self.done, self.ended = True, "back"
+                return NONE
+            raw = self.guard.pad(st)
+            self.log = self.guard.log
+            if raw is not None:
+                return raw
+            self.ended = self.guard.ended
+            if me is None or me["state"] <= 13 or not (
+                    EG.off_stage(me, self.ctx.half) or
+                    me["state"] in S.LEDGE):
+                self.done = True
+                return NONE
+            from melee_engine.recover import Pilot
+            self.pilot = Pilot(
+                self.ctx.think, self.ctx.port, self.ctx.target,
+                rng=random.Random(self.rng.random()), react=self.ctx.react,
+                half=self.ctx.half,
+                memory=self.ctx.memory.setdefault("recover", {}))
+        raw = self.pilot.pad(st, self.ctx.their)
+        if self.pilot.done:
+            self.done = True
+        return raw
+
+    def plan(self, st, k):
+        if self.pilot is not None:
+            return self.pilot.ahead(k)
+        out = list(self.guard.plan[:k])
+        return out + [NONE] * (k - len(out))
+
+    def stop(self):
+        self.guard.stop()
+        if self.pilot is not None:
+            self.pilot.stop()
+
+
+# ---- the general search -------------------------------------------------------
+
+class Think(Behaviour):
+    """Whatever the position asks for: both fighters' moves searched, one of
+    its own drawn from the mix (player.py; docs/ai/melee-engine.md, "The
+    general tree"). It has no goal but the score: damage, the stock, where
+    both stand. What the player did in the last `react` frames it has not
+    seen, not after a hit either, headless as live. `throw`: holding them,
+    it throws that way first (a drill that needs that throw). After a
+    throw at the floor it plays the tech chase's tables (`Chase`).
+    While the player is off the stage it guards the ledge (`Edgeguard`).
+    `tables` false: the search alone, to compare. `react`: frames, for the
+    search's own decisions (the script's if left out; its conditions and a
+    tech chase keep the script's). Over only when its step is."""
+    name = "think"
+
+    def __init__(self, ctx, spec):
+        super().__init__(ctx, spec)
+        from melee_engine.player import Later, Player
+        think, live = ctx.think, True
+        react = spec.get("react", ctx.react)
+        if not think.lead_for(Player.KIND):
+            # headless decisions are made at once, in the game itself, and
+            # would see everything: here in a copy, for `react` frames on
+            think, live = Later(think.n, max(1, react)), False
+        self.player = Player(
+            think.n, think, ctx.port, ctx.target, react=react,
+            ms=100 if live else None, depth=3 if live else 1,
+            half=ctx.half, rng=random.Random(self.rng.random()),
+            strict=True, ctx=ctx, without=("habits", "worlds", "model") + (
+                () if spec.get("tables", True) else ("chase", "edgeguard")))
+        self.throw = spec.get("throw")
+        self.asked = False        # a tech chase, for that throw
+        self.controller = self.player
+
+    def step(self, st):
+        me = st["p"][self.ctx.port]
+        if self.throw is not None:
+            if me["state"] in S.CATCHING and me["state"] < 219:
+                held = st["p"][self.ctx.target]["state"] in S.CAPTURED
+                if not self.asked and held and self.throw != "uthrow" and \
+                        "chase" not in self.player.without:
+                    # (asked for as the grab connects, thrown by the chase)
+                    self.asked = True
+                    self.player.chase(self.throw)
+                if self.player.chaser is not None:
+                    raw = self.controller.pad(st, tuple(self.ctx.their))
+                    if self.player.chaser is not None:
+                        return raw
+                    # (no table: the throw is still to be made, as told)
+                    self.player.let_go()
+                # (the stick from rest: one held since before is no throw)
+                from melee_engine import chase as CH
+                return CH.throw_pad(self.throw, me["facing"]) \
+                    if me["state"] == S.CATCH_WAIT and self.frame > 0 \
+                    else NONE
+            self.throw = None
+        raw = self.controller.pad(st, tuple(self.ctx.their))
+        if len(self.log) < len(self.player.decisions):
+            for f, move, share, _ in self.player.decisions[len(self.log):]:
+                self.log.append((f, "%s (%.0f%%)" % (move, share * 100)))
+        return raw
+
+    def plan(self, st, k):
+        if self.player.chaser is not None:
+            return self.player.chaser.plan(st, k)
+        # (a recovery is planned by its Pilot, frame by frame)
+        out = [] if self.player.pilot is not None else \
+            list(self.player.queue[:k])
+        return out + [NONE] * (k - len(out))
+
+    def stop(self):
+        self.controller.close()
+
+
+class Hybrid(Think):
+    """Two parts (hybrid.py): `body`, a step of its own ({"do":
+    "footsies"}), moves it and gives the drill its shape; the search plays
+    the interactions, from where they begin to when both stand free and
+    apart again. `close`: how near is an interaction already. A body
+    {"model": GOAL} is a trained model playing towards a goal: the drill
+    gives it (`ctx.model_body`)."""
+    name = "hybrid"
+
+    def __init__(self, ctx, spec):
+        super().__init__(ctx, spec)
+        from melee_engine import hybrid as H
+        body = spec["body"]
+        if "model" in body:
+            if getattr(ctx, "model_body", None) is None:
+                raise ValueError("no model to play the body of this drill")
+            part = ctx.model_body(body["model"])
+        else:
+            part = H.ScriptBody(lambda: make(ctx, body))
+        self.controller = self.driver = H.Driver(
+            part, self.player, H.Meeting(
+                ctx.port, ctx.target, ctx.react, ctx.half,
+                float(spec.get("close", H.CLOSE))))
+
+    def plan(self, st, k):
+        return super().plan(st, k) if self.driver.engine else \
+            self.driver.body.plan(st, k)
+
+
 # ---- the table --------------------------------------------------------------
 
 BEHAVIOURS = {
@@ -2249,10 +2513,12 @@ BEHAVIOURS = {
     "retreat": Retreat,
     "approach": Approach, "move": Move, "punish": Punish,
     "pressure": Pressure, "chase": Chase, "chain_grab": ChainGrab,
-    "play": Play, "recover": Recover,
+    "play": Play, "recover": Recover, "edgeguard": Edgeguard,
+    "think": Think,
+    "hybrid": Hybrid,
 }
 # in the scope, not built yet: a script naming them is refused
-NOT_BUILT = ("edgeguard",)
+NOT_BUILT = ()
 
 
 def _pair(v):
@@ -2279,6 +2545,20 @@ def _presses(v):
         isinstance(i.get("frame"), int) and i["frame"] >= 1 and
         isinstance(i.get("hold", 1), int) and i.get("hold", 1) >= 1
         for i in v)
+
+
+def _body(v):
+    """`hybrid`'s body: a model's goal, or one of the steps below that is
+    not itself in two parts."""
+    if not isinstance(v, dict) or len({"do", "model"} & set(v)) != 1:
+        return False
+    if "model" in v:
+        return set(v) == {"model"} and v["model"] != ""
+    name = v["do"]
+    return name in PARAMS and name not in ("hybrid", "think") and all(
+        k in PARAMS[name] and PARAMS[name][k][0](x)
+        for k, x in v.items() if k != "do") and all(
+        k in v for k in REQUIRED.get(name, ()))
 
 
 # each behaviour's own keys: a check of the value, and what it says
@@ -2352,7 +2632,18 @@ PARAMS = {
                    "times": (lambda v: isinstance(v, int) and
                              not isinstance(v, bool) and 1 <= v <= 8,
                              "1 to 8")},
-    "play": {},
+    "play": {}, "edgeguard": {},
+    "hybrid": {"body": (_body, 'a step that moves it, e.g. {"do": '
+                               '"footsies"}, or {"model": GOAL}'),
+               "close": (lambda v: isinstance(v, (int, float)) and
+                         not isinstance(v, bool) and 0 <= v <= 60,
+                         "units, 0 to 60"),
+               "throw": (lambda v: v in THROWS, ", ".join(THROWS))},
+    "think": {"throw": (lambda v: v in THROWS, ", ".join(THROWS)),
+              "tables": (lambda v: isinstance(v, bool), "true or false"),
+              "react": (lambda v: isinstance(v, int) and
+                        not isinstance(v, bool) and 1 <= v <= 60,
+                        "whole frames, 1 to 60")},
     "recover": {"budget": (lambda v: isinstance(v, int) and 8 <= v <= 200,
                            "routes a decision plays ahead, 8 to 200"),
                 "to": (lambda v: v in ("ledge", "stage"), "ledge or stage"),
@@ -2364,7 +2655,7 @@ PARAMS = {
                 "adapt": (lambda v: isinstance(v, bool), "true or false"),
                 "predict": (lambda v: isinstance(v, bool), "true or false")},
 }
-REQUIRED = {"approach": ("moves",), "move": ("name",),
+REQUIRED = {"hybrid": ("body",), "approach": ("moves",), "move": ("name",),
             "press": ("inputs",)}
 
 

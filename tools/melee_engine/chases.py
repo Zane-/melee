@@ -19,6 +19,7 @@ special, nothing). "caught": grabbed or hit again after the throw;
 "escaped": free and untouched for half a second.
 """
 import argparse
+import json
 import os
 import random
 import sys
@@ -65,7 +66,9 @@ class Player:
     it lands, the stick toward the opponent, away or neither; "none": no
     tech) and on its first free frame after that does `then`."""
 
-    def __init__(self, n, option, then, port=0, cpu=1, di=None):
+    def __init__(self, n, option, then, port=0, cpu=1, di=None, late=1):
+        self.late = late          # frames after the first it could act on
+        self.can = None           # the frame its state said it could
         self.n, self.option, self.then = n, option, then
         self.di = di              # the stick held while thrown (x, y)
         self.port, self.cpu = port, cpu
@@ -107,7 +110,14 @@ class Player:
         # on its first free frame (lying there: the first a getup can
         # begin on), one thing
         lying = me["state"] in (184, 192)
-        if self.acted is None and (S.free(me) or lying):
+        if self.can is None and (S.free(me) or lying):
+            self.can = f          # (a press now is a frame late)
+        if self.acted is None and self.late <= 0 and self.can is None:
+            row = look(self.n, self.port, self.cpu, [(1, {})], stop=0).rows
+            if row and row[0].a_state in tuple(S.FREE) + (184, 192):
+                self.acted = f    # the coming frame is the first it can
+        if self.acted is None and self.can is not None and \
+                f >= self.can + max(0, self.late - 1):
             self.acted = f
         if self.acted is not None and f < self.acted + 3:
             if lying or me["state"] in S.DOWN:
@@ -132,7 +142,7 @@ class Player:
 
 def chase_once(n, option, then, react=15, seed=1, percent=20.0, gap=12.0,
                throw="dthrow", ahead=True, reads=True, memory=None,
-               limit=420, show=False, di=None):
+               limit=420, show=False, di=None, late=1, engine=False):
     """One grab, throw and chase. Returns dict(end: "caught", "escaped" or
     "no throw", how (a grab or a hit), frames, stance, option (as the
     table named it), cover, back (frames the table took), log, memory)."""
@@ -147,13 +157,15 @@ def chase_once(n, option, then, react=15, seed=1, percent=20.0, gap=12.0,
     spec = dict(react=react, script=[
         {"do": "chain_grab", "throw": throw, "chase": True},
         {"do": "chase", "throw": throw, "ahead": bool(ahead),
-         "reads": bool(reads)}])
+         "reads": bool(reads)} if not engine else
+        # the general search in the place of its tables
+        {"do": "think", "throw": throw, "tables": engine != "alone"}])
     opp = Opponent(Here(n), 1, 0, spec, seed=seed, half=half, memory=memory)
-    player = Player(n, option, then, di=di)
+    player = Player(n, option, then, di=di, late=late)
     released = None
     base = None                   # their damage when the throw let go
     free_for = 0
-    end, how, f, chase = None, None, 0, None
+    end, how, f, chase, thought = None, None, 0, None, None
     for f in range(limit):
         st = n.state()
         me = st["p"][0]
@@ -161,6 +173,9 @@ def chase_once(n, option, then, react=15, seed=1, percent=20.0, gap=12.0,
         raw = opp.pad(st, mine)
         if opp.doing == "chase" and chase is None:
             chase = opp.cur
+        if opp.doing == "think":
+            thought = opp.cur
+            chase = thought.player.chaser or chase
         if player.thrown and released is None and \
                 me["state"] not in S.THROWN:
             released, base = f, me["percent"]
@@ -188,7 +203,11 @@ def chase_once(n, option, then, react=15, seed=1, percent=20.0, gap=12.0,
                option=chase.option if chase else None,
                cover=chase.cover if chase else None,
                back=chase.back if chase else None,
-               log=list(chase.log) if chase else [],
+               log=list((chase or thought).log) if chase or thought
+               else [],
+               # where it ended: units apart, and what the opponent did
+               apart=round(abs(me["x"] - st["p"][1]["x"]), 1),
+               doing=st["p"][1]["state"],
                memory=opp.ctx.memory)
     if show:
         print("    %s then %s (react %d): %s%s after %d frames; waited: %s; "
@@ -219,6 +238,10 @@ def main():
     ap.add_argument("--ahead", type=int, default=1,
                     help="0: the first version (stands, searches when it "
                     "has seen the option)")
+    ap.add_argument("--engine", nargs="?", const="tables", default="",
+                    choices=("tables", "alone"),
+                    help="behave.Think plays: the general search with the "
+                    "tables for its throws, or alone")
     ap.add_argument("--reads", type=int, default=1)
     ap.add_argument("--forget", action="store_true",
                     help="each chase with nothing remembered of the "
@@ -226,10 +249,16 @@ def main():
     ap.add_argument("--di", default="",
                     help="the stick held while thrown: in, away, down "
                     "(toward or away from the opponent)")
+    ap.add_argument("--late", default="1",
+                    help="frames after the first it could that it acts: 0 "
+                    "a perfect player, 1 (by default), or a range drawn "
+                    "from each time, 0-3")
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--show", action="store_true")
+    ap.add_argument("--json", help="every chase too, written here")
     args = ap.parse_args()
-    t0 = time.time()
+    lates = [int(x) for x in args.late.split("-")]
+    t0, every = time.time(), []
     cpus = TOP if args.cpu == "top" else args.cpu.split(",")
     for cpu in cpus:
         throw = args.throw or THROWS.get(cpu, ("dthrow", 20))[0]
@@ -250,11 +279,19 @@ def main():
                                 percent, throw=throw,
                                 ahead=args.ahead, reads=args.reads,
                                 memory=None if args.forget else memory,
-                                show=args.show,
+                                show=args.show, engine=args.engine,
+                                late=random.Random(
+                                    args.seed * 977 + run).randint(
+                                        lates[0], lates[-1]),
                                 di={"in": (1, 0), "away": (-1, 0),
                                     "down": (0, -1)}.get(args.di))
                             memory = {"chase": r["memory"].get("chase", {})}
                             caught += r["end"] == "caught"
+                            every.append(dict(
+                                {k: v for k, v in r.items()
+                                 if k not in ("memory", "option")},
+                                cpu=cpu, react=react, option=o, then=then,
+                                run=run))
                             key = "%s/%s" % (r["stance"], r["cover"])
                             ways[key] = ways.get(key, 0) + 1
                         print("%-15s %s react %2d  %-9s then %-9s caught "
@@ -264,6 +301,9 @@ def main():
                                       "%s x%d" % kv
                                       for kv in sorted(ways.items()))),
                               flush=True)
+    if args.json:
+        with open(args.json, "w") as f:
+            json.dump(every, f)
     print("%.0f s" % (time.time() - t0))
     return 0
 

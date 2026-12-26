@@ -67,13 +67,13 @@ condition `stunned` (`opponent-vocabulary.md`); the knockback's speed in a fight
 (`kvx`, `kvy`: where a hit will send it, known through its freeze);
 a check that asks for something only in some scenarios compares a measure to a scenario's
 number (`"at_least": "NEED"`, NEED 1 or 0), and an example input is left out of a scenario
-by a frame number that never comes (999). Not built (six rows; each says in
+by a frame number that never comes (999). Not built (five rows; each says in
 `data/courses/fox.md` what it needs): `fox-oos-choice` (out-of-shield answers the engine
 does not have as moves, and a contract that rules an answer out), `fox-shine-spike` and
 `fox-edgeguard-onstage` (an example found off the stage against each recovery),
 `fox-escape-pressure` (the engine's `pressure` leaves 15 to 40 frames between hits: a
 scripted string needs its own measurements), `universal-wall-tech` (the player launched at
-a wall), `fox-recovery-mixup` (no `edgeguard` behaviour).
+a wall). `fox-recovery-mixup` is a draft since 2026-12-26 (`edgeguard` built).
 From play (2026-11-25, the owner: "Every drill is supposed to feel realistic, not just
 robotic spawn and do something (except things like up throw kill confirm that are a
 specific action"): a drill's situation arises as it does in a match. The opponent begins
@@ -461,7 +461,8 @@ its proof, never written into one drill's file.
   state of `sense.FREE` out of one that is not), and an edgeguard's ends: `they_die` (the
   opponent's stock is lost: it enters a state of `dead`), `they_ledge` (it catches the
   ledge), `they_return` (it is back on the stage: on the ground and free to act, out of
-  the air or a landing's lag); all read from the opponent's state in the frame record
+  the air or a landing's lag); `returns`, a recovery's end, is `they_return` of the
+  player (hanging from the ledge is not back); the others all read from the opponent's state in the frame record
   (`opp_state`, `opp_air`, live and played ahead); `{"near": D}` (the fighters come
   within D units, centre to centre along the stage: D or less, more the frame before; D
   may be an expression: `{"near": 16, "after": {"frame": "GO"}}`, the punish's grab);
@@ -698,6 +699,15 @@ its proof, never written into one drill's file.
   the damage state the knockback gives, its speed and decay, its hitstun, the tumble),
   off the left or the right ledge as the runtime draws the side (the pause menu's CPU
   side: Random, Left, Right). `JsonDrill.launched` is what was drawn.
+
+  The player's `"launch"` (2026-12-26, for `fox-recovery-mixup`): the player begins each
+  try knocked off the stage, by a hit drawn from the same kind of list (its `"percent"` is
+  the player's damage; it says where they are, so no `x` or `percent` beside it). The
+  opponent then has `"inland"` in place of `x`, how far in from that ledge it stands, and
+  `"facing"` "stage", "ledge" or "either"; a hit's `"opponent": {"inland", "facing"}` goes
+  over them. A demonstration's hit is `"example": {"launch": [...]}` in the player's
+  block. An example's stick forward is toward the stage. Proof:
+  `python -u tests/engine/recovery_drill.py`.
 
   A player's `"percent"` may be `[LO, HI]` (2026-11-25, for `universal-crouch-cancel`):
   the damage is drawn for each attempt with the attempt's random numbers, and a

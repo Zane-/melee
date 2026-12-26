@@ -166,11 +166,11 @@ BUTTON_WORDS = {"jump": "X or Y", "shield": "L or R",
 # they_die: the opponent loses its stock (enters a state of "dead");
 # they_ledge: it catches the ledge (CliffCatch); they_return: it is back on
 # the stage, on the ground and free to act (out of the air or a landing's
-# lag): an edgeguard's ends
+# lag): an edgeguard's ends; returns: the same of the player (a recovery's)
 SIMPLE_EVENTS = ("start", "end", "airborne", "lands", "apex", "fast_fall",
                  "hit", "hitlag_last", "hitlag_end", "shot", "connects",
                  "shield_hit", "their_attack", "they_recover", "they_die",
-                 "they_ledge", "they_return")
+                 "they_ledge", "they_return", "returns")
 # health a shield loses in a frame only to a hit (held, it wears 0.14)
 SHIELD_HIT = 0.5
 # the opponent's attacks, for their_attack: Attack11 to AttackLw4 (jab to
@@ -262,13 +262,20 @@ SHIELD_WORN = 58.0
 # success too"); the pause menu's Swap changes it
 SWITCHES = ("manual", "success", "every")
 PLAYER_KEYS = ("x", "y", "air", "above", "ledge", "facing", "percent",
-               "inland", "held")
+               "inland", "held", "launch", "example")
+# a player's "launch": the player starts each attempt knocked off the stage
+# (a recovery), by a hit drawn as an opponent's is (LAUNCH_KEYS below); the
+# opponent then stands "inland" units in from that ledge, its "facing" as
+# the player's is there (STAND_FACING). "example": {"launch"}: the hit of a
+# demonstration
+PLAYER_EXAMPLE_KEYS = ("launch",)
 # a player who begins each attempt in the opponent's grab ("held": true):
 # a person's pad is kept from the game from the reset until the grab has
 # them, this many frames at most (the opponent's script grabs at once)
 HELD_MOST = 40
 OPPONENT_KEYS = ("character", "x", "facing", "percent", "inputs", "every",
-                 "react", "script", "loop", "launch", "example", "knockdown")
+                 "react", "script", "loop", "launch", "example", "knockdown",
+                 "inland")
 # an opponent's "knockdown": it starts each attempt knocked off its feet
 # where it stands (a tech chase's start: what it does on the floor is its
 # script's, the `tech` behaviour): the game's own launch from its place,
@@ -286,11 +293,12 @@ KNOCKDOWN_KEYS = ("knockback", "angle", "y")
 # "inland" and "y" may be [LO, HI] too, and "inland" below 0 (hit when
 # already past the ledge: an opponent off the stage); "hang": true: it
 # starts hanging from the ledge instead (no knockback); "player": where the
-# player stands for this hit ({"inland", "facing"}), over the scenario's.
+# player stands for this hit ({"inland", "facing"}), over the scenario's;
+# "opponent": the same of the opponent, in a player's launch.
 # The player's "inland" may be [LO, HI], their "facing" "stage" (their
 # back to the ledge), "ledge" or "either" (drawn)
 LAUNCH_KEYS = ("name", "knockback", "angle", "percent", "jump", "weight",
-               "inland", "y", "hang", "player")
+               "inland", "y", "hang", "player", "opponent")
 STAND_FACING = ("stage", "ledge", "either")
 # an opponent's "example": what it does in a demonstration (an example, a
 # mistake, the coach's replay) in place of its "script" and "launch": an
@@ -391,13 +399,14 @@ def value(x, nums):
                 names)
 
 
-def draw_launch(rng, hits, player=None):
+def draw_launch(rng, hits, player=None, other="player"):
     """One of an opponent's "launch" hits drawn by weight, and its numbers
     drawn from their ranges (LAUNCH_KEYS), with `rng`: {"name", "hang",
     "knockback", "angle", "percent", "jump", "inland", "y" (where it is hit
     from), "stand", "facing" (where the player stands, in from the ledge,
     and whether their back is to it: "stage", or "ledge")}. `player`: the
-    scenario's (its "inland" and "facing", which a hit's own go over)."""
+    scenario's (its "inland" and "facing", which a hit's own go over).
+    `other`: whose place that is, "opponent" in a player's launch."""
     def draw(v, default):
         if v is None:
             return float(default)
@@ -405,7 +414,7 @@ def draw_launch(rng, hits, player=None):
     h = rng.choices(hits, weights=[float(x.get("weight", 1))
                                    for x in hits])[0]
     pl = dict(player or {})
-    pl.update(h.get("player", {}))
+    pl.update(h.get(other, {}))
     facing = pl.get("facing", "stage")
     if facing == "either":
         facing = rng.choice(("stage", "ledge"))
@@ -778,7 +787,7 @@ def _problems(spec):
             isinstance(x, (int, float)) and not isinstance(x, bool)
             for x in v) and lo <= v[0] <= v[1] <= hi
 
-    def launch(hits, where):
+    def launch(hits, where, other="player"):
         if not need(isinstance(hits, list) and hits, where,
                     "a list of hits: {knockback, angle, percent, ...}"):
             return
@@ -805,13 +814,15 @@ def _problems(spec):
                  "number or [LO, HI]")
             need(span(h.get("y", 6), -80, 150), hw,
                  "y: units above the stage, a number or [LO, HI]")
-            hp = h.get("player", {})
+            hp = h.get(other, {})
             if need(isinstance(hp, dict) and set(hp) <= {"inland", "facing"},
-                    hw, "player: {inland, facing}"):
+                    hw, "%s: {inland, facing}" % other):
                 need(span(hp.get("inland", 20), 0, 150), hw,
-                     "player.inland: units, a number or [LO, HI]")
+                     "%s.inland: units, a number or [LO, HI]" % other)
                 need(hp.get("facing", "stage") in STAND_FACING, hw,
-                     "player.facing: stage, ledge or either")
+                     "%s.facing: stage, ledge or either" % other)
+            need(({"player", "opponent"} - {other}).isdisjoint(h), hw,
+                 "where the other one stands: %s" % other)
             if "name" in h:
                 need(isinstance(h["name"], str), hw, "name: words")
             extra = set(h) - set(LAUNCH_KEYS)
@@ -857,6 +868,22 @@ def _problems(spec):
             if pl.get("ledge"):
                 need(pl["ledge"] in ("left", "right", True), w,
                      "player.ledge: left or right")
+            elif "launch" in pl:
+                launch(pl["launch"], w + ".player.launch", "opponent")
+                need(isinstance(sc.get("opponent"), dict) and
+                     "launch" not in sc["opponent"] and
+                     "inland" in sc["opponent"], w,
+                     "player.launch: with an opponent that stands "
+                     "\"inland\"")
+                need(set(pl) <= {"launch", "example"}, w,
+                     "player.launch: says where they are and their damage")
+                ex = pl.get("example", {})
+                if need(isinstance(ex, dict) and
+                        set(ex) <= set(PLAYER_EXAMPLE_KEYS), w,
+                        "player.example: {%s}" %
+                        ", ".join(PLAYER_EXAMPLE_KEYS)) and "launch" in ex:
+                    launch(ex["launch"], w + ".player.example.launch",
+                           "opponent")
             elif "inland" in pl:
                 # standing that far in from the ledge the opponent is
                 # knocked off, their back to it ("facing": "ledge": facing
@@ -891,6 +918,8 @@ def _problems(spec):
                 need(pl["held"] is True and
                      isinstance(sc.get("opponent"), dict), w,
                      "player.held: true, with an opponent")
+            need("example" not in pl or "launch" in pl, w,
+                 "player.example: only with a launch")
             extra = set(pl) - set(PLAYER_KEYS)
             need(not extra, w, "player: unknown %s" % ", ".join(sorted(extra)))
         op = sc.get("opponent", "none")
@@ -901,9 +930,17 @@ def _problems(spec):
                 launch(op["launch"], w + ".opponent.launch")
                 need("inland" in pl if isinstance(pl, dict) else False, w,
                      "player.inland: where the player stands for a launch")
+            elif isinstance(pl, dict) and "launch" in pl:
+                need(span(op.get("inland"), 0, 150), w,
+                     "opponent.inland: units, a number or [LO, HI]")
+                need(not isinstance(op.get("percent"), list), w,
+                     "opponent.percent: a number, with a player's launch")
             else:
                 need(isinstance(op.get("x"), (int, float)), w,
                      "opponent.x: a number")
+            if "inland" in op:
+                need(isinstance(pl, dict) and "launch" in pl, w,
+                     "opponent.inland: with a player's launch")
             if "knockdown" in op:
                 kd = op["knockdown"]
                 need(isinstance(kd, dict) and
@@ -934,8 +971,10 @@ def _problems(spec):
                                                    op.get("script"))),
                             w + ".opponent.example", names))
             if "facing" in op:
-                need(op["facing"] in ("player", "away"), w,
-                     "opponent.facing: player or away")
+                need(op["facing"] in (STAND_FACING if "inland" in op
+                                      else ("player", "away")), w,
+                     "opponent.facing: player or away (with inland: "
+                     "stage, ledge or either)")
             if "percent" in op:
                 if isinstance(op["percent"], list):
                     # [LO, HI]: drawn for each try, as the player's (a

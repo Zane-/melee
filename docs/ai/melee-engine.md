@@ -134,7 +134,8 @@ frames run as a lookahead's do (undrawn, unheard, never ending the scene).
 line played for real does exactly the damage it was scored with (Falcon, 30 units from a
 standing Fox: short hop nair, forward smash, 27%); with a shielding player's inputs given,
 the attacks meet the shield; grab then throws are searched (a late move with a reduced
-budget, as 4Stockfish's); about 14,000 simulated frames a second on the unoptimised build.
+budget, as 4Stockfish's); about 14,000 simulated frames a second on the unoptimised build
+(the native build has been `-O2` since 2026-11-15; the timings of this section are older).
 
 Found on the way: a pure halving budget never reached a grab ranked sixth (it scores
 nothing until its throw); every one of the best twelve now gets a reduced share first, and
@@ -223,7 +224,7 @@ Dolphin slash, Shield Breaker, a grab). Several model processes share the GPU
 (`XLA_PYTHON_CLIENT_PREALLOCATE=false`; a third did not fit otherwise).
 
 Not yet: the blend live (its searches in the shadow: `LiveMind` does it for the engine
-alone); the drills on it; an optimised shadow build; a transposition table and the history
+alone); the drills on it; a transposition table and the history
 heuristic; several sampled futures of the player (determinized search across shadows);
 reinforcement learning (E6); adaptation (E7).
 
@@ -477,7 +478,7 @@ host commands.
 | Command | What |
 |-|-|
 | `launch P X Y PERCENT KB ANGLE DIR [JUMPS]` (`setup.c`) | a fighter knocked away by the game's own launch (`ftCo_8008DCE0`, as a throw's release calls it): the damage state its knockback gives, its speed and decay, its hitstun, the tumble. TM-CE's edgeguard event writes those itself (`Reset_CPU`, `src/edgeguard.c`); its hit strengths are the drill's. With the state reading H frames of hitstun, a jump pressed H - 1 frames later is the first that works (measured: a frame sooner is ignored) |
-| `route PORT TARGET HORIZON pads [| pads]` (`ahead.c`) | a way back played ahead and undone: PORT's pads, TARGET's (what the player is expected to do), until PORT has caught the ledge, stands on the stage and can act, is hit or grabbed, or is lost (dead, or under the lower blast line). The reply says which and when, where, the landing's frame and the first free one, how close the target's hitboxes came, how near the ledge it came (for routes that fall short), and with `routep` the path frame by frame and whether it could be hit on each. A route begun on the ledge ends on the ledge only once it has left it (a drop and a regrab). 22,000 frames a second headless: a 140-frame recovery in 6 ms |
+| `route PORT TARGET HORIZON pads [| pads]` (`ahead.c`) | a way back played ahead and undone: PORT's pads, TARGET's (what the player is expected to do), until PORT has caught the ledge, stands on the stage and can act, is hit or grabbed, or is lost (dead, or under the lower blast line). The reply says which and when, where, the landing's frame and the first free one, how close the target's hitboxes came, how near the ledge it came (for routes that fall short), and with `routep` the path frame by frame and whether it could be hit on each. `routeq` (and `routepq`) is over as lost as soon as the fighter falls 45 units under the ledge helpless, or with nothing left to press, instead of at the bottom: the same ends as `route` in 3,563 of 3,565 routes of eight characters (the two still in the air when `route` stopped). A route begun on the ledge ends on the ledge only once it has left it (a drop and a regrab). 22,000 frames a second headless: a 140-frame recovery in 6 ms |
 | `hitboxes PORT FRAMES pads` (`ahead.c`) | where a fighter's hitboxes would be, frame by frame, if it pressed that |
 
 **Where it is** (`recover.phase_of`), and what it does there:
@@ -744,7 +745,7 @@ character (`recover.TOOLS`); what a route comes to is the game's.
 Not yet: the other drills on the engine (E5: wavedash back, shine out of shield, then the
 rest, each with its contract); the slippi-ai body and model of the player in the drills;
 several futures of the player (a jump-in that lands whether they stop or go on); faster
-searches (an optimised build, fewer rollback pages scanned); TT and history; E6, E7.
+searches; TT and history; E6, E7.
 
 ## Answers ready before the player chooses: the tech chase (2026-11-24)
 
@@ -780,9 +781,8 @@ small enough to search whole before the player chooses (`tools/melee_engine/chas
    press then; "late": only if they do nothing in time.
 
 `table` is that tree as a table: each stance, and under it the answer to each option.
-`choose` takes a stance by what it is worth against this player (sure 1, late 0.3,
-weighed by how often they chose each option before, one more for each so that nothing is
-ruled out; a softmax: the best most often, never one only). When the option is seen its
+`choose` takes a stance (since 2026-12-24 by solving the table as a game: "The player's
+replies" below; before, the best on average with a late cover worth 0.3, by a softmax). When the option is seen its
 answer is played from that frame: the reaction is the reaction time, with nothing left to
 think about. The opponent's step is `chase` (`behave.Chase`); what the player chose is
 kept in its memory from try to try.
@@ -796,6 +796,634 @@ then standing, all four. Sheik reacting in 30 has no stance that covers all four
 no stance covers an option by reacting (the tech in place), its read is in the table, and
 loses to the other three: chosen 40 times of 40 against a player who has teched in place
 eight times, never against one who has shown nothing.
+
+### The player's replies: a matrix game (2026-12-24)
+
+The owner: "we definitely want to look into like the search tree". Where an answer is
+not sure the player can act before it lands, and what they then do is a further level:
+
+- **The replies** (`tree=N free=F` on the engine's timing scan, `src/host/engine.c`):
+  nothing, shield, spot dodge, roll in, roll away, jump in, jump away, down B, jab, grab,
+  each from the player's first free frame. The opponent's answers are played against
+  each in the game: caught 1, neither 0, hit first -0.5.
+- **The mix.** Neither sees the other's choice in time, so the outcomes are a matrix
+  game, solved by regret matching (`src/host/nash.c`; `engine solve ROWS COLS U...`
+  solves any): how often to give each answer, and `chance`, what that is worth whatever
+  the player does. Only the answers and replies that matter are searched: it starts from
+  a few and adds the best answer to the mix so far until none is better (a double
+  oracle).
+- **Late replies** (`slack=W,W,...`): how likely a reply is to begin 0, 1, 2, ... frames
+  after it could. Without it the tree assumes a frame-perfect player and calls answers
+  that catch people worthless. The weights in `chase.TREE` are a guess, not measured.
+- **The stances** against the player's options are a game of the same kind (`choose`): a
+  mix, so that no option is safe against it.
+- **Habits** (`prior`): the opponent plays as if the player repeats themselves with a
+  probability that grows with what it has seen (`TRUST` at most), and as if they know its
+  mix otherwise. A habit is read; a player who changes finds little left open.
+
+- **Sure answers first** (`sure=F`): the scan used to stop at three answers that connect,
+  even all late with a sure one still to come (7 of 99 cells). Past three it now goes on
+  with only what can still land before the player is free.
+
+Reaction 24, 20 chases each of 18 pairs of an option and what the player does next (a
+frame late), nothing remembered (`--forget`): the lowest pair, which is what a player who
+knows the opponent gets, and all 360:
+
+| | Before | Now |
+|-|-|-|
+| Sheik | 0 / 280 | 15 / 290 |
+| Captain Falcon | 0 / 232 | 4 / 170 |
+| Sheik, remembering | 18 / 352 | 18 / 341 |
+| Captain Falcon, remembering | 18 / 350 | 18 / 349 |
+
+The replies take longer than the grab can be held, so the table comes in parts: every
+way to wait by reacting, with its answers, before the throw; then, searched on while the
+throw plays, the reads, and what the player can reply to the answers that are not sure
+(`early`'s "rows"; `Chase._table_back`). In the client on the graphics card, frames after
+the grab, middle of 27 throws (a machine that was also training a model): ways to wait 16
+(24 of 27 before the throw), the whole table 44 (13 of 27 before the opponent can act, all
+before the tech is seen). An opponent that has to choose how to wait before the whole
+table is there takes its late answers for what the last table like it found
+(`chase.learn`, `recall`).
+
+Captain Falcon has no way to wait that covers a tech in place by reacting in 24 frames, so
+he guesses: fewer catches in all, and no option that always escapes.
+
+The game's own code is untouched. A search without `tree=` answers as it did before.
+`chases.py --forget` keeps no memory: its lowest row is what a player who knows the
+opponent would do. `--late N` or `--late 0-3` is how late the stand-in replies.
+
+`tests/engine/chase.py` checks the solver on games with known mixes, and plays the tree's
+answers against its replies frame by frame in the game: each comes to what the tree said.
+
+### The general tree (2026-12-24)
+
+The owner: "Is it only a tech chase search tree? Was meant to be a general engine". The
+tree above knows one situation: four options, one answer, one reply. `game=1`
+(`src/host/engine_game.h`; `search.game` in Python) starts from any position:
+
+- **Both sides choose** among the macros their fighter's state allows (on the ground, in
+  the air, in shield, holding a grab, lying down, on the ledge), each begun on its own
+  first free frame. A side that is still busy goes on with what it does.
+- **An exchange** ends when a side can act again, and no sooner than `react` frames unless
+  something connected: what the other chose could not have been seen before.
+- **Its outcomes are a matrix game** scored by damage, stocks, place, hitstun and lag,
+  `width` moves a side at first, one of each kind (defend, strike, grab, retreat,
+  approach, wait), then those left out come in one by one until none beats the mix.
+- **Deeper**, the cells both mixes meet in most are searched on from where they end, one
+  at a time, the game solved again after each: there is an answer at any moment.
+
+What it leaves out: a side free early waits for `react` before it chooses again (a jab
+into a jab is not found unless the first connects); a hit fighter does not steer its
+flight; no transposition table. No drill uses it yet.
+
+**Spread over copies** (`tools/melee_engine/general.py`, `think`). Settling one exchange in
+one game took 386 ms (median of 18 positions, 19 to 1,069). Its parts depend only on the
+position, so forked copies standing at the same frame take them one at a time: `list=1`
+(what each side may do), `try=SIDE:MACRO` (one move alone), `a=PADS b=PADS` (one pair, and
+with DEPTH over 1 searched on from its end). The choosing between them is done in Python.
+Measured on the same 18 positions (2026-12-24): one exchange settled in 107 ms (median;
+worst 254) with 8 copies, 86 (worst 200) with 12. Held to 100 ms it loses 0.4 to 0.7
+points against the best reply (median; one game: 14.3), though 17 of 108 answers still
+lost more than 5: when time ran out, moves that had just come in were guessed from their
+solo trials, looked better than all that had been played and got most of the mix. Such a
+pair now counts as no better than the worst its move has shown (`wary`; mean loss 3.8 to
+2.3 with 8 copies, no change with 12). Playing only the pairs the mixes use would save
+nothing (250 against 254, simulated). Deeper, each copy but one searches on from a pair of
+its own and is given the next as soon as it is back: busier than in rounds (56 against 46%
+of a second with 8 copies), but the answers are no better, whatever `DEEP` is. Against a
+table with every pair searched three deep a whole second's answer still loses 8 points
+(median): only the pairs both would play are searched on, and what a player could do
+instead is judged one exchange deep.
+
+So the moves nearly as good as the mix are searched on too (`RIVAL`, `NEAR`). Left until
+it is done (3.7 s, median, 12 copies) it now loses 0.4 points against that table on the 18
+positions and 0.8 on 12 others (medians; without: 5.0 and 3.1, done sooner). Within a
+second there is time for about half of the pairs it wants: 2 points better on average with
+12 copies at 300 ms (30 positions, 95%: 0 to 4), no sure gain with 8 or at 100 ms.
+Moving the unsearched pairs by what searching changed the others (`SHIFT`) did not help.
+
+Beside the client (off screen, at the console's pace, a thought of 100 ms from 8 fresh
+copies every 30 frames): the frame pays 3.5 ms for its one fork, the other seven copies
+take 24 ms, so an answer takes 132 ms. (They took 48: the game had run rollback once, and
+each first copy wrote over that old mirror, shared, page by page. `host_rb_start` lets go
+of it.) Frames over 18.5 ms: 1% without it, 6% with it. Not Python (thinking in another
+process is as late) and not the fork: the game's drawing takes 12 ms of a frame's
+processor time on a fast core, and beside busy copies the system moves it to an efficiency
+core two thirds of the time, where it takes 21 (a processor with both kinds). So the
+window build keeps to the fast cores where the system says which they are, and its copies
+have every core (`src/host/cores.c`; `MELEE_ALL_CORES=1` turns it off;
+`tests/native/cores.py`): 0.4% of frames late without thinking (1.8% before), 2.2% with it
+(5.0%), 4 of 581 while it thinks (71 of 579) but for the fork's own frames.
+
+Two faults of its score, found by playing it: a hit fighter about to land with no tech
+planned was worth its hitstun alone, so not teching looked free (it now counts the bounce
+and the floor); and with the other fighter past the ledge the centre was the best place to
+stand (now that ledge is).
+
+Three more, found the same way and fixed for this search only (the older ones must go on
+saying what they said): `stage_half` takes the ledge on floor line 0 for none, and Final
+Destination's is, so the stage ended at 60 and not 85.6 and beside the ledge counted as
+off it (`game_half`); its techs were pressed at once and the stick let go, so a throw that
+lands on the 22nd frame was never teched and every tech was the one in place; and its
+getups were pressed in the bounce, where they do nothing. The older searches still have
+all three.
+
+**An opponent that plays by it** (`tools/melee_engine/player.py`; in the client, "Engine"
+among the models in Versus and the Lab). When what it was doing runs out it searches from
+the frame it will be free on, 18 frames ahead or as many as an answer takes, in a copy of
+the game played on to there (`go=1`), and draws one of its moves by their shares. Off the
+stage it is the edgeguard drill's recovery. Against the game's CPU, as fast as it goes:
+`python tools/melee_engine/player.py fox marth --cpu 9`.
+
+How good it is: `python tools/melee_engine/judge.py` plays it against slippi-ai's Master
+model (on the processor; `--without home,habits,kept --without none` compares versions,
+`--seeds N`, `--copies N`, `--out DIR` keeps the matches). Not against the game's CPU: a forked copy runs
+that CPU's own brain, so the frames it "has not seen" are played exactly as they then
+happen, and it wins 78 stocks to 2. `--model cpu` still shows the faults it has when winning.
+
+Off the stage a position is worth what comes of it: `game_returns` plays a side home (the
+rest of its pads, its jumps, up B aimed at the ledge, at once or first drifting in) and one
+that does not get there has lost the stock. Asked by hand: `back=SIDE`; left out: `home=0`.
+Against recover.py's Pilot at 45 spots (5 characters) it is right at 40 and never says
+"back" where the Pilot fails; it says "lost" of Marth from far out without his jump (side B)
+and of Jigglypuff without hers. A call costs 3 ms in the middle and up to 40, so answers
+are remembered by where the fighter was; with somebody off the stage a decision of 100 ms
+still plays 94 pairs, not 283. It stops the player falling by itself: against the CPU 2
+stocks lost in 24 minutes, 12 without (and before it drifted in when helpless).
+
+Measured 2026-12-24, Final Destination, 100 ms a decision, 20 matches of 120 s each (a
+minute, with the range 95% of resampled runs fall in):
+
+| Version | Stocks lost | Won | Dealt | Taken |
+|-|-|-|-|-|
+| none of the three | 1.35 (1.18-1.52) | 0.23 (0.10-0.33) | 67 (57-78) | 192 (179-206) |
+| the way home only | 1.48 (1.25-1.70) | 0.25 (0.15-0.35) | 59 (52-67) | 198 (177-219) |
+| `Habits` only | 1.48 (1.27-1.68) | 0.33 (0.20-0.45) | 62 (54-71) | 196 (184-209) |
+| foreseen hits kept only | 1.43 (1.23-1.60) | 0.35 (0.20-0.50) | 68 (59-79) | 193 (179-207) |
+| all three | 1.43 (1.25-1.60) | 0.28 (0.17-0.38) | 66 (57-76) | 199 (188-210) |
+| all, reaction 12 | 1.38 (1.23-1.52) | 0.42 (0.25-0.60) | 78 (66-89) | 188 (173-202) |
+| all, reaction 0 | 1.40 (1.23-1.60) | 0.30 (0.17-0.42) | 56 (47-66) | 182 (168-197) |
+| as it is (way home mended, hits kept) | 1.40 (1.20-1.62) | 0.25 (0.15-0.35) | 67 (56-78) | 195 (183-207) |
+
+None is clearly better or worse than another against the model. `Habits` is off
+(`without=("habits",)`): with it the player was where the copy had them in 47% of the
+decisions, 50% when they are taken to hold what they hold.
+
+**Several guesses at once** (`tools/melee_engine/worlds.py`; off until it is shown to help).
+What the player does in the unseen frames was guessed right about half the time, and a move
+made for the other half's position hits nothing. The search stands copies in up to three
+guesses of it (they hold what they hold; they do again what they have been doing; they
+begin what the last search would have them do), each believed as often as it has been
+right, and solves for one mix of its own moves against all of them, the player's best reply
+in each (`host_nash_worlds`, `src/host/nash.c`). One exchange deep.
+
+It does not help, measured 2026-12-25 with 12 copies and 100 ms (a minute, as above):
+
+| Version | Matches | Stocks lost | Won | Dealt | Taken |
+|-|-|-|-|-|-|
+| one guess, reaction 18 | 20 | 1.52 (1.35-1.68) | 0.23 (0.10-0.35) | 59 (50-68) | 200 (189-212) |
+| several, reaction 18 | 20 | 1.55 (1.30-1.80) | 0.40 (0.28-0.53) | 70 (60-81) | 205 (192-217) |
+| one guess, reaction 12 | 60 | 1.33 (1.23-1.43) | 0.47 (0.41-0.54) | 83 (77-89) | 179 (172-187) |
+| several, reaction 12 | 60 | 1.46 (1.35-1.57) | 0.58 (0.52-0.66) | 85 (79-91) | 188 (180-195) |
+
+At reaction 12, several against one: stocks -0.02 (-0.20 to +0.16), damage -6 (-21 to +9).
+After 20 matches it led by 0.70 stocks won to 0.38; in the 40 after that it was behind. The
+guesses are too alike: 61% of the decisions had one left after those that end in the same
+place were merged, and one of them was right in 66% of the decisions against 62%. And the
+copies are shared: with three guesses time ran out before any pair was played in 31%.
+
+**Can a trained model foresee the player?** Better than holding, not by much
+(`python tools/melee_engine/foresee.py --out DIR`, 2026-12-25). Eight matches against
+Master, 5,648 positions; each guess of the next pads played in a copy of the game with the
+engine's own real pads. Right (within one unit) and in the same state after 12 and 18 frames:
+
+| Guess | Right, 12 | Same state, 12 | Right, 18 | Same state, 18 |
+|-|-|-|-|-|
+| hold | 57% | 54% | 42% | 41% |
+| `Habits` | 54% | 54% | 39% | 41% |
+| `ModelPlayer.predict`, Grandmaster | 47% | 54% | 36% | 46% |
+| `follow.py`, Grandmaster | 63% | 71% | 49% | 59% |
+| `follow.py`, Diamond | 62% | 66% | 46% | 53% |
+| `follow.py`, the pairing's specialist | 60% | 68% | 46% | 58% |
+| `follow.py`, Master itself (the best there is) | 64% | 69% | 49% | 57% |
+
+`predict` goes on from the model's own samples; `tools/melee_actor/follow.py` keeps the
+policy's memory where the player's pads are all known and plays on from there, as it was
+trained. Grandmaster foresees Master as well as Master does: what is left is the dice it
+rolls. Alone on the processor 5 ms a frame and 32 ms for 12 frames ahead (49 for 18).
+Nobody has measured it on a person.
+
+**Playing by it** (`Player`'s part "model", off: `human.Foresight`, told every frame, in a
+process of its own; where it does not answer in time, they hold). It does not play clearly
+better. Reaction 12, 12 copies, 100 ms, 60 matches each planned beforehand, a decision there
+only after the time it really took (`judge.py`; a minute):
+
+| Version | Lost | Won | Dealt | Taken | Right | Same state |
+|-|-|-|-|-|-|-|
+| they hold | 1.46 (1.36-1.56) | 0.47 (0.38-0.55) | 83 (78-89) | 180 (172-189) | 61% | 59% |
+| Grandmaster foresees | 1.44 (1.33-1.56) | 0.50 (0.42-0.57) | 87 (80-93) | 175 (168-182) | 67% | 73% |
+
+Stocks +0.05 (-0.12 to +0.23), damage +9 (-6 to +23). Attacks hit 40% against 39%, were
+beaten 19% against 21%. With Master foreseeing itself, over the first 20 of those pairings
+and seeds, it does as Grandmaster does there (stocks +0.28 against +0.12 over holding,
+damage +25 against +27). So not knowing the unseen frames is not what mostly loses it its
+matches. An answer took 41 ms (15 of 16,804 too late), a decision 162 ms of its 200 against
+123, 2% of them late against 0.2%. The model is kept on the processor's fast cores: on
+slow ones one in eight was late.
+
+**Tech chases stay with their tables** (measured 2026-12-25 on Falco, `chases.py --engine`,
+240 chases a row, the player acting 0 to 3 frames late). Alone, the search caught as many as
+the tables only for Sheik at reaction 15 (240 of 240 each). Sheik at 24: 136 against the
+tables' 221 (197 with nothing remembered); Captain Falcon at 15: 125 against 240; at 24: 77
+against 228 (126). It plans from one guess of the frames it has not seen, a player who
+presses nothing, so for a missed tech. So `Player` gives its throws at the floor to
+`behave.Chase`, as it gives recoveries to the Pilot (`without=("chase",)`: the search alone;
+`chases.py --engine alone`). Only after its own throws: a knockdown by a hit is still the
+search's. So handed over, on the same rows and seeds:
+
+| 240 chases each | Tables | The search, its throws to the tables | The search alone |
+|-|-|-|-|
+| Sheik, reaction 15 | 240 | 240 | 240 |
+| Sheik, 24 | 221 | 225 | 136 |
+| Captain Falcon, 15 | 240 | 240 | 125 |
+| Captain Falcon, 24 | 228 | 220 | 77 |
+
+All eleven, the stand-in drawing its tech (`--each`'s mix, 660 a cell): 615 against 618 at
+reaction 15, 425 against 446 at 24. Single characters differ by up to 26 of 60 at 24, both
+ways: the draws are twelve. Jigglypuff catches 25 of 60 at 15 either way. **An up throw is
+left to the search**: waiting for a tech after one let its combo go (Marth at 0%: 16.3 damage
+before the player was free, 7.5 with a chase; Fox 26.9 and 19.0). At 60 frames a second, six
+throws each, the search alone against the tables: Captain Falcon's down throw at 0% 14.8 and
+20.0, at 120% 13.2 and 16.2; Marth's at 0% 16.2 and 19.5; Sheik's at 100% 21.7 and 16.5.
+
+**In a drill** (the owner, 2026-12-25: "Our own AI model for the macro shape of the drill,
+but the engine to make fine adjustments when interactions demand it"). `think` hands a
+script's opponent to the search. `hybrid` (`tools/melee_engine/hybrid.py`) has two parts: a
+body moves it (a script's step, or the goal-following Fox model once that is ready), and
+the search plays each interaction. It takes over with the pads the body had already
+decided, since it answers for a frame its reaction ahead, and gives the fighter back when
+both stand free and apart. `tests/engine/hybrid.py` checks who has it when, without the
+game; `tests/engine/think.py` runs `think` in it. No drill uses either.
+
+**Against pressure on its shield** (`think` once its shield is hit, on the setup of
+`fox-shield-pressure`: nine opponents, eight runs each, 72 a cell, a scripted Fox; the drill
+and "15" at the drill's own reaction time of 15 frames; headless, one move deep). How often
+it punished Fox; in nearly all other runs the pressure beat it. The gap: actionable frames
+between Fox's first two hits.
+
+| Fox's pressure (gap) | Drill, grabs at once | Drill, holds one hit | `think`, 15 | 14 | 12 |
+|-|-|-|-|-|-|
+| tightest (4) | 0 | 0 | 1 | 1 | 3 |
+| multishine (4) | 0 | 0 | 0 | 1 | 2 |
+| 2 frames late (6) | 0 | 62 | 0 | 0 | 13 |
+| 5 late (9) | 64 | 64 | 36 | 46 | 52 |
+| 10 late (14) | 64 | 64 | 58 | 53 | 62 |
+| stops after one hit | 72 | 0 (shield breaks) | 70 | 62 | 63 |
+| crosses up | 0 | 0 | 19 | 23 | 18 |
+
+It varies its answer (a grab 30 of 72, up smash, spot dodge, down special, jump) and answers
+a cross-up, but hardly ever holds through the first gap. As a third answer beside the drill's
+two (the average of the two, worked out from these runs; percent punished):
+
+| | Today | 15% at 15 | 30% at 15 | 15% at 12 | 30% at 12 |
+|-|-|-|-|-|-|
+| tightest | 0 | 0.2 | 0.4 | 0.6 | 1.2 |
+| 2 late | 43 | 37 | 30 | 39 | 36 |
+| 5 late | 89 | 83 | 77 | 86 | 84 |
+| 10 late | 89 | 88 | 86 | 89 | 88 |
+| crosses up | 0 | 4 | 8 | 4 | 7 |
+
+Mistakes would go unpunished more often than today, so no drill has it. `check.py` on copies
+of the drill with `think` in every attempt (Fox): every example passes, 11 of the mistakes
+fail on "Hit", not on the "Shield grabbed" they name. `think` takes a `react` of its own.
+
+**The hybrid with a script's body** (Marth and Sheik against a scripted Fox that dash
+dances, walks in, attacks or shields; reaction 18, headless; about 8 minutes a row).
+`Meeting` holds on for CALM frames, and until what the engine began is played out: without
+the latter it gave the fighter back when the player was near again, for a frame or two.
+
+| Body, CALM | Engine's share | Taken back within 30 frames | Dealt / taken a minute |
+|-|-|-|-|
+| footsies, 12: Marth | 78% | 13 of 42 | 146 / 45 |
+| 8 | 75% | 15 of 53 | 146 / 41 |
+| 6 | 73% | 10 of 55 | 136 / 41 |
+| 4 | 72% | 8 of 55 | 143 / 34 |
+| footsies, 12: Sheik | 73% | 27 of 74 | 175 / 34 |
+| 8 | 73% | 32 of 84 | 175 / 35 |
+| 6 | 79% | 26 of 72 | 213 / 44 |
+| 4 | 73% | 30 of 83 | 190 / 43 |
+| approach, 12: Marth (and one who stands still) | 90% | 28 of 53 | 230 / 47 |
+| approach, 12: Sheik (the same) | 85% | 30 of 75 | 263 / 54 |
+
+9 to 13% of the engine's frames had no reason left, 1 to 4% waited for CALM alone: mostly its
+own move was still going (its fighter not free, or `at_rest` false). Over the 64 runs of a
+CALM (both fighters) the engine's share is 75, 74, 76 and 73% for 12, 8, 6 and 4 (standard
+deviation between runs 14 to 15), and every other measure overlaps too. So CALM stays 12; CLOSE
+10 and 28, ROOM 2 gave nothing clearly better (three runs each). **A body must come in by
+itself**: with footsies at a distance as its body it never attacked a player who stands
+still; with `{"do": "approach", "moves": ..., "wait": [20, 80]}` it does (Marth 49 connects
+in 1.7 minutes, Sheik 71 in 1.5). While the engine has it and neither is hit or held, they are
+within 30 units 70 to 96% of the time; its fighter drifts away on balance and the player
+comes in, but beside a player who only shields it stays by its own choice. Pads promised at a takeover are
+the ones played but for 1 to 4% of them, mostly after a hit or a fall in between.
+
+**With the Fox model as the body** (an experiment on an unscored mid-run checkpoint, the
+goal a dash dance 40 to 60 units away; Fox against scripted Foxes and Marths, 50 runs, 11.3
+minutes; not in this branch). The handover works: 161 takeovers, control back to the engine
+within 5 frames of a handback once in 111, within 30 frames 30 times; no pad late headless.
+At 60 frames a second, searches in forks: every frame of the
+engine's under 6 ms, a takeover 1.4 ms at most. But a script asks its step for the pads to
+come each frame (`sense.ask`), and right after a handback the model has none: `ModelBody`
+with its `wait` of 1 s held 11 of 11 handbacks for 22 to 63 ms. With `wait` 0 no frame was
+over 9 ms, and 2 pads in 0.9 minutes came late. So `wait` 0 beside a live game.
+
+### Edgeguarding: the search as the guard (2026-12-25)
+
+No drill has an opponent that edgeguards. Measured as one: the player is off the stage and
+recovers (`recover.Pilot`, its usual reaction of 15 frames; Fox and Marth), started as
+`fox-edgeguard` starts its opponent (its ten kinds of start, both sides, none without a way
+back), and `think` guards. Beside it a simple guard: it stands 6 units in from the ledge and
+runs `punish` whenever the player is committed within 35 units. Headless, 60 tries a row,
+the same starts in every arm. With a guard that does nothing the player got back 120 of 120.
+
+| Guard, reaction | Stocks taken | Guard lost its own (never hit) | Tries with a hit | Player back | Guard's frames standing still, off the stage, on the ledge |
+|-|-|-|-|-|-|
+| `think`, 15 | 24 of 480 (5%) | 2 (2) | 34% | 453 | 12%, 1.3%, 0.2% |
+| `think`, 18 | 25 of 480 (5%) | 3 (3) | 32% | 454 | 14%, 1.2%, 0.2% |
+| simple, 15 | 45 of 480 (9%) | 32 (23) | 41% | 423 | 19%, 3.1%, 0.0% |
+| simple, 18 | 53 of 480 (11%) | 23 (16) | 41% | 419 | 19%, 3.2%, 0.0% |
+
+(The simple guard has no way back of its own: off the stage it falls, also once the player
+is back.) By guard and recovering fighter, each cell 60 tries:
+
+| Who, guard and reaction | Stocks | Lost its own (never hit) | Tries with a hit | Hits off / on the stage | Back | Still, longest |
+|-|-|-|-|-|-|-|
+| Fox against Fox, `think` 15 | 3 | 0 (0) | 14 | 4 / 15 | 57 | 12%, 43 |
+| Fox against Fox, `think` 18 | 2 | 0 (0) | 19 | 4 / 36 | 58 | 14%, 68 |
+| Fox against Fox, simple 15 | 5 | 4 (4) | 19 | 7 / 23 | 53 | 19%, 125 |
+| Fox against Fox, simple 18 | 4 | 4 (4) | 22 | 10 / 20 | 53 | 20%, 132 |
+| Fox against Marth, `think` 15 | 1 | 0 (0) | 11 | 4 / 10 | 59 | 13%, 46 |
+| Fox against Marth, `think` 18 | 0 | 0 (0) | 14 | 13 / 13 | 60 | 14%, 55 |
+| Fox against Marth, simple 15 | 8 | 5 (5) | 31 | 12 / 36 | 50 | 21%, 126 |
+| Fox against Marth, simple 18 | 7 | 3 (3) | 28 | 16 / 33 | 51 | 20%, 129 |
+| Marth against Fox, `think` 15 | 5 | 0 (0) | 19 | 8 / 20 | 55 | 11%, 36 |
+| Marth against Fox, `think` 18 | 3 | 0 (0) | 20 | 4 / 25 | 57 | 13%, 46 |
+| Marth against Fox, simple 15 | 11 | 12 (7) | 29 | 12 / 31 | 46 | 16%, 142 |
+| Marth against Fox, simple 18 | 12 | 6 (4) | 32 | 14 / 43 | 46 | 14%, 136 |
+| Marth against Marth, `think` 15 | 6 | 0 (0) | 32 | 9 / 30 | 54 | 10%, 46 |
+| Marth against Marth, `think` 18 | 5 | 0 (0) | 24 | 5 / 28 | 55 | 14%, 66 |
+| Marth against Marth, simple 15 | 8 | 4 (4) | 30 | 12 / 29 | 49 | 15%, 151 |
+| Marth against Marth, simple 18 | 11 | 1 (1) | 27 | 10 / 21 | 49 | 16%, 120 |
+| Sheik against Fox, `think` 15 | 3 | 1 (1) | 29 | 8 / 51 | 55 | 11%, 45 |
+| Sheik against Fox, `think` 18 | 6 | 1 (1) | 23 | 4 / 41 | 54 | 14%, 37 |
+| Sheik against Fox, simple 15 | 7 | 0 (0) | 26 | 8 / 32 | 53 | 20%, 125 |
+| Sheik against Fox, simple 18 | 4 | 2 (0) | 22 | 10 / 39 | 56 | 20%, 125 |
+| Sheik against Marth, `think` 15 | 2 | 0 (0) | 19 | 2 / 27 | 58 | 12%, 46 |
+| Sheik against Marth, `think` 18 | 2 | 1 (1) | 20 | 5 / 31 | 57 | 14%, 73 |
+| Sheik against Marth, simple 15 | 1 | 3 (3) | 37 | 10 / 35 | 58 | 20%, 123 |
+| Sheik against Marth, simple 18 | 1 | 4 (4) | 36 | 12 / 35 | 58 | 19%, 126 |
+| Captain Falcon against Fox, `think` 15 | 3 | 0 (0) | 17 | 10 / 15 | 57 | 12%, 51 |
+| Captain Falcon against Fox, `think` 18 | 4 | 1 (1) | 13 | 4 / 19 | 56 | 14%, 55 |
+| Captain Falcon against Fox, simple 15 | 2 | 3 (0) | 9 | 2 / 9 | 58 | 21%, 125 |
+| Captain Falcon against Fox, simple 18 | 4 | 3 (0) | 10 | 1 / 10 | 56 | 22%, 118 |
+| Captain Falcon against Marth, `think` 15 | 1 | 1 (1) | 22 | 2 / 27 | 58 | 12%, 46 |
+| Captain Falcon against Marth, `think` 18 | 3 | 0 (0) | 20 | 5 / 20 | 57 | 13%, 55 |
+| Captain Falcon against Marth, simple 15 | 3 | 1 (0) | 16 | 5 / 13 | 56 | 22%, 118 |
+| Captain Falcon against Marth, simple 18 | 10 | 0 (0) | 18 | 5 / 15 | 50 | 23%, 121 |
+
+**Not good enough for a drill.** It is safe (5 stocks lost of 960 tries, never hit: Sheik's
+up B past the edge twice and an attack over it once, Captain Falcon's side B off the
+stage twice)
+and it is weak: it stays on the stage, shuffles
+and shields within 20 units of the edge, never holds the ledge, and hits the player mostly
+once they are back on the stage. Standing still is not the fault (73 frames at most). The
+faults, from its own decisions while the player was out (12 tries each for Marth and Sheik):
+
+- It asks of a player off the stage only whether a plain way home or two, flown against a
+  guard who does nothing, gets there (`game_returns`). Where neither does it counts the
+  stock as taken already: 26 of 85 and 32 of 88 of its plans were worth 100 points and more.
+  Then nothing it could do is worth more than waiting. The player has other ways and uses them.
+- Where one does, the ways back are not the player's choices in its matrix. It guards
+  against their next move, not against where they are going to be.
+
+What it needs is what the tech chase has: a table of the player's ways back (the routes
+`recover.py` already plays ahead: `candidates`), an answer to each searched while they are
+still in hitstun, the ledge held and hits off the stage among them (only with a way back of
+its own), a way to wait, and the answer on the frame the route shows. Built the same day: the
+next section.
+
+### Edgeguarding with their ways back known: the table (2026-12-25)
+
+`tools/melee_engine/edgeguard.py`, the behaviour `edgeguard`, and the general player's use of
+it (`Player.without` "edgeguard" plays without; so `think` and `hybrid` have it, and
+`"tables": false` leaves it out). The three parts are the tech chase's:
+
+- **Their ways back** are the routes `recover.decide` plays ahead (its `collect`), from where
+  the player is, five at most kept to stand for the rest. A way shows on the frame it parts
+  from the others and is seen the reaction time later.
+- **The guard's waits**: where it is, 5, 16 or 30 units in from the edge, or on the ledge,
+  taken by a recipe played ahead (a wavedash back or a hop, the run-up found in the game). A
+  way no wait answers well may be answered without waiting to see it (a read).
+- **An answer to each way out of each wait**, searched from the frame it is seen; from the
+  ledge the attack, up and then a move, or dropped with the jump and an aerial. The ledge held
+  is itself the answer to a way that only reaches the ledge. "Sure" if it lands before the
+  player can do anything about it, else "late" (what each is worth: "When a sure answer
+  misses", below). What a hit is worth is the share of the player's routes home that it
+  leaves.
+
+An answer counts only if the guard, having played all of it and hit nothing, stands on the
+stage or has a route *onto the stage* (`safe`): the ledge does not count, since the player may
+hang from it by then. The waits against the ways are a matrix game (`chase.choose`), the
+player's habits leaning it within the same trust limit. The table is made again every 26
+frames, when the player is on none of its ways, or is hit; what it changes begins the reaction
+time after the position it was made from. Off the stage with nothing left to press, the guard
+goes back the way recover.py does. Once the player hangs or stands, the engine plays on.
+
+**"Already dead", measured alone first.** While the player was out, 30% of the old guard's
+decisions (735 of 2,481) counted the stock as taken, and in 77% of those (565) the player got
+back. With that rule off (`without` "home") 4% did. The play did not change: 33 stocks of 480
+against 29 of 466. The rule was wrong and was not what made it weak.
+
+**A lookup that took thirty times the game.** Searches now and then took 5 to 13 seconds.
+93% of that was `host_dat_element` (`src/host/archive.c`): Final Destination's moving
+background asks for "the next joint" of its model each frame while parts of it play, and each
+was found by going through the stage file's whole table. The places found are now kept
+(`src/host/places.c`, outside the memory a rewind puts back: kept inside it they were forgotten
+with every line the engine tried), each asked of the archive again before it is used. It was in every program on the native build. A
+copy of the game that did not answer in time is also no longer asked again (`fork.py`): its
+late answer was read as the answer to the next question.
+
+**Measured** as the section before measured the search (the same 480 starts a line, headless):
+
+| Guard, reaction | Stocks taken | Its own lost (never hit) | Tries with a hit | Player back | On the ledge |
+|-|-|-|-|-|-|
+| `think` with the table, 15 | 164 of 480 (34%) | 3 (2) | 47% | 313 | 17% |
+| `think` with the table, 18 | 133 of 480 (28%) | 4 (3) | 37% | 344 | 18% |
+| `think` without it, 15 / 18 | 24 / 25 (5%) | 2 / 3 | 34% / 32% | 453 / 454 | 0.2% |
+| simple guard, 15 / 18 | 45 / 53 (9%, 11%) | 32 / 23 | 41% | 423 / 419 | 0% |
+
+| Guard against | Stocks at 15 / 18, of 60 | Its own lost | Tries with a hit |
+|-|-|-|-|
+| Fox against Fox | 33 / 29 | 0 / 0 | 27 / 24 |
+| Fox against Marth | 18 / 17 | 0 / 0 | 28 / 21 |
+| Marth against Fox | 27 / 15 | 0 / 0 | 33 / 29 |
+| Marth against Marth | 12 / 11 | 1 / 1 | 33 / 20 |
+| Sheik against Fox | 21 / 20 | 0 / 0 | 27 / 27 |
+| Sheik against Marth | 11 / 9 | 0 / 0 | 27 / 23 |
+| Captain Falcon against Fox | 25 / 21 | 2 / 2 | 20 / 18 |
+| Captain Falcon against Marth | 17 / 11 | 0 / 1 | 33 / 20 |
+
+**Can a person get back?** What the recovering side flew, both reactions together, and how
+often it got there (the rest was hit, or fell with the ledge held). Under 15 flown: the
+number alone.
+
+| Way back | Fox: flown, got there | Marth: flown, got there |
+|-|-|-|
+| up B onto the stage | 134, 59% | 153, 44% |
+| side B onto the stage | 148, 36% | 16, 88% |
+| up B to the ledge | 116, 40% | 106, 76% |
+| side B to the ledge | 116, 64% | (10) |
+| air dodge onto the stage | (2) | 141, 72% |
+| jump onto the stage | (10) | 87, 77% |
+| drift onto the stage | 22, 82% | 64, 80% |
+| steering in, onto the stage | 59, 56% | 18, 39% |
+| drift to the ledge | (3) | 48, 81% |
+| steering in, to the ledge | 24, 54% | (10) |
+
+None of the ways flown often is always safe and none never works: 36% to 88%. Fox's side B
+onto the stage is the worst, a jump or a drift the best.
+
+**How long it takes.** 0.57 s in the middle for a table with 12 copies on the owner's machine
+with nothing else of ours running, nine in ten under 0.78 (22 tables); 24 copies hardly help
+(0.54), the longest single answer decides. A coarser search took 0.32 s and its tables looked
+as good (what the best wait is worth on average: 0.773 against 0.772), but it *played* worse:
+55 stocks against 85 in the same 222 tries. Judge a setting by play, not by its own tables.
+
+**What it costs, and what was cut (2026-12-25).** Work of all copies, before: searches for
+answers 33%, the player's routes home after a hit 22%, the guard's own way back 18%, finding
+their ways 13%, the waits 13%, copying the game 1%. Eight routes in ten were lost ones, flown
+to the bottom. Now a route that cannot come back ends there (`routeq`), the guard's way back
+stops at the first one found, and an answer is not followed up once one as good as any is
+known. Timed in turn with the old code on a busy machine (load 26 to 35, 12 copies): 0.72 to
+0.77 s in the middle before, 0.64 to 0.65 after.
+
+**Beside a game at real speed** (a table is for 30 frames on, `Guard.LEAD`, its last search
+begun 10 before that, `SPARE`; no window, 60 frames a second kept by the harness). What made
+tables late was one search begun just before the deadline; each is now given the time that is
+left (the engine's `ms=`) and what it found by then counts. 240 tries each: 77 stocks at a
+reaction of 15 frames and 80 at 18, 2 of its own lost in each, 3% and 2% of tables late (one
+in five before). A guard that stands still takes none. Frames later than 16.7 ms: 0.15% and
+0.08%, against 0.07% without thinking; the worst 57 ms, against 58. Not tried in the client,
+nor by a person.
+
+**The drill against it (2026-12-26, a draft).** `fox-recovery-mixup`: the player is Fox,
+recovering; the guard is Fox, Marth, Sheik or Captain Falcon at a reaction of 18, `edgeguard`
+while he is off the stage and `think` otherwise. Stand-ins (`recovery_habits.py`: headless,
+60 tries a guard, 240 an arm, the same starts), tries back on the stage:
+
+| The stand-in | Fox | Marth | Sheik | Captain Falcon | All |
+|-|-|-|-|-|-|
+| Fox Illusion onto the stage, always | 26 | 31 | 30 | 34 | 121 (50%) |
+| Fox Illusion to the ledge, always | 31 | 32 | 28 | 35 | 126 (52%) |
+| Fire Fox onto the stage, always | 29 | 43 | 36 | 38 | 146 (61%) |
+| Fire Fox to the ledge, always | 36 | 39 | 41 | 42 | 158 (66%) |
+| one of the four, drawn | 34 | 34 | 38 | 33 | 139 (58%) |
+| the engine's own recovery (looks, and changes) | 34 | 36 | 39 | 41 | 150 (62%) |
+
+(Marth standing still: 120 of 120, 20 an arm. The table is after the fix below; before it the
+habits got back 601 of 960, the mix 148 of 240, the engine's own 162.) **A habit is not
+punished more than a mix**: 551 of 960 (57%)
+against 139 of 240 (58%). The guard remembers the ways from one try to
+the next (the special they used, from the state's "move"; until 2026-12-26 only the last
+frames of a way), but what it knows only moves where it waits: it answers what it sees.
+
+**When a sure answer misses (2026-12-26).** Every answer begun in 400 of those tries (and in
+four sets of 20 that stopped early) was recorded and replayed from a copy of the game
+kept from its table's frame, with the planned pads and the real ones of each side in turn. Of 141 called sure 65 hit (46%). The 76 misses:
+
+| Why | Misses |
+|-|-|
+| the hit was due after the player could act again | 42 |
+| they flew another way: left it in the reaction time (24), or before what was seen (8) | 32 |
+| they changed after the answer had begun | 2 |
+| the guard was not where the plan had it; the answer began late; traded | 0 (3 of the 32 were hit first) |
+
+So: a hit has to land by the frame the player is free. An answer is played ahead against up to
+four more of the routes home that look like its way at the frame it is seen (`alike`), and
+counts for the part of them it hits (`odds`); "sure" is 85% of them or more, and a way whose
+special had been aimed by then. A way whose special should have begun is not seen in a player
+who is in none. What each kind is worth is how often it hit in 480 tries: sure 0.85, late 0.75,
+half of either where they had not chosen for good yet. Recorded again: 76 of 90 sure ones hit
+(84%). On 240 tries from starts the values were not set on: sure 29 of 32 (91%), late 35 of 63
+(56%).
+
+| `think` with the table, the same 480 starts | Stocks taken | Its own lost (never hit) | Tries with a hit |
+|-|-|-|-|
+| 15, before / after | 164 / 193 (40%) | 3 (2) / 3 (2) | 47% / 51% |
+| 18, before / after | 133 / 151 (31%) | 4 (3) / 2 (1) | 37% / 44% |
+
+Beside a game at real speed the new code and the old, run at the same time on the same 192
+starts: 69 and 75 stocks, no difference; hits in 84 and 72 tries; 1 and 3 of its own lost; 47
+of 1,440 tables late (3%) and 36 of 1,526 (2%); 0.09% and 0.20% of frames over 16.7 ms. The
+check against the other routes stops when the table's time is up; an answer it had no time for
+is not called sure.
+
+### Staying on the stage (2026-12-25)
+
+A script's opponent could run, slide, hop or walk off the stage by itself. Counted in every
+drill opponent that moves (21 drills, 355 scenarios with scripts of their own), against three
+stand-ins that never attack (still; a dash dance; walks up and shields), until 60 frames
+after the first contact or 600 frames (one seed each, 1,065 tries a row):
+
+| | Falls before | After | Tries that played differently | First contact: tries, median frame |
+|-|-|-|-|-|
+| From the drill's own places | 26 (2.4%) | 0 | 29 | 603, 112 before; 615, 112 after |
+| Moved to begin 25 units from the ledge | 68 (6.4%) | 0 | 98 | 568, 108 before; 596, 109 after |
+
+Most often before, from the drills' own places: `fox-waveshine-usmash` 3 of 21,
+`fox-running-shine` 3 of 33, `fox-wavedash-back-punish` 5 of 66, `fox-aerial-confirm` 4 of
+60, `universal-asdi` 4 of 72; the drills with `approach`: 3 of 276
+(`fox-shine-oos` 1 of 33, `fox-shield-then-punish` 1 of 60, `universal-crouch-cancel` 1 of
+153, `fox-anti-air` 0 of 30). The soonest was 92 frames into a try;
+19 of 26 came after two seconds or more.
+
+What took it there, and what was done (`footwork.py`, `behave.py`, `script.py`):
+
+- **A dash cut short.** A step ends in the middle of a dash, the plan that would have turned
+  it is dropped, the next step stands, shields or plans anew: it slides past the edge
+  (`brake`, `Brink`: such a dash is turned back first; a slide it stands in is dashed out
+  of).
+- **A wavedash slides further than planned.** The model keeps half of the speed the fighter
+  had; the game keeps none. Out of a dash the other way Marth was planned at 6 units and
+  slid 29. The edge is now judged by the real slide (`slides_off`), and a plan that would
+  leave the stage from where the fighter really is is made again. The model itself is left
+  as it is everywhere else: putting it right would move where every opponent's wavedashes end.
+- **An attack that drifts off** (`approach`: a back air or down air beside the edge) is not
+  chosen (`on_stage`: played ahead, 3 ms, within 65 units of an edge); a `move` that would
+  end off the stage or within 4 units of the edge is not made.
+- **A walk away from a player who keeps coming** (`hold` with the stick and `far`) stops
+  before the edge.
+- **A hop pressed on a frame the game takes no jump** ran on, the stick held, to the edge:
+  let go of and pressed again.
+
+Knocked off the stage, a script's opponent still has no way back: it holds the stick in and
+falls, unless a step `recover` or `think` comes next. `tests/engine/script.py`, `edge` and
+`edge_drills`.
+
+The other tries of the count played the same frame for frame. The 27 drills whose opponents
+use these steps pass `check.py` whole. `check_play.py fox-whiff-punish --runs 30`, a fixed
+example against an opponent on the move, is right in 321 of 330 runs, 324 before.
+`universal-crouch-cancel`'s last part is right in 1 of 15 there, before and after
+(not looked into).
+
+### Sheik's pause in the down throw (2026-12-25)
+
+Measured earlier at 13 frames standing still at real speed. Measured again with the machine
+quieter (copies of the game, console speed, 16 throws each, against Fox): 6.5 frames on
+average at 100% (26 at most), 6.2 at 0% (17). Headless: 4.3 and 4.2. In every frame of it the
+table was ready and its way to wait was to stand until the player's choice shows. So the
+search has no gap to play in; the 13 was not seen again and its cause not found.
 
 ### When it is made
 
@@ -952,9 +1580,7 @@ card).
 Not yet: thinking without forking the game a person plays at all (a copy kept in step
 by the game's inputs, the shadow games above: the fork is still 2 ms of the game's own
 thread on the graphics card, and 5 to 9 drawn in software); frame times on the owner's
-own display (measured here off screen); what the player does on
-their first free frame as a further level (a spot dodge, a shine, a roll: what a late
-cover is worth is one number, 0.3, for all of them); the chase going on after a regrab
+own display (measured here off screen); the chase going on after a regrab
 (a `loop` throws again; the drill's script stops there); several falls tabled at once (a
 direction held through the throw is seen only once it has changed the fall); techs on
 platforms and walls, knockdowns by a hit (the options are worked out for any fall in

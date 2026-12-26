@@ -88,6 +88,9 @@
 #define ROUTE_MAX 600 /* frames one route may play */
 /* frames a route is followed after it landed, for the fighter to be free */
 #define ROUTE_LANDED 70
+/* below the ledge by this much no fighter catches it (Captain Falcon's
+   reach is the longest, 25 or so) */
+#define ROUTE_LOW 45.0F
 /* a route's end */
 enum { ROUTE_AIR, ROUTE_LEDGE, ROUTE_STAGE, ROUTE_HIT, ROUTE_LOST };
 /* action states (ftCo_MS_*) a route reads */
@@ -97,6 +100,12 @@ enum { ROUTE_AIR, ROUTE_LEDGE, ROUTE_STAGE, ROUTE_HIT, ROUTE_LOST };
 #define RS_TURN 18
 #define RS_DASH 20
 #define RS_RUN 21
+#define RS_FALL_FIRST 29 /* (not the jumps, 25 to 28: Peach's and Yoshi's
+                             second goes down before it rises) */
+#define RS_FALL_SPECIAL 35 /* to 37; 38: tumbling */
+#define RS_FALL_LAST 38
+#define RS_DAMAGE_FLY 87 /* to 91 */
+#define RS_DAMAGE_LAST 91
 #define RS_SQUAT_FIRST 39
 #define RS_SQUAT_LAST 41
 #define RS_LANDING 42
@@ -153,6 +162,9 @@ static struct {
        its side (its frame) */
     float ledge_x[2], ledge_y[2], ledge_d;
     int ledges, ledge_at;
+    int quick;   ///< "routeq"
+    int quiet;   ///< ... the last frame its pads press anything on
+    float was_y; ///< ... where it was the frame before
     /* "routep": PORT's place frame by frame, in the reply too */
     int with_path;
     float path_x[ROUTE_MAX], path_y[ROUTE_MAX];
@@ -557,12 +569,17 @@ static int ground_free(Fighter* fp)
 /// frame and whether it could be hit there, "X Y I" (I: 1 intangible or
 /// invincible) joined by ";". A route that begins on the ledge (a getup, a
 /// drop and a jump back on) ends on the ledge only once it has left it.
-const char* host_route_begin(const char* line, int path)
+/// `quick`: "routeq", one that falls too low for the ledge with nothing
+/// left to do (after an up B: FallSpecial) or nothing left to press is lost
+/// there and then, not at the bottom.
+const char* host_route_begin(const char* line, int path, int quick)
 {
     int used = 0, horizon = 0, total = 0, ttotal = 0;
     Fighter *a, *t;
 
     ahead.with_path = path;
+    ahead.quick = quick;
+    ahead.was_y = NO_GAP;
     if (ahead.active || host_engine_active()) {
         return "a search or lookahead is already running";
     }
@@ -581,6 +598,15 @@ const char* host_route_begin(const char* line, int path)
     ahead.nsegs = read_segs(&line, ahead.segs, &total);
     if (ahead.nsegs <= 0) {
         return "each pad is held 1 frame or more, 160 pads at most";
+    }
+    ahead.quiet = 0;
+    for (int s = 0, at = 0; s < ahead.nsegs; s++) {
+        const HostPad* p = &ahead.segs[s].pad;
+        at += ahead.segs[s].frames;
+        if (p->buttons || p->cx || p->cy || p->lt || p->rt || p->ly > 40) {
+            /* (the last pad is held on past its frames) */
+            ahead.quiet = s == ahead.nsegs - 1 ? ROUTE_MAX : at;
+        }
     }
     ahead.ntsegs = 0;
     while (*line == ' ') {
@@ -716,6 +742,16 @@ static int route_note(void)
         a->cur_pos.y < Stage_GetBlastZoneBottomOffset() + 4.0F)
     {
         end = ROUTE_LOST;
+    } else if (ahead.quick && ahead.ledges && ahead.taken <= 0.0F &&
+               ((m >= RS_FALL_SPECIAL && m < RS_FALL_LAST) ||
+                (n > ahead.quiet &&
+                 ((m >= RS_FALL_FIRST && m <= RS_FALL_LAST) ||
+                  (m >= RS_DAMAGE_FLY && m <= RS_DAMAGE_LAST)))) &&
+               a->cur_pos.y < ahead.was_y &&
+               a->cur_pos.y <
+                   ahead.ledge_y[a->cur_pos.x >= 0.0F] - ROUTE_LOW)
+    {
+        end = ROUTE_LOST;
     } else if (ahead.taken > 0.0F ||
                (m >= RS_CAPTURE_FIRST && m <= RS_CAPTURE_LAST))
     {
@@ -743,6 +779,7 @@ static int route_note(void)
         return 0;
     }
     ahead.end_at = n;
+    ahead.was_y = a->cur_pos.y;
     return 1;
 }
 

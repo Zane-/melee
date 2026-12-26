@@ -689,7 +689,7 @@ def main():
                                         tools="wings", budget=2)]))
     check("a script's recover step: its keys taken, wrong values named",
           ok == [] and len(bad) == 3 and
-          SC.problems(dict(script=[dict(do="edgeguard")])) != [],
+          SC.problems(dict(script=[dict(do="edgeguards")])) != [],
           "%s; %s" % (ok, bad))
     return done()
 

@@ -148,6 +148,11 @@ for it:
    attributes (`docs/ai/game-modes.md`, "The Rules"). A stage file's other language
    version (`GrPs.usd`) uses the schema entry of the `.dat`. An archive ends when its buffer is parsed again, as on the console,
    where it is that buffer.
+   Numbers a header calls bytes stay in disc order: Yoshi's attributes are read through
+   two structs, and the one the readers convert by has bytes where his egg throw reads ten
+   floats (fixed 2026-12-24 in `src/host/archive.c`; `tests/native/yoshi.py`). The Ice
+   Climbers', Jigglypuff's and Link's attributes have numbers in such gaps too, which
+   nothing in the game reads.
 2. **Bit and byte order in code.** A flags word written as a number and read as
    bit-fields, or copied from file data as an integer. `PPC_LAYOUT`
    (`src/Runtime/platform.h`) marks a struct or union to keep the console's layout (gcc's

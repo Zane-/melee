@@ -84,6 +84,7 @@ STAGE_ORDER = tuple(s["id"] for s in stages.LEGAL)   # the select at first
 # a mode's own, Shine Battle's Jungle Japes)
 assert set(STAGE_ORDER) <= set(STAGES)
 CPU, NOBODY = "the game's own CPU", "nobody"
+ENGINE = "the search"          # melee_engine/player.py
 ONLINE = "a friend, online"
 FRAMES_BEFORE_SESSION = 10   # both games, the same frames, nobody's input
 
@@ -1639,8 +1640,22 @@ class Client:
                 (NOBODY, "Dummy", "Stands still")]
         if self.mode == "lab":
             rest.reverse()
-            return rest + trained
-        return trained + rest
+            return rest + self.engines() + trained
+        return trained + self.engines() + rest
+
+    def engines(self):
+        """The search as an opponent (melee_engine/player.py), for any
+        character: it thinks in forked copies of the game, which Windows
+        does not have."""
+        return [] if native.WIN32 else [
+            (ENGINE, "Engine", "Searches ahead. Experimental")]
+
+    def make_bot(self, key, port, opponent, stage):
+        if key == ENGINE:
+            from melee_engine import player
+            return player.Bot(self.w, key, port=port, opponent=opponent,
+                              stage=stage)
+        return opponents.Bot(key, port=port, opponent=opponent, stage=stage)
 
     # ---- versus: the classic select (one grid, a card per port) -------------
 
@@ -1725,7 +1740,8 @@ class Client:
         sl, me = self.vslots[port], self.vslots[0]["char"]
         if sl["char"] is None or me is None:
             return []
-        return opponents.models(sl["char"]["id"], me["id"])
+        return opponents.models(sl["char"]["id"], me["id"]) + \
+            self.engines()
 
     def vselect_page(self):
         cls = self.mode_class()
@@ -1948,8 +1964,7 @@ class Client:
                 bots.pop(p).close()
         for p, model in want.items():
             if p not in bots:
-                bots[p] = opponents.Bot(model, port=p, opponent=0,
-                                        stage=None)
+                bots[p] = self.make_bot(model, p, 0, None)
         self.vbots = bots
 
     def opponent_card(self):
@@ -2160,8 +2175,7 @@ class Client:
             self.bot.close()
             self.bot = None
         if key not in (CPU, NOBODY):
-            self.bot = opponents.Bot(key, port=1 - self.port,
-                                     opponent=self.port, stage=stage)
+            self.bot = self.make_bot(key, 1 - self.port, self.port, stage)
         self.bot_said = None
         self.w.pad(1 - self.port)
         self.dress(self.me, opp)

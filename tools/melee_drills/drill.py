@@ -47,6 +47,12 @@ def _region(x, y, d):
     return abs(x) < STICK_SMASH and abs(y) < STICK_SMASH
 
 
+def _back(air, state):
+    """On the stage and free to act (sense.FREE), not on the ledge."""
+    from melee_engine.sense import FREE
+    return not air and state in FREE and state not in F.STATES["ledge"]
+
+
 def holds(e, f, fd):
     """Does event `e` (format.py's events) happen on frame record `f`
     (Frame: its "p" the frame before it, None on the first one seen)?"""
@@ -84,6 +90,10 @@ def holds(e, f, fd):
             return f.get("opp_percent") is not None and \
                 p.get("opp_percent") is not None and \
                 f["opp_percent"] > p["opp_percent"]
+        if e == "returns":
+            # the player's they_return, below
+            return _back(f["air"], f["state"]) and \
+                not _back(p["air"], p["state"])
         if e == "shield_hit":
             # the opponent's shield took the player's attack
             now, was = f.get("opp_shield"), p.get("opp_shield")
@@ -105,12 +115,8 @@ def holds(e, f, fd):
             if e == "they_return":
                 # back on the stage: on the ground and free to act, out of
                 # the air or a landing's lag
-                from melee_engine.sense import FREE
-                here = not f.get("opp_air") and now in FREE and \
-                    now not in F.STATES["ledge"]
-                there = not p.get("opp_air") and was in FREE and \
-                    was not in F.STATES["ledge"]
-                return here and not there
+                return _back(f.get("opp_air"), now) and \
+                    not _back(p.get("opp_air"), was)
             if e == "their_attack":
                 # the opponent starts an attack (format.THEIR_ATTACKS)
                 return now in F.THEIR_ATTACKS and was not in F.THEIR_ATTACKS
@@ -435,7 +441,10 @@ class JsonDrill(Drill):
         if isinstance(op, dict) and c.is_demo and "example" in op:
             op = dict(op, **op["example"])
         launch = op.get("launch") if isinstance(op, dict) else None
-        if launch:
+        thrown = pl.get("launch")
+        if thrown and c.is_demo:
+            thrown = pl.get("example", {}).get("launch", thrown)
+        if launch or thrown:
             # knocked off the side the runtime drew (the pause menu's CPU
             # side): the player `inland` from that ledge, their back to it
             side = 1 if c.side >= 0 else -1
@@ -445,10 +454,20 @@ class JsonDrill(Drill):
             # for it (the attempt's random numbers: the same seed, the same
             # start)
             drawn = self.launched = dict(
-                F.draw_launch(c.rng, launch, pl), side=side)
+                F.draw_launch(c.rng, launch, pl) if launch else
+                F.draw_launch(c.rng, thrown, op, "opponent"), side=side)
             px = side * (half - drawn["stand"])
             facing = side if drawn["facing"] == "ledge" else -side
-        if pl.get("ledge"):
+            if thrown:
+                # (the player's own: the opponent stands there instead)
+                pct = self.percent = float(drawn["percent"])
+        if thrown:
+            c.side, c.toward = 1.0, -1.0
+            c.place_cpu(px, facing,
+                        float(F.value(op.get("percent", 0), nums)))
+            self._launch(c, drawn, side, half, c.s.person, c.fd.id)
+            facing = -side      # (an example's forward: toward the stage)
+        elif pl.get("ledge"):
             c.place_on_ledge(pct, "right" if pl["ledge"] == "right" else
                              "left")
         elif "above" in pl:
@@ -472,6 +491,9 @@ class JsonDrill(Drill):
             self._launch(c, drawn, side, half)
             self.op_refs = []
             self.op_toward = -side
+            self._script(c, op if "script" in op else None)
+        elif thrown:
+            self.op_refs = []
             self._script(c, op if "script" in op else None)
         elif isinstance(op, dict):
             x = float(op["x"])
@@ -521,20 +543,22 @@ class JsonDrill(Drill):
                                     ())) if c.is_demo else []
         self.predicted = {}
 
-    def _launch(self, c, drawn, side, half):
-        """The opponent knocked off the stage's `side` by the hit drawn
-        for the attempt (format.draw_launch): the game's own launch from
-        where it was hit; or, a hit that says so, hanging from the
-        ledge."""
+    def _launch(self, c, drawn, side, half, port=None, char=None):
+        """The opponent (or the fighter `port`, a `char`: the player)
+        knocked off the stage's `side` by the hit drawn for the attempt
+        (format.draw_launch): the game's own launch from where it was hit;
+        or, a hit that says so, hanging from the ledge."""
         from melee_engine.recover import air_jumps
-        if c.s.cpu_port is None:
+        if port is None:
+            port, char = c.s.cpu_port, c.s.cpu_char
+        if port is None:
             return
         if drawn["hang"]:
-            c.n.ledge(c.s.cpu_port, drawn["percent"],
+            c.n.ledge(port, drawn["percent"],
                       "right" if side > 0 else "left")
             return
-        jumps = 1 if drawn["jump"] else air_jumps(c.s.cpu_char) + 1
-        c.n.launch(c.s.cpu_port, side * (half - drawn["inland"]),
+        jumps = 1 if drawn["jump"] else air_jumps(char) + 1
+        c.n.launch(port, side * (half - drawn["inland"]),
                    drawn["y"], drawn["percent"], drawn["knockback"],
                    drawn["angle"], side, jumps)
 

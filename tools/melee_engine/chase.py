@@ -27,7 +27,7 @@ the game's, not a table's. Then, three levels:
    it connects only if they do nothing in time.
 
     tab = table(n, cpu=1, player=0, react=15)   # the game untouched
-    s = choose(tab, played=[], prior={}, rng=random.Random(1))
+    s = choose(n, tab, played=[], prior={}, rng=random.Random(1))
     s["pads"]                    # what to press until the option is seen
     s["covers"]["away"]["pads"]  # and from the frame it is seen on
 
@@ -53,14 +53,27 @@ there the player gets up, rolls either way, attacks, or stays; each begun
 on the first frame it can be, and the answers hold for a later one while
 the opponent stands waiting.
 
-What the player has done before weighs the choice of stance (`prior`:
-counts of their options): against one who always techs away, the stance
-that covers away; and where no stance covers an option by reacting (Sheik
-at a reaction of 24 cannot reach a tech in place), a read of it, which
-loses to the others: a player who mixes is not read.
+Both sides have choices (2026-12-24; the owner: "we definitely want to
+look into like the search tree"). Where no answer is sure, the player can
+act before it lands, so what they then do is searched too: the answers that
+could land are each played against each thing the player can do on their
+first free frame (a jump, a spot dodge, a roll, a shine...), and since
+neither sees the other's choice in time the outcomes (over a reply on time
+or a few frames late, as people's are) are a matrix game,
+solved (the engine's `tree=`, src/host/nash.c): how often to give each
+answer, and the `chance` that catches them whatever they do. Above it the
+stances against the player's options are a game too (`choose`): how often to
+wait each way so that no option is safe. Until then a late cover was worth
+a constant, and the best stance on average was taken nearly always: a
+player who knew it had an option that always worked.
+
+What the player has done before leans that mix (`prior`: how often they
+took each option, the latest most): the opponent plays as if they repeat
+themselves with a probability that grows with what it has seen (`TRUST` at
+most), and as if they know its mix otherwise. So a habit is read, and
+reading it never leaves much open to a player who changes.
 """
 import collections
-import math
 import random
 import threading
 import time
@@ -69,7 +82,7 @@ from melee_actor.ahead import look
 from melee_engine import sense as S
 from melee_engine.contracts import searched
 from melee_engine.drill import NONE
-from melee_engine.search import preroll
+from melee_engine.search import preroll, solve
 
 RB = 0x20                     # R: the tech's button
 AB = 0x100                    # A: the getup attack's
@@ -85,12 +98,30 @@ TECH_STATES = (199, 200, 201)
 # getting up from lying there: DownStand, DownAttack, DownFoward, DownBack
 # (face up: 186 to 189; face down: 194 to 197)
 GETUPS = (186, 187, 188, 189, 194, 195, 196, 197)
-SURE, LATE = 1.0, 0.3         # what a cover is worth (LATE: if they dawdle)
+SURE, LATE = 1.0, 0.3         # what a cover is worth (LATE: one whose
+#                               player's replies were not searched)
+# the player's replies to an answer that is not sure (engine.c, `tree=`):
+# at most this many answers in the game, and while a person plays this long
+# (ms) for one
+# (`slack`: how likely their reply is to begin 0, 1, 2, 3 frames after the
+# first it could: a practised player's hands, a guess and not measured)
+TREE = dict(tree=6, slack="0.3,0.4,0.2,0.1")
+TREE_MS = 150
+HOPE, ROUNDS = 0.6, 2         # `refine`
+PATIENT = 120                 # seconds a copy may take over one search
+#                               where nothing waits for the table
+# how far what the player did before is trusted: at most `TRUST`, half of
+# it once `TRUST_AT` options have been seen; each new one makes those
+# before it count `FADE` as much
+TRUST, TRUST_AT, FADE = 0.75, 2.0, 0.85
+# and with nothing known, played this much as if every option were as likely
+# (of two mixes as good at worst, the one that catches more)
+EVEN = 0.1
 # the timing scan of an answer (engine.c): every frame of the hold a
 # branch, pressed only within `near` of them, stopped once `enough` lines
-# connect
-# connect, each move followed `trial` frames after its press (measured:
-# the same tables as followed to the end, a tenth cheaper)
+# connect, one of them sure if any can be, each move followed `trial`
+# frames after its press (measured: the same tables as followed to the
+# end, a tenth cheaper)
 SEARCH = dict(scan=1, near=45, enough=3, trial=24)
 # a throw's stick, x toward where the thrower faces
 THROW_STICK = {"dthrow": (0, -1), "uthrow": (0, 1), "fthrow": (1, 0),
@@ -102,10 +133,10 @@ LINE = dict(SEARCH, scan=2, enough=2)
 # A read is searched only where it could be the way to wait: what it can
 # be worth at most (the option it reads sure, the others late, by how
 # often this player chose each) against the best of the stances that
-# react. At once from `EAGER` on; else once those are all known, within
-# `CLOSE` of the best (the choice is a softmax: a stance further behind is
-# never taken).
-EAGER, CLOSE = 0.6, 0.15
+# react. At once from `EAGER` on; else once those are all known, for each
+# option none of them is worth `OPEN` against: there the player has a way
+# out that only a read closes.
+EAGER, OPEN = 0.6, 0.9
 PULL = 48                     # frames looked ahead for the grab to settle
 # frames looked ahead past the floor for a tech to be over (a roll: 40),
 # and past the first frame a getup can begin (its attack: about 50)
@@ -401,15 +432,17 @@ def stances(start, see, side, prefix=(), gap=None):
 
 
 def cover(game, cpu, player, pads, option, moves=MOVES, holds=HOLDS,
-          after=AFTER, scan=None):
+          after=AFTER, scan=None, replies=False, ms=None):
     """The opponent's answer to `option` having played `pads` first (its
     stance until it has seen the option: as many frames as that takes):
     the engine's timing scan from there (a hold, then one of `moves`), the
     player doing the option and then nothing. dict(kind: "sure" (it
-    connects before they can act again), "late" (after: only if they do
-    nothing in time) or None, at (the frame it connects, from the start),
-    contact ("grab" or "hit"), line, pads (from the frame after `pads`),
-    value, ms)."""
+    connects before they can act again), "late" (after) or None, at (the
+    frame it connects, from the start), contact ("grab" or "hit"), line,
+    pads (from the frame after `pads`), value, ms). With `replies`, of a
+    late one the player's replies are searched too (`ms` milliseconds at
+    most): chance (how often it catches them at worst, its answers mixed),
+    mix [(share, line, pads)], replies (their best mix)."""
     if pads:
         preroll(game, pads)
     # (no further than a little past the frame they are free: a cover
@@ -417,9 +450,16 @@ def cover(game, cpu, player, pads, option, moves=MOVES, holds=HOLDS,
     horizon = max(len(pads) + 12, min(len(pads) + after,
                                       option["free"] + LATE_ROOM))
     # (fresh: the throw the stance begins in is no contact of the answer's)
+    # (sure: three late answers do not end the scan while one could still
+    # land before they are free)
+    kw = dict(scan or SEARCH, sure=option["free"])
+    if replies:
+        kw.update(TREE, free=option["free"])
+        if ms:
+            kw["ms"] = ms
     r = searched(game, cpu, player, option["their"], horizon,
                  then=moves, hold=holds, stop=1, hit=10, held=50, fresh=1,
-                 **(scan or SEARCH))
+                 **kw)
     good = [l for l in r.lines if l.contact in ("grab", "hit") and
             l.taken == 0]
     sure = [l for l in good if l.contact_at < option["free"]]
@@ -427,15 +467,131 @@ def cover(game, cpu, player, pads, option, moves=MOVES, holds=HOLDS,
     if best is None:
         return dict(kind=None, ms=r.ms, at=None, pads=None, line=None,
                     contact=None, value=0.0)
-    return dict(kind="sure" if sure else "late", at=best.contact_at,
-                contact=best.contact, line=best.names, pads=best.raw(),
-                value=best.value, ms=r.ms)
+    out = dict(kind="sure" if sure else "late", at=best.contact_at,
+               contact=best.contact, line=best.names, pads=best.raw(),
+               value=best.value, ms=r.ms)
+    if not sure and r.tree is not None:
+        out.update(chance=max(0.0, r.tree.value), replies=r.tree.replies,
+                   mix=[(a.share, a.names, a.raw())
+                        for a in r.tree.answers])
+    return out
 
 
-def worth(c):
-    """What a cover is worth to a stance: `SURE`, `LATE` or nothing."""
-    return SURE if c and c["kind"] == "sure" else \
-        LATE if c and c["kind"] == "late" else 0.0
+def worth(c, late=LATE):
+    """What a cover is worth to a stance: `SURE`, the `chance` of a late
+    one (`late` where the replies to it were not searched) or nothing."""
+    if not c or c["kind"] is None:
+        return 0.0
+    if "worth" in c:
+        return c["worth"]         # (edgeguard.py: a hit is not a stock)
+    return SURE if c["kind"] == "sure" else c.get("chance", late)
+
+
+def answer(c, rng):
+    """(line, pads) of a cover to play now: its mix's, by their shares."""
+    mix = [m for m in c.get("mix") or [] if m[0] > 0.02]
+    if not mix:
+        return c["line"], c["pads"]
+    _, line, pads = rng.choices(mix, weights=[m[0] for m in mix])[0]
+    return line, pads
+
+
+def unread(tab):
+    """A read's late covers are worth nothing: committed until it has seen
+    the option, it has little left against another one (searching the
+    replies to these took longest, and found nothing worth it)."""
+    for s in tab["stances"]:
+        for c in s["covers"].values():
+            if s["read"] and c["kind"] == "late":
+                c.setdefault("chance", 0.0)
+
+
+def _chances(tab):
+    """(key, cover) of each late cover of the stances that react: the key
+    the same for the same throw, at the same damage and reaction."""
+    at = tuple(tab.get(k) for k in ("kind", "throw_at", "cpu_free", "land",
+                                    "see"))
+    return [(at + (s["name"], name), c) for s in tab["stances"]
+            if not s["read"] for name, c in s["covers"].items()
+            if c["kind"] == "late"]
+
+
+def learn(known, tab):
+    """What a whole table's late covers came to, kept in `known`."""
+    for key, c in _chances(tab):
+        if "chance" in c:
+            known[key] = c["chance"]
+
+
+def recall(known, tab):
+    """A table handed over before the replies are searched: its late
+    covers worth what the same ones were the last time (`learn`)."""
+    for key, c in _chances(tab):
+        if key in known:
+            c.setdefault("chance", known[key])
+
+
+def refine(n, tab, games, cpu, player, moves, holds, prior=None,
+           until=None, dead=None):
+    """The player's replies searched where it matters: the table's late
+    covers that a mix of its stances would lean on if they were as good as
+    `HOPE`, side by side in `games`, then again with what they came to,
+    `ROUNDS` times at most or until `until`. (Most never matter: a stance
+    that another beats, an option another covers surely.) What a missed
+    tech or lying there leaves is a stage of its own (`getup_options`):
+    not searched here. `dead`: copies not to be used, one that fails a
+    search added to them. How many were."""
+    from melee_engine.recover import Team
+    dead = [] if dead is None else dead
+    by = {o["name"]: o for o in tab["options"]}
+    done = 0
+    for _ in range(ROUNDS):
+        if until is not None and time.time() >= until:
+            break
+        unread(tab)
+        _, shares = mixture(n, tab, prior, late=HOPE)
+        cells = [(s, by[name], c) for s, share in zip(tab["stances"], shares)
+                 if share > 0.05 for name, c in s["covers"].items()
+                 if c["kind"] == "late" and "chance" not in c and
+                 name not in ("none", "stay")]
+        if not cells:
+            break
+
+        alive = [g for g in games if g not in dead]
+        if games and not alive:
+            break
+        team = Team(n, 0, alive)
+
+        def one(game, cell):
+            s, o, _ = cell
+            if game in dead:
+                return None
+            ms = None if until is None else \
+                max(10.0, min(TREE_MS, (until - time.time()) * 1000.0))
+            try:
+                return cover(game, cpu, player, s["pads"], o, moves, holds,
+                             replies=True, ms=ms)
+            except Exception:
+                if game is n:
+                    raise
+                dead.append(game)
+                return None
+        gots = team.map(one, cells, until)
+        missed = [i for i, got in enumerate(gots) if got is None]
+        alive = [g for g in games if g not in dead]
+        if missed and until is None and alive:
+            # (their copies failed: once more, in others)
+            again = Team(n, 0, alive).map(one, [cells[i] for i in missed])
+            for i, got in zip(missed, again):
+                gots[i] = got
+        for (_, _, c), got in zip(cells, gots):
+            if got is not None and "chance" in got:
+                done += 1
+                for k in ("chance", "mix", "replies"):
+                    c[k] = got[k]
+            elif got is not None:
+                c["chance"] = LATE    # (its time was up)
+    return done
 
 
 def lead_pads(prefix, start):
@@ -454,12 +610,12 @@ def table(n, cpu, player, react, moves=MOVES, holds=HOLDS, workers=16,
     option is seen: land + react), start, options, stances: [dict(name,
     pads, covers: {option name: cover}, read: the option it reads, if it
     is one)], ms (searching, summed), wall, searches, partial, stopped,
-    times).
+    times, lost: copies that failed a search and were left out).
 
     The searches are one list in the order they matter, worked through
     side by side in `workers` copies of the game: the standing row
-    (always: it is what the first version had, without its wait), each
-    option's cover begun at once (a read's line), the other stances; for
+    (always: it is what the first version had, without its wait), the
+    other stances, each option's cover begun at once (a read's line); for
     an option standing does not cover surely by reacting, its read as a
     stance of its own (`reads`), as soon as its line is known. It stops
     when a stance covers every option surely (`every`: it does not;
@@ -476,17 +632,23 @@ def table(n, cpu, player, react, moves=MOVES, holds=HOLDS, workers=16,
     a dict that is given the table of the standing row alone ("tab") as
     soon as that row is done: the answers it must have, there while the
     rest is still searched (a table made beside a game a person plays
-    comes when it comes). `prior`: how often this player chose each
-    option before ({name: times}): a read is searched only where that
-    could make it the way to wait (`EAGER`, `CLOSE`; `every`: all of
-    them). `start`: the first frame a stance may differ
-    from standing on (the frame the table is expected back by, while a
-    person plays; never before the opponent can act). `prefix`: the pads
+    comes when it comes), and then every stance that reacts with its
+    answers ("rows": enough to choose how to wait), and that once more
+    with the reads; the player's replies to the late answers only the
+    whole table has. `prior`: how often this player chose each option
+    before ({name: times}): a read is searched only where that could
+    make it a way to wait (`EAGER`, `OPEN`; `every`: all of them). `start`:
+    the first frame a stance may differ from standing on
+    (the frame the table is expected back by, while a person plays; never before the opponent can act). `prefix`: the pads
     already decided for the next frames. The game is untouched."""
     from melee_engine.recover import copies
     t0 = time.time()
     until = None if deadline is None else t0 + max(0.0, deadline)
     games = copies(n, workers) if workers >= 2 else []
+    if until is None:
+        # (nothing waits for it: a busy machine makes a copy slow, not lost)
+        for g in games:
+            g.timeout = max(g.timeout, PATIENT)
     times = dict(copies=(time.time() - t0) * 1000.0)
     try:
         sit = tech_options(n, cpu, player, games=games, throw=throw) or \
@@ -520,15 +682,16 @@ def table(n, cpu, player, react, moves=MOVES, holds=HOLDS, workers=16,
         queue = collections.deque()
         for j, o in enumerate(options):
             queue.append((("s", 0, j), todo[0][1], o))
+        for i in range(1, len(todo)):
+            for j, o in enumerate(options):
+                queue.append((("s", i, j), todo[i][1], o))
         if reads:
             for j, o in enumerate(options):
                 if every or bound[j] >= EAGER:
                     lined.add(j)
                     queue.append((("line", j), lead_pads(prefix, start), o))
-        for i in range(1, len(todo)):
-            for j, o in enumerate(options):
-                queue.append((("s", i, j), todo[i][1], o))
-        found = {}
+        # (dead: copies that failed a search; again: those searches)
+        found, dead, again = {}, [], set()
         lock = threading.Condition()
         box = dict(running=0, stop=False, late=False, errors=[], ms=0.0,
                    count=0, lines=False)
@@ -555,20 +718,46 @@ def table(n, cpu, player, react, moves=MOVES, holds=HOLDS, workers=16,
                               covers={o["name"]: c
                                       for o, c in zip(options, r)})])
 
+        def waits():
+            """The stances that react, those known whole."""
+            out = []
+            for i, (name, pads) in enumerate(todo):
+                r = row(i)
+                if all(c is not None for c in r):
+                    out.append(dict(name=name, pads=pads, read=None,
+                                    covers={o["name"]: c
+                                            for o, c in zip(options, r)}))
+            return out
+
+        def hand_over(stances):
+            """What there is before the replies are searched, for `early`
+            (copies of the covers: `refine` writes in its own)."""
+            if early is None or not stances:
+                return
+            early["rows"] = dict(
+                sit, see=see, react=react, start=start, ms=box["ms"],
+                wall=(time.time() - t0) * 1000.0, searches=box["count"],
+                partial=box["late"], lost=len(dead), stopped=box["stop"],
+                times=dict(times),
+                stances=[dict(s, covers={x: dict(c) for x, c
+                                         in s["covers"].items()})
+                         for s in stances])
+            unread(early["rows"])
+
         def more_lines():
-            """(Under the lock.) Every stance that reacts is known: the
-            reads that could still be the way to wait, their lines first
-            in the queue (the reads wait for them)."""
+            """(Under the lock.) Every stance that reacts is known: a read
+            of each option that none of them covers well, their lines
+            first in the queue (the reads wait for them)."""
             rows = [row(i) for i in range(len(todo))]
-            if not reads or box["lines"] or \
-                    any(c is None for r in rows for c in r):
+            if box["lines"] or any(c is None for r in rows for c in r):
                 return
             box["lines"] = True
-            best = max(sum((counts.get(o["name"], 0) + 1.0) / total *
-                           worth(c) for o, c in zip(options, r))
-                       for r in rows)
+            hand_over(waits())        # (before any read)
+            if not reads:
+                return
             for j in range(k - 1, -1, -1):
-                if j not in lined and bound[j] >= best - CLOSE:
+                if j not in lined and \
+                        max(worth(r[j]) for r in rows) < OPEN:
                     lined.add(j)
                     queue.appendleft((("line", j),
                                       lead_pads(prefix, start), options[j]))
@@ -611,20 +800,31 @@ def table(n, cpu, player, react, moves=MOVES, holds=HOLDS, workers=16,
                         box["late"] = True
                         continue          # out of time: left out
                     box["running"] += 1
-                c = None
+                c, lost = None, False
                 try:
                     c = cover(game, cpu, player, pads, o, moves, holds,
                               scan=LINE if key[0] == "line" else None)
                 except Exception as e:
+                    # (its reply may still come, and would be read as the
+                    # answer to the next question: it is asked nothing more,
+                    # and another copy does this search)
                     box["errors"].append(e)
+                    lost = game is not n
                 with lock:
                     box["running"] -= 1
+                    if lost:
+                        dead.append(game)
+                        if key not in again:
+                            again.add(key)
+                            queue.appendleft((key, pads, o))
                     if c is not None:
                         found[key] = c
                         box["ms"] += c["ms"]
                         box["count"] += 1
                         got(key)
                     lock.notify_all()
+                if lost:
+                    return
         if len(games) >= 2:
             threads = [threading.Thread(target=work, args=(g,), daemon=True)
                        for g in games]
@@ -637,14 +837,7 @@ def table(n, cpu, player, react, moves=MOVES, holds=HOLDS, workers=16,
         if box["errors"] and not box["count"]:
             raise box["errors"][0]
         times["searches"] = (time.time() - t0) * 1000.0
-        out = []
-        for i, (name, pads) in enumerate(todo):
-            r = row(i)
-            if any(c is None for c in r):
-                continue
-            out.append(dict(name=name, pads=pads, read=None,
-                            covers={o["name"]: c
-                                    for o, c in zip(options, r)}))
+        out = waits()
         lead = len(lead_pads(prefix, start))
         for j, o in enumerate(options):
             if ("read", j, j) not in found:
@@ -657,30 +850,65 @@ def table(n, cpu, player, react, moves=MOVES, holds=HOLDS, workers=16,
                                      pads=list(r[j]["pads"][see - lead:]))
             out.append(dict(name="read " + o["name"], pads=read_pads(j),
                             read=o["name"], covers=covers))
+        refined = 0
+        hand_over(out)
+        if out and not box["stop"]:
+            refined = refine(n, dict(options=options, stances=out), games,
+                             cpu, player, moves, holds, prior, until, dead)
+        times["replies"] = (time.time() - t0) * 1000.0
     finally:
         for g in games:
             g.close()
     return dict(sit, see=see, react=react, start=start, stances=out,
                 ms=box["ms"], wall=(time.time() - t0) * 1000.0,
-                searches=box["count"], partial=box["late"],
+                searches=box["count"] + refined, partial=box["late"],
+                lost=len(dead),
                 stopped=box["stop"], times=times)
 
 
-def expected(stance, options, prior):
-    """What a stance is worth against a player who chooses as `prior`
-    counts say ({option name: times}; one more for each, so that nothing
-    is ever ruled out)."""
-    total = sum(prior.get(o["name"], 0) + 1.0 for o in options)
-    return sum((prior.get(o["name"], 0) + 1.0) / total *
-               worth(stance["covers"].get(o["name"])) for o in options)
+def lean(prior):
+    """How far `prior` is trusted: 0 with nothing seen, `TRUST` at most."""
+    seen = sum(prior.values())
+    return TRUST * seen / (seen + TRUST_AT)
 
 
-def choose(tab, played=(), prior=None, rng=None, temperature=0.06):
+def noted(seen, name):
+    """The player took option `name`: `seen` ({option: weight}) with it,
+    what came before fading (`FADE`)."""
+    for k in seen:
+        seen[k] *= FADE
+    seen[name] = seen.get(name, 0) + 1
+
+
+def mixture(n, tab, prior=None, fit=None, late=LATE):
+    """How often to take each of the table's stances (`fit`: of these):
+    (value, shares). The game of stances against options, solved in `n`
+    (`search.solve`; nothing played): with nothing known of the player, the
+    mix that catches the most whatever they choose. With `prior`, `lean` of
+    it is played as if they choose as they did, the rest as if they know
+    the mix (a restricted Nash response): a habit is punished, and the mix
+    still holds against a player who drops it. `late`: what a late cover
+    is taken to be worth whose replies were not searched."""
+    prior = dict(prior or {})
+    fit = tab["stances"] if fit is None else fit
+    names = [o["name"] for o in tab["options"]]
+    u = [[worth(s["covers"].get(x), late) for x in names] for s in fit]
+    seen = {x: prior.get(x, 0) for x in names}
+    total, by = sum(seen.values()), lean(seen)
+    even = EVEN * (1.0 - by)
+    for r in u:
+        habit = sum(seen[x] * v for x, v in zip(names, r)) / total \
+            if total > 0 else 0.0
+        mean = sum(r) / len(r)
+        r[:] = [by * habit + even * mean + (1.0 - by - even) * v for v in r]
+    value, shares, _ = solve(n, u)
+    return value, shares
+
+
+def choose(n, tab, played=(), prior=None, rng=None):
     """One of the table's stances whose first pads are the ones already
-    played (`played`: raw pads since the table was asked for), by a softmax
-    over what each is worth against this player (`expected`): the best
-    most often, never one only. None if none fits."""
-    prior = prior or {}
+    played (`played`: raw pads since the table was asked for), drawn by
+    `mixture`'s shares (`of`: of how many). None if none fits."""
     rng = rng or random.Random(0)
     played = [tuple(p) for p in played]
     fit = [s for s in tab["stances"]
@@ -688,11 +916,9 @@ def choose(tab, played=(), prior=None, rng=None, temperature=0.06):
            played[:len(s["pads"])]]
     if not fit:
         return None
-    vals = [expected(s, tab["options"], prior) for s in fit]
-    best = max(vals)
-    w = [math.exp((v - best) / max(temperature, 1e-6)) for v in vals]
-    s = rng.choices(fit, weights=w)[0]
-    return dict(s, worth=vals[fit.index(s)], best=best)
+    value, shares = mixture(n, tab, prior, fit)
+    i = rng.choices(range(len(fit)), weights=shares)[0]
+    return dict(fit[i], worth=value, share=shares[i], of=len(fit))
 
 
 def option_of(tab, state):
@@ -734,8 +960,9 @@ def describe(tab):
             c = s["covers"].get(o["name"])
             cells.append("%-24s" % (
                 "%s %s %s" % (c["kind"].upper() if c["kind"] == "sure"
-                              else c["kind"], (c["line"] or "").replace(
-                                  "hold_", "")[:13], c["at"])
+                              else "%.2f" % worth(c),
+                              (c["line"] or "").replace("hold_", "")[:13],
+                              c["at"])
                 if c and c["kind"] else "nothing"))
         out.append("%-16s %s" % (s["name"], "  ".join(cells)))
     return out

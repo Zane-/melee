@@ -242,6 +242,8 @@ def main():
     ap.add_argument("--shots", help="directory for pictures")
     ap.add_argument("--seed", type=int, default=5,
                     help="the client's random numbers (the launches drawn)")
+    ap.add_argument("--gpu", action="store_true",
+                    help="drawn by the graphics card, off screen")
     args = ap.parse_args()
     random.seed(args.seed)
     if args.shots:
@@ -261,7 +263,7 @@ def main():
         frames(after)
 
     try:
-        w = window.Window(window=(1280, 720))
+        w = window.Window(window=(1280, 720), gpu=args.gpu)
         w.step(30)
         c = client.Client(w, source="keyboard", save=save,
                           out=tempfile.mkdtemp(prefix="melee-ui-"))

@@ -43,6 +43,7 @@ import random
 from melee_engine import behave as B
 from melee_engine import sense as S
 from melee_engine.drill import NONE
+from melee_engine.footwork import Brink
 
 KEYS = ("character", "x", "facing", "percent", "react", "script", "loop")
 STEP_KEYS = ("until", "for")
@@ -207,6 +208,8 @@ class Opponent:
         # it, the drill hands it on)
         self.sense.habits = self.ctx.memory.setdefault("habits", [])
         self.frame = -1
+        # (told to stand still in a dash toward the edge it turns back)
+        self.brink = Brink(port, half)
         self.cur = None           # the behaviour on now
         self.cur_spec = None
         self.blocks = []          # frames the repeats on now began on
@@ -302,7 +305,7 @@ class Opponent:
         self.frame = self.sense.frame
         for _ in range(PER_FRAME):
             if self.over:
-                return NONE
+                return self.brink.pad(st, NONE, True)
             b = self.cur
             if b is not None:
                 why = self._ended(b, self.cur_spec)
@@ -315,10 +318,11 @@ class Opponent:
         else:
             return NONE           # steps that take no frame: one a frame
         if self.cur is None:
-            return NONE
+            return self.brink.pad(st, NONE, True)
         k = self.sense.frames + self.sense.cache + 1
         self.sense.ask(self.cur.plan(st, k))
-        return self.cur.pad(st)
+        raw = self.cur.pad(st)
+        return self.brink.pad(st, raw, self.cur.still)
 
     def stop(self):
         if self.cur is not None:

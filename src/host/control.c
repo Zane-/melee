@@ -417,7 +417,7 @@ void host_fighter_json(int slot, char* out, size_t size)
              "\"hitstun\":%.9g,\"shield\":%.9g,\"gvel\":%.9g,"
              "\"kvx\":%.9g,\"kvy\":%.9g,"
              "\"kind\":%d,\"jumps\":%d,\"invuln\":%d,\"stocks\":%d,"
-             "\"hitbox\":%d,\"costume\":%d,\"falls\":%d}",
+             "\"hitbox\":%d,\"costume\":%d,\"falls\":%d,\"move\":%d}",
              (int) Player_GetPlayerCharacter(slot), (int) fp->motion_id,
              fp->cur_anim_frame, fp->cur_pos.x, fp->cur_pos.y, fp->self_vel.x,
              fp->self_vel.y, fp->facing_dir, (int) fp->ground_or_air,
@@ -435,7 +435,10 @@ void host_fighter_json(int slot, char* out, size_t size)
               fp->x914[3].state != HitCapsule_Disabled)
                  ? 1
                  : 0,
-             (int) fp->costume_id, (int) Player_GetFalls(slot));
+             (int) fp->costume_id, (int) Player_GetFalls(slot),
+             /* (the move it is in, FtMoveId: the same number for every
+                character's side special) */
+             (int) fp->x2068_attackID);
 }
 
 /// Every item, in the order of the game's item list.
@@ -461,7 +464,7 @@ static void print_items(void)
 
 static void print_state(void)
 {
-    char a[512], b[512], c[512], d[512];
+    char a[640], b[640], c[640], d[640];
     /* players 3 and 4 only when the match has them (`vsslots`): two
        fighters otherwise, as every drill and 1v1 reads it */
     int n = host_match.ckind[3] >= 0 ? 4 : host_match.ckind[2] >= 0 ? 3 : 2;
@@ -550,7 +553,7 @@ static void command(char* line)
     sscanf(line, "%31s%n", cmd, &used);
     line += used;
     if (strcmp(cmd, "state") != 0 && strcmp(cmd, "ahead") != 0 &&
-        strcmp(cmd, "route") != 0 && strcmp(cmd, "routep") != 0 &&
+        strncmp(cmd, "route", 5) != 0 &&
         strcmp(cmd, "hitboxes") != 0 && strcmp(cmd, "search") != 0 &&
         strcmp(cmd, "engine") != 0 && strcmp(cmd, "rb") != 0 &&
         strcmp(cmd, "pad") != 0)
@@ -795,12 +798,14 @@ static void command(char* line)
         } else {
             steps_left = 1; /* this boundary goes on: the frames run */
         }
-    } else if (strcmp(cmd, "route") == 0 || strcmp(cmd, "routep") == 0) {
+    } else if (strncmp(cmd, "route", 5) == 0) {
         /* "route PORT TARGET HORIZON N BUTTONS LX LY CX CY L R [N ...] [|
            N ...]": a way back to the stage played ahead to where it is
            decided (the ledge, the stage, a hit, lost), then undone;
-           "routep": its path too (ahead.c) */
-        const char* why = host_route_begin(line, cmd[5] == 'p');
+           "routep": its path too; "routeq", "routepq": over as soon as
+           nothing can bring it back (ahead.c) */
+        const char* why = host_route_begin(line, strchr(cmd + 5, 'p') != NULL,
+                                           strchr(cmd + 5, 'q') != NULL);
         if (why != NULL) {
             printf("@ error %s\n", why);
         } else {
@@ -1135,7 +1140,7 @@ static void command(char* line)
     } else if (strcmp(cmd, "rng") == 0) {
         host_rng_print();
     } else if (strcmp(cmd, "fighter") == 0) {
-        char buf[512];
+        char buf[640];
         int i = 0;
         sscanf(line, "%d", &i);
         host_fighter_json(i, buf, sizeof buf);

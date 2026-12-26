@@ -354,7 +354,7 @@ const char* host_rb_start(void)
 {
     void* heap;
     uint32_t top;
-    int inherit = 0;
+    int inherit = 0, forked = 0;
 
     if (running && opened_by == getpid()) {
         if (!synced) {
@@ -370,9 +370,12 @@ const char* host_rb_start(void)
     opened_by = getpid(); /* nothing to open: the mappings are watched */
 #else
     /* a forked copy of a game whose rollback was running, its mirror the
-       memory as it stood at the fork: the mirror came with the fork */
-    inherit = running && synced && regions[HEAP].mirror != NULL &&
-              opened_by != 0 && opened_by != getpid();
+       memory as it stood at the fork: the mirror came with the fork. One
+       that has fallen behind (the game a person plays, which ran it once)
+       is let go for a new one: written over it is copied page by page
+       first, 22,000 faults and 34 ms where a new one takes 10 */
+    forked = opened_by != 0 && opened_by != getpid();
+    inherit = running && synced && regions[HEAP].mirror != NULL && forked;
     if (pagemap < 0 || opened_by != getpid()) {
         /* /proc/self is the process that opened it: a process restored
            from a snapshot (control.c) or forked (engine.c) opens its own,
@@ -407,6 +410,10 @@ const char* host_rb_start(void)
         for (int i = 0; i < NREGIONS; i++) {
             size_t cap = i == HEAP ? heap_room(heap_length())
                                    : regions[i].length;
+            if (forked && regions[i].mirror != NULL) {
+                munmap(regions[i].mirror, regions[i].cap);
+                regions[i].mirror = NULL;
+            }
             if (regions[i].mirror == NULL) {
                 regions[i].mirror = mirror_of(cap);
                 regions[i].cap = cap;

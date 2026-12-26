@@ -72,6 +72,9 @@
  * round past the player), enough=N stops
  * the scan once N lines connect (an answer exists: enough=1), counting only
  * contacts made in one of PORT's action states want=S,S... if given.
+ * With sure=F (the target can act on frame F from the root) enough= is not
+ * reached without one that lands before F: past N connecting, only presses
+ * that can still land before F are tried, and followed no further.
  * front=N keeps a line only if PORT stays on the side of the target it
  * started from (never past it) from the line's start through its first
  * contact and on until its move is over (it hit in the air and has
@@ -93,6 +96,33 @@
  * played to its end whatever it does, and the line's contacts and damage
  * count from there (answers searched from the first frame of a throw:
  * tools/melee_engine/chase.py).
+ *
+ * tree=N free=F (with the timing scan): the target has choices too. TARGET
+ * can act again on frame F (from the root, 1 the first played). A line that
+ * connects before F needs nothing more: whatever they press, it lands.
+ * Where none does, the lines that would connect if the target did nothing
+ * are played again against every thing it can do on frame F (REPLIES:
+ * nothing, a shield, a spot dodge, rolls, jumps, its down special, a jab, a
+ * grab). Neither side sees the other's choice in time, so the table of
+ * outcomes (caught before the reply is over 1, got away 0, PORT hit first
+ * BEATEN) is a matrix game, solved (nash.c): how often to play each line.
+ * Then the tree grows where it is weak (a double oracle): the reply that
+ * does best against that mix is given an answer of its own, found by a scan
+ * against a target making it, which is played against every reply and joins
+ * the game; until no reply is left to answer, N lines are in it, or the
+ * time (ms=) is up. A line is played to F once, and each reply branches
+ * there. A person is not frame-perfect, and an answer a frame late against
+ * a perfect player catches most: slack=W,W,... weighs their reply beginning
+ * 0, 1, ... frames after F (they do nothing until then; by default all on
+ * F), and an outcome is the mean over it: luck, not a choice of theirs, so
+ * no column of the game. The reply has, after its lines and before "@ end":
+ * "@ tree VALUE GAP MS FRAMES REPLY:SHARE,..." (what the mix is sure of on
+ * average, how far from the equilibrium it is; each reply's share of the
+ * target's best mix) and for each line in the game
+ * "@ answer SHARE OUTCOME,... NAMES PADS".
+ *
+ * game=1: the general tree, both sides choosing from any position, more
+ * than one exchange ahead: engine_game.h.
  *
  * A forked game ("engine fork IN OUT"): the process forks at the frame
  * boundary, and the copy reads its commands from the pipe IN and replies on
@@ -138,6 +168,7 @@
 
 #define HORIZON_MAX 600
 #define DEPTH_MAX 8
+#define SLACK_MAX 8 /* slack=: frames late a reply may begin, and 0 */
 #define PLAYER_MAX 600
 #define LINES_MAX 64
 #define NAMES_MAX 160
@@ -147,7 +178,11 @@
 /* A move ranked low still gets this much (4Stockfish's reduced budget for
  * late moves): a grab scores little until its throw is found. */
 #define REDUCED_BUDGET 160
+#define TECH_AHEAD 8.0F /* game=1: a tech is pressed this long before the floor */
+#define TECH_WAIT 60 /* and waited for this long at most */
 #define WIDE 12 /* moves of a node searched deeper at most */
+#define WORLDS_MAX 8 /* "engine solve-worlds" */
+#define GAME_MARK_COST 3 /* measured, and what game=1 counts */
 #define MARK_COST 8   /* a mark and a rewind cost about as much as 8 frames */
 /* A waveland is offered in the air with a floor this close below. */
 #define WAVELAND_REACH 40.0F
@@ -198,6 +233,8 @@
 #define MS_DAMAGE_LAST 91
 #define MS_DOWN_FIRST 183    /* lying down after a missed tech, U and D */
 #define MS_DOWN_LAST 198
+#define MS_DOWN_BOUND_U 183  /* the bounce before that */
+#define MS_DOWN_BOUND_D 191
 #define MS_PASS 244          /* dropping through a platform */
 #define MS_CLIFF_WAIT 253
 #define MS_APPEAL_S_R 264    /* the side taunt */
@@ -395,18 +432,31 @@ static struct {
     int from;        /* press only from this many frames of hold on */
     /* a move followed by another (node's lines it goes deeper from, the
        scan's first move): its settle ends on the frame before its fighter
-       can act, not after it (settle_xy) */
-    int exact;
+       can act, not after it (settle_xy). 2: the frame is left played and
+       `over` says so, for a caller that goes back anyway (undoing it
+       plays the whole move again: a third of the general tree's frames) */
+    int exact, over;
     int mark_t; /* eng.t at the last mark (mark, back_to) */
     int trial;       /* frames a pressed move is followed (0: to the end) */
     int trial_end;   /* the frame the current one stops at (0: none) */
     int enough;      /* stop once this many lines connect (0: never) */
+    /* sure=F: and one of them before frame F (0: any will do); found? */
+    int sure, sure_found;
     /* norun=1: a hold on the ground ends where it would run, past the
        target or near the ledge */
     int norun;
     /* fresh=1: the pre-roll's contacts and damage are not the line's */
     int fresh;
     int connected;
+    /* tree=N free=F: the target's replies searched (tree()). `reply`: the
+       one it makes from its first free frame on (-1: none), PORT then on
+       its side `reply_in`; `oracle`: a scan for an answer to it, each hold
+       with `hold_budget` frames */
+    int tree, free, reply, reply_in, oracle;
+    long hold_budget;
+    int reply_at; /* the frame of the path (t) the reply begins on */
+    float slack[SLACK_MAX];
+    int nslack; /* slack=: the weights, their sum 1 */
     /* want=S,S...: only a contact with PORT in one of these action states
        counts toward enough (what a drill counts as its answer) */
     int want[16], nwant;
@@ -423,10 +473,55 @@ static struct {
     int done_at[HORIZON_MAX + 1];
     unsigned char me_air[HORIZON_MAX + 1];
     int crossed;
-    ucontext_t game, co;
+    /* game=1: the general tree (engine_game.h): both sides choose; an
+       exchange no shorter than `game_react` frames, `game_width` of a
+       side's moves at first, all but the look-alikes (no moves= given) */
+    int game, game_react, game_width, game_core, game_home;
+    ucontext_t game_co, co;
     char* stack;
     struct timespec t0;
 } eng;
+
+/* game=1: what each side (0 PORT, 1 TARGET) does from the root: the pads it
+   has played, whether its allow_interrupt is its state's own
+   (follow_fighter), and what is decided next: `plan` until frame `end`,
+   then `idle`. For the side being played (`game_cur`) eng.path, ia_state
+   and ia_own are the ones that count (take_side). */
+typedef struct GameSide {
+    HostPad path[HORIZON_MAX];
+    int ia_state[HORIZON_MAX + 1];
+    unsigned char ia_own[HORIZON_MAX + 1];
+    HostPad root;
+    HostPad plan[HORIZON_MAX + 1];
+    int end;
+    HostPad idle;
+} GameSide;
+static GameSide game_side[2];
+static int game_cur;
+
+/* tree=: at most this many lines against the replies, each followed this
+   many frames past the target's first free one (a spot dodge is 22), and
+   what being hit first is worth where catching them is 1 */
+#define TREE_LINES 8
+#define TREE_AFTER 32
+#define TREE_REPLIES 16
+#define BEATEN (-0.5F)
+/* the scan for an answer to a reply: its frames, every how many of a hold
+   it presses, how long a press is followed, and from how many frames
+   before the target is free */
+#define ORACLE_BUDGET 400
+#define ORACLE_STEP 1
+#define ORACLE_TRIAL 16
+#define ORACLE_EARLY 14
+static struct {
+    int n;                 /* lines played against the replies */
+    Line line[TREE_LINES]; /* each of them */
+    float u[TREE_LINES * TREE_REPLIES];
+    float p[HOST_NASH_MAX], q[HOST_NASH_MAX];
+    float value, gap;
+    double ms;
+    long frames;
+} tree_found;
 
 int host_engine_active(void)
 {
@@ -588,6 +683,7 @@ static const char* engine_fork(const char* line)
 #ifndef _WIN32
         setpriority(PRIO_PROCESS, 0, 10);
 #endif
+        host_cores_all();
         /* whoever stops it, it goes quietly */
         signal(SIGPIPE, SIG_DFL);
         printf("@ ok fork\n");
@@ -926,28 +1022,33 @@ static int reads_interrupt(int m)
 /// state that reads it, and in any other once it has been seen at 0 since
 /// that state began (a character's own attack: Mr. Game & Watch's jab,
 /// Ness's smashes, which clear it too).
-static void follow_interrupt(Fighter* a)
+static void follow_fighter(Fighter* a, int* state, unsigned char* own)
 {
     int k = eng.t, m = (int) a->motion_id;
     if (!a->allow_interrupt) {
-        eng.ia_own[k] = 1; /* from here a 1 is this state's */
-    } else if (k == 0 || m != eng.ia_state[k - 1]) {
-        eng.ia_own[k] = (unsigned char) reads_interrupt(m);
+        own[k] = 1; /* from here a 1 is this state's */
+    } else if (k == 0 || m != state[k - 1]) {
+        own[k] = (unsigned char) reads_interrupt(m);
     } else {
-        eng.ia_own[k] = eng.ia_own[k - 1];
+        own[k] = own[k - 1];
     }
-    eng.ia_state[k] = m;
+    state[k] = m;
 }
 
-/// Can PORT's fighter take a new action now (not in hitlag, idle, or its
-/// move interruptible)?
-static int can_act(Fighter* fp)
+static void follow_interrupt(Fighter* a)
+{
+    follow_fighter(a, eng.ia_state, eng.ia_own);
+}
+
+/// Can the fighter take a new action now (not in hitlag, idle, or its move
+/// interruptible: `own`, its allow_interrupt is its state's)?
+static int can_act_own(Fighter* fp, int own)
 {
     int m = (int) fp->motion_id;
     if (fp->dmg.x195c_hitlag_frames > 0) {
         return 0;
     }
-    if (fp->allow_interrupt && eng.ia_own[eng.t]) {
+    if (fp->allow_interrupt && own) {
         return 1;
     }
     if ((m == MS_LANDING || m == MS_LANDING_FALL_SPECIAL) &&
@@ -966,6 +1067,12 @@ static int can_act(Fighter* fp)
            (m >= MS_JUMP_FIRST && m <= MS_FALL_LAST) ||
            (m >= MS_SQUAT_FIRST && m <= MS_SQUAT_LAST) || m == MS_GUARD ||
            m == MS_CATCH_WAIT || m == MS_PASS;
+}
+
+/// Can PORT's?
+static int can_act(Fighter* fp)
+{
+    return can_act_own(fp, eng.ia_own[eng.t]);
 }
 
 /// Does PORT's jump squat end on the coming frame? Fighter_procAnim runs
@@ -1081,6 +1188,82 @@ static Line score(void)
 
 /* ---- playing frames --------------------------------------------------------- */
 
+static HostPad pad_of(int buttons, int lx, int ly, int cx, int cy, int rt)
+{
+    HostPad p;
+    memset(&p, 0, sizeof p);
+    p.buttons = (uint16_t) buttons;
+    p.lx = (int8_t) lx;
+    p.ly = (int8_t) ly;
+    p.cx = (int8_t) cx;
+    p.cy = (int8_t) cy;
+    p.rt = (uint8_t) rt;
+    p.connected = 1;
+    return p;
+}
+
+static HostPad neutral(void)
+{
+    return pad_of(0, 0, 0, 0, 0, 0);
+}
+
+/* what the target can do on its first free frame, standing */
+enum {
+    RP_NOTHING,
+    RP_SHIELD,
+    RP_SPOTDODGE,
+    RP_ROLL_IN,
+    RP_ROLL_AWAY,
+    RP_JUMP_IN,
+    RP_JUMP_AWAY,
+    RP_DOWN_B,
+    RP_JAB,
+    RP_GRAB,
+    RP_COUNT
+};
+static const char* const REPLY_NAME[RP_COUNT] = {
+    "nothing", "shield",    "spotdodge", "roll_in", "roll_away",
+    "jump_in", "jump_away", "down_b",    "jab",     "grab",
+};
+
+/// The target's pad `k` frames into reply `r` (0: its first free frame),
+/// PORT on its side `in` (1 right, -1 left) as it begins.
+static HostPad reply_pad(int r, int k, int in)
+{
+    int press = k < 3;
+    HostPad p = neutral();
+    switch (r) {
+    case RP_SHIELD:
+        return pad_of(B_R, 0, 0, 0, 0, 255);
+    case RP_SPOTDODGE:
+        return press ? pad_of(B_R, 0, -127, 0, 0, 255) : p;
+    case RP_ROLL_IN:
+        return press ? pad_of(B_R, 127 * in, 0, 0, 0, 255) : p;
+    case RP_ROLL_AWAY:
+        return press ? pad_of(B_R, -127 * in, 0, 0, 0, 255) : p;
+    case RP_JUMP_IN:
+        return pad_of(k < 8 ? B_X : 0, 127 * in, 0, 0, 0, 0);
+    case RP_JUMP_AWAY:
+        return pad_of(k < 8 ? B_X : 0, -127 * in, 0, 0, 0, 0);
+    case RP_DOWN_B:
+        return press ? pad_of(B_B, 0, -127, 0, 0, 0) : p;
+    case RP_JAB:
+        return press ? pad_of(B_A, 0, 0, 0, 0, 0) : p;
+    case RP_GRAB:
+        return press ? pad_of(B_Z, 0, 0, 0, 0, 0) : p;
+    default:
+        return p;
+    }
+}
+
+/// Whether the target stands free again once reply `r` is over (a shield is
+/// held on, a jump is in the air, nothing never began).
+static int reply_ends(int r)
+{
+    return r != RP_NOTHING && r != RP_SHIELD && r != RP_JUMP_IN &&
+           r != RP_JUMP_AWAY;
+}
+
 /// Run one frame with PORT holding `pad`: back to the game, which plays it
 /// and comes back at the next boundary. Returns 0 when the line must stop
 /// (horizon, the scene would have ended, a fighter is gone).
@@ -1100,14 +1283,29 @@ static int play(HostPad pad)
        drew random numbers differently, and fell out of step) */
     host.draw = 0;
     host.pads[eng.port] = pad;
-    if (eng.nplayer > 0) {
+    if (eng.nplayer > 0 && !eng.game) {
         host.pads[eng.target] =
             eng.player[eng.t < eng.nplayer ? eng.t : eng.nplayer - 1];
     }
+    if (eng.reply >= 0 && eng.t >= eng.reply_at) {
+        if (eng.t == eng.reply_at) {
+            eng.reply_in = toward() > 0.0F ? -1 : 1; /* PORT, from them */
+        }
+        host.pads[eng.target] =
+            reply_pad(eng.reply, eng.t - eng.reply_at, eng.reply_in);
+    }
+    if (eng.game) {
+        GameSide* o = &game_side[!game_cur];
+        HostPad p = eng.t < o->end ? o->plan[eng.t] : o->idle;
+        p.connected = 1;
+        o->path[eng.t] = p;
+        host.pads[eng.target] = p;
+    }
     eng.path[eng.t] = pad;
     eng.last = pad;
-    swapcontext(&eng.co, &eng.game);
+    swapcontext(&eng.co, &eng.game_co);
     /* the frame has been played */
+    eng.over = 0;
     eng.t++;
     eng.spent++;
     a = fighter_of(eng.port);
@@ -1126,6 +1324,10 @@ static int play(HostPad pad)
         return 0;
     }
     follow_interrupt(a);
+    if (eng.game) {
+        follow_fighter(t, game_side[!game_cur].ia_state,
+                       game_side[!game_cur].ia_own);
+    }
     if (eng.cross_at[eng.t] == 0 && eng.front_side != 0.0F &&
         (t->cur_pos.x - a->cur_pos.x) * eng.front_side < 0.0F)
     {
@@ -1173,26 +1375,12 @@ static int play(HostPad pad)
     if (eng.stop_contact && eng.contact_kind[eng.t] != 0) {
         return 0; /* the line is decided */
     }
+    if (eng.reply >= 0 && eng.t >= eng.reply_at + 5 && reply_ends(eng.reply) &&
+        (int) t->motion_id == MS_WAIT)
+    {
+        return 0; /* their reply is over, and they can act again */
+    }
     return !eng.scene_end;
-}
-
-static HostPad pad_of(int buttons, int lx, int ly, int cx, int cy, int rt)
-{
-    HostPad p;
-    memset(&p, 0, sizeof p);
-    p.buttons = (uint16_t) buttons;
-    p.lx = (int8_t) lx;
-    p.ly = (int8_t) ly;
-    p.cx = (int8_t) cx;
-    p.cy = (int8_t) cy;
-    p.rt = (uint8_t) rt;
-    p.connected = 1;
-    return p;
-}
-
-static HostPad neutral(void)
-{
-    return pad_of(0, 0, 0, 0, 0, 0);
 }
 
 static void mark(void);
@@ -1253,6 +1441,10 @@ static int settle_xy(int lx, int ly)
         if (eng.exact && i > 0) {
             a = fighter_of(eng.port);
             if (a != NULL && can_act(a)) {
+                if (eng.exact == 2) {
+                    eng.over = 1;
+                    return 1;
+                }
                 unplay(); /* this frame was the first it could act on */
                 return 1;
             }
@@ -1287,6 +1479,38 @@ static HostPad aerial_pad(int a, float f, int lx)
 static int press(HostPad p)
 {
     return play(p) && settle(0);
+}
+
+/// PORT in the air and further from a floor than TECH_AHEAD frames of its
+/// fall (or still rising): too early to press for a tech.
+static int tech_early(void)
+{
+    Fighter* fp = fighter_of(eng.port);
+    float down;
+    if (fp == NULL || !airborne(fp)) {
+        return 0;
+    }
+    down = -(fp->self_vel.y + fp->x8c_kb_vel.y);
+    return down <= 0.0F || floor_below(fp, down * TECH_AHEAD) < 0.0F;
+}
+
+/// The general tree's getups wait for the bounce to end (pressed in it they
+/// do nothing). The other searches press at once, as they did.
+static int bounced(void)
+{
+    for (int i = 0; eng.game && i < TECH_WAIT; i++) {
+        Fighter* fp = fighter_of(eng.port);
+        int m = fp != NULL ? (int) fp->motion_id : 0;
+        if (fp == NULL || (m != MS_DOWN_BOUND_U && m != MS_DOWN_BOUND_D &&
+                           !airborne(fp)))
+        {
+            break; /* (in the air: moves_for looks a frame ahead) */
+        }
+        if (!play(neutral())) {
+            return 0;
+        }
+    }
+    return 1;
 }
 
 /// A dash needs the stick from the middle: a frame of nothing first if it
@@ -1771,16 +1995,29 @@ static int run_macro(int m)
     case M_TECH_IN:
     case M_TECH_OUT: {
         int lx = m == M_TECH ? 0 : m == M_TECH_IN ? in : -in;
-        return press(pad_of(B_R, lx, 0, 0, 0, 255));
+        /* (the general tree: pressed as the floor comes. Pressed at once a
+           tech lasts 20 frames, and a throw that lands on the 22nd was
+           never teched. The stick is held till the floor, where the game
+           reads which way it rolls. The other searches press at once and
+           let go, as they did) */
+        if (!eng.game) {
+            return press(pad_of(B_R, lx, 0, 0, 0, 255));
+        }
+        for (int i = 0; i < TECH_WAIT && tech_early(); i++) {
+            if (!play(neutral())) {
+                return 0;
+            }
+        }
+        return play(pad_of(B_R, lx, 0, 0, 0, 255)) && settle(lx);
     }
     case M_GETUP:
-        return press(pad_of(0, 0, 127, 0, 0, 0));
+        return bounced() && press(pad_of(0, 0, 127, 0, 0, 0));
     case M_GETUP_ATTACK:
-        return press(pad_of(B_A, 0, 0, 0, 0, 0));
+        return bounced() && press(pad_of(B_A, 0, 0, 0, 0, 0));
     case M_GETUP_IN:
-        return press(pad_of(0, in, 0, 0, 0, 0));
+        return bounced() && press(pad_of(0, in, 0, 0, 0, 0));
     case M_GETUP_OUT:
-        return press(pad_of(0, -in, 0, 0, 0, 0));
+        return bounced() && press(pad_of(0, -in, 0, 0, 0, 0));
     case M_LEDGE_GETUP:
     case M_LEDGE_ROLL:
     case M_LEDGE_JUMP:
@@ -1930,13 +2167,18 @@ static int moves_here(int* out)
 /// Would moves_here offer only waiting (and techs): the fighter cannot
 /// act, and is not in a state with moves of its own (holding a grab, the
 /// shield, the ledge, lying down)?
-static int stuck(Fighter* a)
+static int stuck_own(Fighter* a, int own)
 {
     int m = (int) a->motion_id;
     return !(m == MS_CATCH_WAIT || m == MS_GUARD || m == MS_GUARD_ON ||
              m == MS_GUARD_REFLECT || m == MS_CLIFF_WAIT ||
              (m >= MS_DOWN_FIRST && m <= MS_DOWN_LAST)) &&
-           !can_act(a);
+           !can_act_own(a, own);
+}
+
+static int stuck(Fighter* a)
+{
+    return stuck_own(a, eng.ia_own[eng.t]);
 }
 
 /// The macros PORT may begin at this branch point, the game exactly as it
@@ -2021,7 +2263,7 @@ static void back_to(int at, int t)
     eng.last = t > 0 ? eng.path[t - 1] : neutral();
     eng.from_root = at == 1;
     eng.mark_t = t;
-    eng.spent += MARK_COST;
+    eng.spent += eng.game ? GAME_MARK_COST : MARK_COST;
 }
 
 /// The path so far as a line, named `name` (NULL: its macros joined),
@@ -2232,10 +2474,17 @@ static HostPad hold_pad(int h, int* ff)
     return p;
 }
 
+/// sure=F: do enough lines connect, none of them before F?
+static int only_sure(void)
+{
+    return eng.sure > 0 && !eng.oracle && !eng.sure_found &&
+           eng.enough > 0 && eng.connected >= eng.enough;
+}
+
 static int out_of_budget(void)
 {
     return out_of_time() || (eng.budget > 0 && eng.spent > eng.budget) ||
-           (eng.enough > 0 && eng.connected >= eng.enough);
+           (eng.enough > 0 && eng.connected >= eng.enough && !only_sure());
 }
 
 /// Are the two fighters within `near` of each other (always, with 0)?
@@ -2376,15 +2625,22 @@ static void scan(void)
         for (int h = 0; h < H_COUNT && !out_of_budget(); h++) {
             int at_k = 0, ff = 0, flew = 0;
             float side;
+            long hold_from;
             if (!(eng.hold_allowed & (1u << h))) {
                 continue;
             }
             back_to(at_f, t_f);
             side = toward();
+            hold_from = eng.spent;
             for (int k = 0; eng.t < eng.horizon && !out_of_budget(); k++) {
                 Fighter* a = fighter_of(eng.port);
-                if (a == NULL) {
+                if (a == NULL ||
+                    (eng.oracle && eng.spent - hold_from > eng.hold_budget))
+                {
                     break;
+                }
+                if (only_sure() && eng.t + 1 >= eng.sure) {
+                    break; /* pressed here it lands too late */
                 }
                 if (k > 0 && hold_strayed(side)) {
                     break;
@@ -2420,6 +2676,11 @@ static void scan(void)
                         }
                         eng.names[eng.nnames] = m;
                         eng.trial_end = eng.trial > 0 ? eng.t + eng.trial : 0;
+                        if (only_sure() && (eng.trial_end == 0 ||
+                                            eng.trial_end > eng.sure - 1))
+                        {
+                            eng.trial_end = eng.sure - 1;
+                        }
                         run_macro(m);
                         eng.trial_end = 0;
                         eng.trials++;
@@ -2436,7 +2697,17 @@ static void scan(void)
                             for (int w = 0; w < eng.nwant; w++) {
                                 counts |= l.contact_state == eng.want[w];
                             }
+                            if (eng.oracle &&
+                                (l.contact == 2 || l.taken > 0.0F))
+                            {
+                                counts = 0; /* (no answer to a reply) */
+                            }
                             eng.connected += counts;
+                            if (counts && l.contact != 2 && l.taken <= 0.0F &&
+                                l.contact_at < eng.sure)
+                            {
+                                eng.sure_found = 1;
+                            }
                         }
                         snprintf(name, sizeof name, "%s%shold_%s:%d+%s",
                                  f >= 0 ? macro_names[f] : "",
@@ -2458,6 +2729,273 @@ static void scan(void)
                 }
             }
         }
+    }
+}
+
+/* ---- the target's replies ----------------------------------------------- */
+
+/// What the path so far came to, for PORT.
+static float outcome(void)
+{
+    int c = eng.contact_kind[eng.t];
+    return c == 1 || c == 4 ? 1.0F : c == 3 ? BEATEN : 0.0F;
+}
+
+/// Moves that catch the same way: the grabs are one.
+static int kind_of(int m)
+{
+    return m == M_DASH_GRAB || m == M_JC_GRAB || m == M_BOOST_GRAB ? M_GRAB
+                                                                   : m;
+}
+
+/// The scan's best lines that catch, `most` at most and each another kind
+/// of move, into `out`. -1: one lands before the target can act (sure).
+static int tree_lines(int* out, int most, int sure)
+{
+    int order[LINES_MAX], n = 0, got = 0;
+    for (int i = 0; i < eng.nlines; i++) {
+        Line* l = &eng.lines[i];
+        int j;
+        if ((l->contact != 1 && l->contact != 4) || l->taken > 0.0F) {
+            continue;
+        }
+        if (sure && l->contact_at < eng.free) {
+            return -1;
+        }
+        for (j = n++; j > 0 && eng.lines[order[j - 1]].value < l->value; j--) {
+            order[j] = order[j - 1];
+        }
+        order[j] = i;
+    }
+    for (int i = 0; i < n && got < most; i++) {
+        int seen = 0;
+        for (int j = 0; j < got; j++) {
+            seen |=
+                kind_of(eng.keys[out[j]][3]) == kind_of(eng.keys[order[i]][3]);
+        }
+        if (!seen) {
+            out[got++] = order[i];
+        }
+    }
+    return got;
+}
+
+/// Line `l` into the game: played from the branch point marked `at` (`t0`
+/// frames from the root) to the target's first free frame, then on against
+/// each reply. 0: one like it is there already.
+static int tree_add(const Line* l, int at, int t0)
+{
+    float* row = tree_found.u + tree_found.n * RP_COUNT;
+    int branch = eng.free - 1, at_free, on = 1;
+    float left; /* the weight of the delays not played yet */
+    for (int i = 0; i < tree_found.n; i++) {
+        const Line* had = &tree_found.line[i];
+        if (had->len == l->len &&
+            memcmp(had->pads, l->pads, sizeof(HostPad) * (size_t) l->len) == 0)
+        {
+            return 0;
+        }
+    }
+    tree_found.line[tree_found.n] = *l;
+    l = &tree_found.line[tree_found.n++];
+    eng.reply = -1;
+    back_to(at, t0);
+    while (on && eng.t < branch) {
+        int k = eng.t - t0;
+        on = play(k < l->len ? l->pads[k] : neutral());
+    }
+    if (!on) {
+        for (int r = 0; r < RP_COUNT; r++) {
+            row[r] = outcome(); /* (decided before they could act) */
+        }
+        return 1;
+    }
+    memset(row, 0, sizeof(float) * RP_COUNT);
+    left = 1.0F;
+    for (int d = 0, first = 1; d < eng.nslack; d++) {
+        /* they have done nothing for `d` frames: caught already, no reply
+           this late or later comes in time */
+        if (d > 0) {
+            int k = eng.t - t0;
+            if (!play(k < l->len ? l->pads[k] : neutral())) {
+                for (int r = first ? RP_NOTHING : RP_NOTHING + 1; r < RP_COUNT;
+                     r++)
+                {
+                    row[r] += left * outcome();
+                }
+                break;
+            }
+        }
+        if (eng.slack[d] <= 0.0F) {
+            continue;
+        }
+        mark();
+        at_free = eng.marks;
+        /* (nothing is the same however late: once) */
+        for (int r = first ? RP_NOTHING : RP_NOTHING + 1; r < RP_COUNT; r++) {
+            back_to(at_free, branch + d);
+            eng.reply = r;
+            eng.reply_at = branch + d;
+            while (eng.t < eng.horizon) {
+                int k = eng.t - t0;
+                if (!play(k < l->len ? l->pads[k] : neutral())) {
+                    break;
+                }
+            }
+            row[r] += (r == RP_NOTHING ? 1.0F : eng.slack[d]) * outcome();
+        }
+        first = 0;
+        left -= eng.slack[d];
+        eng.reply = -1;
+        back_to(at_free, branch + d);
+    }
+    return 1;
+}
+
+/// An answer to reply `r`: a scan against a target that makes it, from the
+/// same branch point; the best line found into the game. Whether one was.
+static int tree_answer(int r, int at, int t0)
+{
+    int best, late = 0;
+    for (int d = 1; d < eng.nslack; d++) {
+        if (eng.slack[d] > eng.slack[late]) {
+            late = d; /* (against the likeliest of them) */
+        }
+    }
+    eng.reply_at = eng.free - 1 + late;
+    eng.nlines = 0;
+    eng.connected = 0;
+    eng.budget = eng.spent + ORACLE_BUDGET;
+    back_to(at, t0);
+    eng.reply = r;
+    scan();
+    eng.reply = -1;
+    return tree_lines(&best, 1, 0) == 1 && tree_add(&eng.lines[best], at, t0);
+}
+
+/// From the branch point marked `at` (where the scan's lines start, `t0`
+/// frames from the root): the lines against the target's replies, and an
+/// answer to each reply that beats them, solved.
+static void tree(int at, int t0)
+{
+    static Line lines[LINES_MAX];
+    int nlines = eng.nlines, stop = eng.stop_contact, horizon = eng.horizon;
+    int step = eng.scan_step, from = eng.from, enough = eng.enough;
+    int trial = eng.trial, holds = 0, chosen[2], n;
+    int asked[RP_COUNT] = { 0 };
+    long budget = eng.budget, spent = eng.spent;
+    struct timespec a, b;
+
+    n = tree_lines(chosen, eng.tree < 2 ? 1 : 2, 1);
+    if (n <= 0 || eng.free - 1 < t0) {
+        return;
+    }
+    clock_gettime(CLOCK_MONOTONIC, &a);
+    for (int h = 0; h < H_COUNT; h++) {
+        holds += (eng.hold_allowed >> h) & 1u;
+    }
+    eng.horizon = eng.free + TREE_AFTER;
+    eng.stop_contact = 1;
+    eng.trial_end = 0;
+    for (int i = 0; i < n; i++) {
+        tree_add(&eng.lines[chosen[i]], at, t0);
+    }
+    /* (the scans below use the lines' table) */
+    memcpy(lines, eng.lines, sizeof(Line) * (size_t) nlines);
+    eng.oracle = 1;
+    eng.scan_step = ORACLE_STEP;
+    eng.enough = 1;
+    eng.trial = ORACLE_TRIAL;
+    eng.hold_budget = ORACLE_BUDGET / (holds > 0 ? holds : 1);
+    eng.from = eng.free - 1 - ORACLE_EARLY - t0;
+    if (eng.from < 0) {
+        eng.from = 0;
+    }
+    for (;;) {
+        int r = -1;
+        float least = 0.0F;
+        tree_found.value =
+            host_nash(tree_found.u, tree_found.n, RP_COUNT, 4000, 0.005F,
+                      tree_found.p, tree_found.q, &tree_found.gap);
+        if (tree_found.n >= eng.tree || out_of_time()) {
+            break;
+        }
+        for (int c = 0; c < RP_COUNT; c++) {
+            float v = 0.0F;
+            for (int i = 0; i < tree_found.n; i++) {
+                v += tree_found.p[i] * tree_found.u[i * RP_COUNT + c];
+            }
+            if (!asked[c] && (r < 0 || v < least)) {
+                r = c;
+                least = v;
+            }
+        }
+        /* (a reply the mix already does better against is no way out) */
+        if (r < 0 || least > tree_found.value + 0.05F || least > 0.95F) {
+            break;
+        }
+        asked[r] = 1;
+        tree_answer(r, at, t0);
+    }
+    eng.oracle = 0;
+    memcpy(eng.lines, lines, sizeof(Line) * (size_t) nlines);
+    eng.nlines = nlines;
+    eng.horizon = horizon;
+    eng.stop_contact = stop;
+    eng.scan_step = step;
+    eng.from = from;
+    eng.enough = enough;
+    eng.trial = trial;
+    eng.budget = budget;
+    clock_gettime(CLOCK_MONOTONIC, &b);
+    tree_found.ms =
+        (b.tv_sec - a.tv_sec) * 1000.0 + (b.tv_nsec - a.tv_nsec) / 1e6;
+    tree_found.frames = eng.spent - spent;
+}
+
+/* ---- the general tree --------------------------------------------------- */
+
+static void print_pads(const Line* l);
+static float parse_weight(const char* line, const char* key, float def);
+#include "engine_game.h"
+
+/// A line's pads: "N BUTTONS LX LY CX CY L R" segments joined by ",".
+static void print_pads(const Line* l)
+{
+    for (int i = 0; i < l->len;) {
+        int j = i;
+        while (j < l->len &&
+               memcmp(&l->pads[j], &l->pads[i], sizeof(HostPad)) == 0)
+        {
+            j++;
+        }
+        printf("%s%d %x %d %d %d %d %d %d", i ? "," : "", j - i,
+               l->pads[i].buttons, l->pads[i].lx, l->pads[i].ly, l->pads[i].cx,
+               l->pads[i].cy, l->pads[i].lt, l->pads[i].rt);
+        i = j;
+    }
+    printf("\n");
+}
+
+static void print_tree(void)
+{
+    if (tree_found.n == 0) {
+        return;
+    }
+    printf("@ tree %.4f %.4f %.3f %ld ", tree_found.value, tree_found.gap,
+           tree_found.ms, tree_found.frames);
+    for (int r = 0; r < RP_COUNT; r++) {
+        printf("%s%s:%.4f", r ? "," : "", REPLY_NAME[r], tree_found.q[r]);
+    }
+    printf("\n");
+    for (int i = 0; i < tree_found.n; i++) {
+        const Line* l = &tree_found.line[i];
+        printf("@ answer %.4f ", tree_found.p[i]);
+        for (int r = 0; r < RP_COUNT; r++) {
+            printf("%s%.2f", r ? "," : "", tree_found.u[i * RP_COUNT + r]);
+        }
+        printf(" %s ", l->names);
+        print_pads(l);
     }
 }
 
@@ -2487,20 +3025,11 @@ static void reply(void)
                l->adv, l->pos, l->dist, l->len, l->first_len,
                l->contact_air, l->contact_state, l->side, l->cross,
                l->names);
-        for (int i = 0; i < l->len;) {
-            int j = i;
-            while (j < l->len &&
-                   memcmp(&l->pads[j], &l->pads[i], sizeof(HostPad)) == 0)
-            {
-                j++;
-            }
-            printf("%s%d %x %d %d %d %d %d %d", i ? "," : "", j - i,
-                   l->pads[i].buttons, l->pads[i].lx, l->pads[i].ly,
-                   l->pads[i].cx, l->pads[i].cy, l->pads[i].lt,
-                   l->pads[i].rt);
-            i = j;
-        }
-        printf("\n");
+        print_pads(l);
+    }
+    print_tree();
+    if (eng.game) {
+        print_game();
     }
     printf("@ end\n");
     fflush(stdout);
@@ -2530,7 +3059,9 @@ static void search_main(void)
     eng.front_side = toward(); /* a plan's (eval=1) side: from the root */
     mark(); /* the root: 1 */
     eng.from_root = 1;
-    if (eng.npreroll > 0) {
+    if (eng.game) {
+        game_main();
+    } else if (eng.npreroll > 0) {
         /* PORT's move still playing out first; the branching starts where
            it ends */
         int ok = 1, i, np = eng.npreroll;
@@ -2582,20 +3113,34 @@ static void search_main(void)
             eng.me_air[eng.t] = 0;
             mark();
             if (eng.scan_step > 0) {
+                int at = eng.marks, t_at = eng.t;
                 scan();
+                if (eng.tree > 0) {
+                    tree(at, t_at);
+                }
             } else {
                 node(eng.marks, 0, eng.budget);
             }
         }
     } else if (eng.scan_step > 0) {
         scan();
+        if (eng.tree > 0) {
+            tree(1, 0);
+        }
     } else {
         node(1, 0, eng.budget);
     }
-    back_to(1, 0);
+    if (eng.game && game_ask.what == ASK_GO) {
+        /* it stays where it was played to: the mirror catches up, and
+           there is nothing to go back to before it */
+        host_rb_unsync();
+        host_rb_start();
+    } else {
+        back_to(1, 0);
+    }
     reply();
     eng.finished = 1;
-    /* returns to eng.game (uc_link) */
+    /* returns to eng.game_co (uc_link) */
 }
 
 /// "KEY=VALUE" in `line`, KEY a word of its own: "shield" is not found in
@@ -2719,6 +3264,8 @@ const char* host_engine_begin(const char* line)
     eng.from = (int) parse_weight(line, "from", 0.0F);
     eng.trial = (int) parse_weight(line, "trial", 0.0F);
     eng.enough = (int) parse_weight(line, "enough", 0.0F);
+    eng.sure = (int) parse_weight(line, "sure", 0.0F);
+    eng.sure_found = 0;
     eng.norun = (int) parse_weight(line, "norun", 0.0F);
     eng.fresh = (int) parse_weight(line, "fresh", 0.0F);
     /* "front=4": a line only if PORT stays on its side of the target
@@ -2744,6 +3291,75 @@ const char* host_engine_begin(const char* line)
         }
     }
     eng.connected = 0;
+    eng.reply = -1;
+    eng.oracle = 0;
+    eng.nslack = 0;
+    {
+        const char* w = strstr(line, " slack=");
+        const char* p = w != NULL ? w + 7 : "1";
+        float sum = 0.0F, v;
+        int len = 0;
+        while (eng.nslack < SLACK_MAX && sscanf(p, "%f%n", &v, &len) == 1) {
+            v = v > 0.0F ? v : 0.0F;
+            eng.slack[eng.nslack++] = v;
+            sum += v;
+            p += len;
+            if (*p != ',') {
+                break;
+            }
+            p++;
+        }
+        if (!(sum > 0.0F)) {
+            return "slack=W,W,...: how likely a reply 0, 1, ... frames late "
+                   "is";
+        }
+        for (int i = 0; i < eng.nslack; i++) {
+            eng.slack[i] /= sum;
+        }
+    }
+    eng.tree = (int) parse_weight(line, "tree", 0.0F);
+    eng.free = (int) parse_weight(line, "free", 0.0F);
+    if (eng.tree > TREE_LINES) {
+        eng.tree = TREE_LINES;
+    }
+    if (eng.tree > 0 && (eng.scan_step <= 0 || eng.nplayer <= 0 ||
+                         eng.free < 1 || eng.free + TREE_AFTER > HORIZON_MAX))
+    {
+        return "tree= needs scan=, the target's inputs (engine player) and "
+               "free=, the frame it can act on";
+    }
+    tree_found.n = 0;
+    eng.game = (int) parse_weight(line, "game", 0.0F);
+    if (eng.game) {
+        if (eng.npreroll > 0 || eng.scan_step > 0 || eng.eval) {
+            return "game=1: no preroll, scan= or eval=";
+        }
+        eng.stop_contact = 0;
+        if (eng.horizon > HORIZON_MAX - GAME_SPAN - 1) {
+            eng.horizon = HORIZON_MAX - GAME_SPAN - 1;
+        }
+        eng.game_react = (int) parse_weight(line, "react", 18.0F);
+        eng.game_width = (int) parse_weight(line, "width", 6.0F);
+        eng.game_core = strstr(line, " moves=") == NULL;
+        if (eng.game_react < 1) {
+            eng.game_react = 1;
+        }
+        if (eng.game_width < 2 || eng.game_width > 12) {
+            eng.game_width = eng.game_width < 2 ? 2 : 12;
+        }
+        /* (stocks beside damage, the two sides alike) */
+        eng.w.ko = parse_weight(line, "ko", 100.0F);
+        eng.w.taken = parse_weight(line, "taken", 1.0F);
+        eng.w.held = parse_weight(line, "held", 8.0F);
+        /* "home=0": no asking whether a side off the stage gets back */
+        eng.game_home = parse_weight(line, "home", 1.0F) != 0.0F;
+        {
+            const char* why = game_parse(line);
+            if (why != NULL) {
+                return why;
+            }
+        }
+    }
     eng.trial_end = 0;
     eng.hold_allowed = (1u << H_IN) | (1u << H_NONE);
     {
@@ -2787,10 +3403,10 @@ const char* host_engine_begin(const char* line)
     getcontext(&eng.co);
     eng.co.uc_stack.ss_sp = eng.stack;
     eng.co.uc_stack.ss_size = STACK_SIZE;
-    eng.co.uc_link = &eng.game;
+    eng.co.uc_link = &eng.game_co;
     makecontext(&eng.co, search_main, 0);
     eng.active = 1;
-    swapcontext(&eng.game, &eng.co);
+    swapcontext(&eng.game_co, &eng.co);
     /* the first frame's rest of the boundary comes as usual
        (host_frame_tick_rest) */
     eng.from_root = 0;
@@ -2820,7 +3436,7 @@ int host_engine_boundary(void)
     host_match_install();
     host_anchor_frame();
     host_rng_frame();
-    swapcontext(&eng.game, &eng.co);
+    swapcontext(&eng.game_co, &eng.co);
     if (eng.finished) {
         eng.active = 0;
         return 0;
@@ -2888,6 +3504,72 @@ const char* host_engine_command(const char* line)
         return engine_fork_release(line);
     }
 #endif
+    if (strcmp(what, "solve") == 0) {
+        /* "engine solve ROWS COLS U...": a matrix game, row by row:
+           "@ ok VALUE GAP ROW,... COLUMN,..." (the two mixes) */
+        static float u[HOST_NASH_MAX * HOST_NASH_MAX];
+        float p[HOST_NASH_MAX], q[HOST_NASH_MAX], gap, value;
+        int rows = 0, cols = 0;
+        if (sscanf(line, "%d %d%n", &rows, &cols, &used) < 2 || rows < 1 ||
+            cols < 1 || rows > HOST_NASH_MAX || cols > HOST_NASH_MAX)
+        {
+            return "engine solve ROWS COLS U... (32 of each at most)";
+        }
+        for (int i = 0; i < rows * cols; i++) {
+            line += used;
+            if (sscanf(line, "%f%n", &u[i], &used) < 1 || !isfinite(u[i])) {
+                return "engine solve: too few numbers";
+            }
+        }
+        value = host_nash(u, rows, cols, 4000, 0.002F, p, q, &gap);
+        printf("@ ok %.5f %.5f ", value, gap);
+        for (int i = 0; i < rows; i++) {
+            printf("%s%.5f", i ? "," : "", p[i]);
+        }
+        for (int i = 0; i < cols; i++) {
+            printf("%s%.5f", i ? "," : " ", q[i]);
+        }
+        printf("\n");
+        return "";
+    }
+    if (strcmp(what, "solve-worlds") == 0) {
+        /* "engine solve-worlds ROWS WORLDS COLS... U...": host_nash_worlds,
+           the reply as solve's */
+        static float u[HOST_NASH_MAX * HOST_NASH_MAX];
+        float p[HOST_NASH_MAX], q[HOST_NASH_MAX], gap, value;
+        int cols[WORLDS_MAX], rows = 0, worlds = 0, all = 0;
+        if (sscanf(line, "%d %d%n", &rows, &worlds, &used) < 2 || rows < 1 ||
+            rows > HOST_NASH_MAX || worlds < 1 || worlds > WORLDS_MAX)
+        {
+            return "engine solve-worlds ROWS WORLDS COLS... U...";
+        }
+        for (int w = 0; w < worlds; w++) {
+            line += used;
+            if (sscanf(line, "%d%n", &cols[w], &used) < 1 || cols[w] < 1 ||
+                cols[w] > HOST_NASH_MAX - all)
+            {
+                return "engine solve-worlds: 32 columns at most in all";
+            }
+            all += cols[w];
+        }
+        for (int i = 0; i < rows * all; i++) {
+            line += used;
+            if (sscanf(line, "%f%n", &u[i], &used) < 1 || !isfinite(u[i])) {
+                return "engine solve-worlds: too few numbers";
+            }
+        }
+        value = host_nash_worlds(u, rows, worlds, cols, 2000, 0.01F, p, q,
+                                 &gap);
+        printf("@ ok %.5f %.5f ", value, gap);
+        for (int i = 0; i < rows; i++) {
+            printf("%s%.5f", i ? "," : "", p[i]);
+        }
+        for (int i = 0; i < all; i++) {
+            printf("%s%.5f", i ? "," : " ", q[i]);
+        }
+        printf("\n");
+        return "";
+    }
     if (strcmp(what, "macros") == 0) {
         if (macro_names[0][0] == 0) {
             name_macros();
@@ -2900,5 +3582,5 @@ const char* host_engine_command(const char* line)
         return "";
     }
     return "engine player ... | engine preroll ... | engine macros | "
-           "engine fork IN OUT";
+           "engine solve ROWS COLS U... | engine fork IN OUT";
 }
