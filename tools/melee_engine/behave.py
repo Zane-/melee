@@ -183,6 +183,11 @@ class Behaviour:
         """What it will press over the next `k` frames (raw pads)."""
         return [self.last] * k
 
+    # it only keeps the fighter where it is, or holds the stick
+    # (script.Opponent then turns back a dash toward the edge that the step
+    # before left it in, and stops a walk off it)
+    still = False
+
     # asked to end (the step's `for` or `until` came) while it could not
     # yet: "for" or "until", ended as soon as it can
     ending = None
@@ -210,6 +215,7 @@ class Hold(Behaviour):
     same way: a step back, the stick away, before it comes in."""
     name = "hold"
     PADS = {"stand": NONE, "shield": SHIELD, "crouch": CROUCH}
+    still = True
 
     def __init__(self, ctx, spec):
         super().__init__(ctx, spec)
@@ -555,6 +561,7 @@ class Oos(Behaviour):
     script loops it."""
     name = "oos"
     kind = "oos"
+    still = True
     OPTIONS = ("grab",)
     A = 0x100
     LOST = 0.5          # health a shield loses in a frame only to a hit
@@ -816,6 +823,25 @@ def raw_pad(raw):
     return raw_to_pad(raw)
 
 
+def on_stage(n, port, target, raws, half, most=45, near=65.0, margin=0.0):
+    """Does `port`, playing `raws` and then nothing, stay over the stage
+    (`half` its half width) until it is down? Looked at only where it could
+    leave it: within `near` units of an end. `margin`: nor comes to rest
+    nearer an end than that, further out than it is."""
+    x = abs(n.state()["p"][port]["x"])
+    if half - x > near:
+        return True
+    from melee_actor.ahead import compress, look
+    raws = raws[:LOOK_MOST - 1]
+    plan = compress([raw_pad(r) for r in raws]) + \
+        [(min(most, LOOK_MOST - len(raws)), raw_pad(NONE))]
+    rows = look(n, port, target, plan, stop=0).rows
+    if margin and rows and abs(rows[-1].a_x) > max(half - margin, x):
+        return False
+    return not any(row.a_air and abs(row.a_x) > half and row.a_y < 0.0
+                   for row in rows)
+
+
 def stun_over(n, port, target, raws, most=40, clear=0, single=False):
     """Where `port` plays `raws` against a shielding `target` (holding its
     pad), the first frame (counted from now, 1 the first) the target can
@@ -941,7 +967,9 @@ class Commit(Contract):
     def __init__(self, moves, kinds=LANDS["any"], answer=None, within=15,
                  near=50, trial=30, front=False, pick="best", recent=None,
                  weights=None, tried=None, one_hit=None, late=None,
-                 taken=None):
+                 taken=None, half=None):
+        self.half = half          # the stage's half width: no attack that
+        #                           carries it off (None: not looked at)
         self.taken = taken        # "crouch": the hit is taken, crouching
         self.due = 0              # frames until the player can act then
         # (the answer out of the shield must also hit pressed `late`
@@ -1075,6 +1103,10 @@ class Commit(Contract):
         return [l for l in r.lines if l.contact in self.kinds and
                 l.taken == 0], r
 
+    def _stays(self, n, port, target, pre, line):
+        return self.half is None or on_stage(
+            n, port, target, list(pre) + line.raw(), self.half)
+
     TRIES = 4             # lines whose answer is looked for, each look
 
     def find(self, n, port, target, pre, my_pad, rng, wide=False,
@@ -1095,7 +1127,14 @@ class Commit(Contract):
         if not found:
             return dict(ok=False, why="lands nowhere", ms=r.ms)
         if self.answer is None:
-            line = pick(found[:12], temperature, rng)
+            left, line = found[:12], None
+            while left:
+                line = pick(left, temperature, rng)
+                if self._stays(n, port, target, pre, line):
+                    break
+                left.remove(line)
+            if not left:
+                return dict(ok=False, why="off the stage", ms=r.ms)
             return dict(ok=True, line=line, pads=line.raw(),
                         press=press_at(line), ms=r.ms, answer=None)
         # with an answer: the lines in a softmax's order (drawn without
@@ -1106,6 +1145,8 @@ class Commit(Contract):
         for _ in range(min(self.TRIES, len(left))):
             line = pick(left, temperature, rng)
             left.remove(line)
+            if not self._stays(n, port, target, pre, line):
+                continue
             got, ams = self._answered(n, port, target, pre, my_pad, line,
                                       reaction)
             ms += ams
@@ -1152,6 +1193,8 @@ class Commit(Contract):
                     break
                 line = pick(left, temperature, rng)
                 left.remove(line)
+                if not self._stays(n, port, target, pre, line):
+                    continue
                 tries += 1
                 if self.answer is None:
                     got = (None, None)
@@ -1342,7 +1385,7 @@ class Approach(Behaviour):
                                weights=spec.get("weights"), tried=tried,
                                one_hit=con.get("one_hit"),
                                late=con.get("late"),
-                               taken=con.get("taken"))
+                               taken=con.get("taken"), half=ctx.half)
         self.noted = None         # the commitment its family was kept for
         body = spec.get("body", "footsies")
         if body == "footsies":
@@ -1493,12 +1536,20 @@ class Move(Driven):
     name = "move"
     quick = True
 
+    def __init__(self, ctx, spec):
+        super().__init__(ctx, spec)
+        self.pressed = None       # the frame it jumped on, False: no jump
+        self.missed = 0
+
     def job(self, st, pre):
         self.finished = True
         port, target, name = self.ctx.port, self.ctx.target, \
             self.spec["name"]
         # (`lcancel`: false, an aerial lands with its whole landing lag)
         lcancel = 1 if self.spec.get("lcancel", True) else 0
+        # (how far the move can take it: a jump out of a dash some 60 units)
+        half = self.ctx.half
+        near = 70.0 if name in ("hop", "jump") else 50.0
         me, them = st["p"][port], st["p"][target]
         if me is not None and them is not None and \
                 me["facing"] * (them["x"] - me["x"]) < 0 and \
@@ -1513,6 +1564,12 @@ class Move(Driven):
                        depth=1, moves=name, lcancel=lcancel)
             exact = [l for l in r.lines if l.names == name or
                      l.names.startswith(name + "_")] or r.lines[:1]
+            # (one that takes it off the stage, a hop out of a dash at the
+            # edge, is not made: over at once)
+            if exact and not on_stage(n, port, target, list(pre) +
+                                      exact[0].raw(), half, near=near,
+                                      margin=4.0):
+                return dict(pads=None, ms=r.ms, line="off the stage")
             return dict(pads=exact[0].raw() if exact else None, ms=r.ms,
                         line=exact[0].names if exact else None)
         return fn
@@ -1525,6 +1582,17 @@ class Move(Driven):
                 me["facing"] * (them["x"] - me["x"]) > 0:
             return NONE           # a dash toward: let go of first
         raw = self.drive(st)
+        if self.pressed is None:
+            self.pressed = self.frame if raw[0] & 0xC00 else False
+        elif me is not None and self.pressed is not False and \
+                self.pressed == self.frame - 3 and \
+                me["state"] in (18, 20, 21) and self.missed < 3:
+            # the jump it begins with was not taken (pressed on a frame the
+            # game reads only the stick on: the first of a dash): what
+            # follows would be a run, to the edge and off. Let go, again
+            self.missed += 1
+            self.queue, self.finished, self.pressed = [], False, None
+            return NONE
         if self.finished and self.pending is None and not self.queue:
             self.done = True
         return raw

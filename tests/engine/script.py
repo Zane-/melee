@@ -29,6 +29,8 @@ condition holds and stops; times; if/else; loop. Then, Fox the player
 - the same seed plays the same opponent, engine decisions and all;
 - as while a person plays (60 frames a second, paced): decisions and
   the ranges thought out in forks of the game (fork.InFork);
+- it never takes itself off the stage: a dash toward the edge turned back,
+  no attack that lands past it;
 - (when the engine has the scope's pivots: MELEE_HEADLESS=
   build/native-moves/melee_headless) an approach with pivot_ moves.
 """
@@ -600,6 +602,139 @@ def pivots(n):
           n.state()["p"][0]["percent"] > 0, line and line.names)
 
 
+def edge(n):
+    """Nothing the opponent does by itself takes it off the stage: a dash
+    toward the edge it is in when a step begins (what was planned with the
+    dash is dropped) is turned back; an attack that would land past the
+    edge is not chosen."""
+    from melee_engine.drill import Here
+    out = (0, 127, 0, 0, 0, 0, 0)
+    off, slid = [], 0
+    # (where a dash begun, frames held: each could still be turned)
+    for char, spots in (("sheik", {62: (6,), 67: (6,)}),
+                        ("marth", {56: (9, 12), 60: (6, 9, 12),
+                                   64: (6, 9)})):
+        restart(n, "fox", char)
+        for x, helds in spots.items():
+            for held in helds:
+                for script in ({"do": "footsies", "range": "outside"},
+                               {"do": "approach", "moves": "sh_",
+                                "lands": "hit", "wait": [60, 60]},
+                               {"do": "hold", "pad": "stand"},
+                               {"do": "hold", "pad": "shield"},
+                               {"do": "oos"}):
+                    for own in (True, False):
+                        n.clean()
+                        place(n, x - 40, x)
+                        n.place(1, x, 0, 1, False, 0.0)
+                        n.step(3)
+                        for _ in range(held):
+                            put(n, 0, NONE)
+                            put(n, 1, out)
+                            n.step()
+                        opp = Opponent(Here(n), 1, 0, dict(script=[script]),
+                                       seed=held, half=FD_HALF)
+                        for f in range(50):
+                            st = n.state()
+                            raw = opp.pad(st, NONE)
+                            put(n, 0, NONE)
+                            put(n, 1, raw if own else NONE)
+                            n.step()
+                            if n.state()["p"][1]["y"] < -10:
+                                if own:
+                                    off.append((char, x, held,
+                                                script["do"], f))
+                                else:
+                                    slid += 1
+                                break
+                        opp.stop()
+    check("edge: a dash toward the edge, the plan dropped (45 starts): never "
+          "off the stage (let go of, it slides off every time)",
+          not off and slid == 45, "off %s; let go of: %d" % (off, slid))
+
+    off = []
+    restart(n, "fox", "marth")
+    for seed in range(16):
+        n.clean()
+        n.seed(seed + 1)
+        px, ox = ((76, 62), (52, 72))[seed % 2]
+        place(n, px, ox)
+        opp = Opponent(Here(n), 1, 0, dict(script=[
+            {"do": "approach", "moves": "sh_dair,sh_bair", "lands": "hit"}]),
+            seed=seed, half=FD_HALF)
+        _, log = drive(n, opp, lambda f, st: SHIELD if f % 40 > 25 else NONE,
+                       240)
+        low = min(st["p"][1]["y"] for st, _, _ in log)
+        if low < -10:
+            off.append((seed, px, ox, round(low)))
+        opp.stop()
+    check("edge: attacks beside the edge (16 seeds): none lands past it",
+          not off, "%s" % off)
+
+
+def edge_drills(n):
+    """The ways off the stage found in the drills' own scripts: footsies
+    beside the edge (a wavedash out of a dash slides further than its plan
+    has it), backing off from a player who keeps walking in, a hop asked
+    for on a frame the game takes no jump (it ran on, to the edge)."""
+    from melee_engine.drill import Here
+    walk = (0, 55, 0, 0, 0, 0, 0)
+
+    def play(script, seed, standin, px, ox, frames=400, begin=None):
+        n.clean()
+        n.seed(seed + 1)
+        place(n, px, ox)
+        if begin:
+            begin()
+        opp = Opponent(Here(n), 1, 0, dict(script=script, loop=True),
+                       seed=seed, half=FD_HALF)
+        _, log = drive(n, opp, standin, frames)
+        opp.stop()
+        return [st["p"][1] for st, _, _ in log]
+
+    def off(rows):
+        return any(abs(p["x"]) > FD_HALF and p["y"] < -10 for p in rows)
+
+    fell = []
+    for char in ("marth", "ice-climbers", "samus"):
+        restart(n, "fox", char)
+        for seed in range(8):
+            if off(play([{"do": "footsies", "range": [12, 30]}], seed,
+                        lambda f, st: SHIELD, 48, 72, 500)):
+                fell.append((char, seed))
+    check("edge: footsies beside it, the player in the way in (24 seeds): "
+          "never off", not fell, "%s" % fell)
+
+    restart(n, "fox", "falco")
+    rows = play([{"do": "hold", "stick": [-0.49, 0], "far": 41}], 0,
+                lambda f, st: walk if st["p"][0]["x"] < 60 else NONE,
+                30, 55, 240)
+    check("edge: backing off from a player who walks in: it stops on the "
+          "stage", not off(rows) and rows[-1]["x"] > 70,
+          "it stands at %.1f" % rows[-1]["x"])
+
+    ran, hops = [], 0
+    # (fox-running-shine's moving opponent)
+    script = [{"mix": [
+        {"weight": 4, "steps": [{"do": "footsies", "range": [0, 70],
+                                 "for": 60}]},
+        {"weight": 1, "steps": [{"do": "move", "name": "hop"}]},
+        {"weight": 1, "steps": [{"do": "move", "name": "jump"}]}]}]
+    for char in ("fox", "pikachu"):
+        restart(n, "fox", char)
+        for seed in range(16):
+            rows = play(script, seed, lambda f, st: NONE, -50, 10, 500)
+            streak = most = 0
+            for p in rows:
+                streak = streak + 1 if p["state"] in (21, 22) else 0
+                most = max(most, streak)
+            hops += any(p["state"] in (25, 26) for p in rows)
+            if off(rows) or most > 10:
+                ran.append((char, seed))
+    check("footsies, hops and jumps mixed (32 seeds): never runs on, never "
+          "goes off", not ran and hops > 24, "%s, jumped in %d" % (ran, hops))
+
+
 def main():
     from native import Native
     t0 = time.time()
@@ -608,7 +743,7 @@ def main():
         restart(n, "fox", "marth")
         for test in (footsies, finish, until_approach, approach_shield,
                      front_of_shield, contract, punish, chain_grab,
-                     same_seed, forks, pivots):
+                     same_seed, edge, edge_drills, forks, pivots):
             t = time.time()
             test(n)
             print("      (%s: %.0f s)" % (test.__name__, time.time() - t),
